@@ -482,7 +482,7 @@ async function fixPayload(env: Env, row: FixRow, key: string, mode: 'FIX' | 'DIA
         : '4. The owner approved this going LIVE: run Actions → "Promote testing to live" (type PROMOTE), wait for the "Deploy to Cloudflare" run on main to succeed, then report status "fixed" with these fields (and "note": one or two sentences the customer will read). If anything else was waiting on testing that should not go live (docs/INCUBATOR.md), do not promote — report "ready" and say why in "note".',
       `  ${call({ action: 'agent_update', ...base, status: row.ship === 'testing' ? 'ready' : 'fixed', ...fields })}`,
       '   "testSteps" are baby steps on the testing site: the exact page to open, what to click or type, and what they should see when it works.',
-      '5. If you cannot reproduce or fix it, report status "failed" with what you found in "note" — a person will take it from there.',
+      '5. If you cannot reproduce or fix it, or there is nothing to change (no fault found, a test, or not a fault), change no code and report status "failed" with what you found in "note" — a person will take it from there. Never report "ready" or "fixed" without a commit.',
     ] : [
       'Steps (DIAGNOSE — change no code, push nothing):',
       '1. Find the most likely cause from the screen and the description.',
@@ -630,6 +630,11 @@ export async function agentUpdate(env: Env, row: FixRow, status: AgentStatus, no
   if (status === 'ready') {
     if (row.status === 'promoting') return { ok: false, error: 'This run promotes it: report fixed or failed.' };
     if (!w.changed || !w.testSteps) return { ok: false, error: 'Say what changed ("changed") and how the owner can test it on the testing site ("testSteps").' };
+    /* "ready" sends the owner a Push it live button and tells the customer it
+       is being tested, so it must mean a change is on staging. The first real
+       hand-off (a "nothing is broken" test, 2026-11-28) reported ready with no
+       commit, and the owner was offered to push nothing live. */
+    if (!w.commit) return { ok: false, error: '"ready" means your fix is on staging: give its "commit". If you changed nothing (no fault found, or not a fault), report status "failed" with what you found in "note".' };
     await saveWriteUp(env, row.id, w);
     await env.DB.prepare("UPDATE crm_problem_fixes SET status = 'ready', note = CASE WHEN ? = '' THEN note ELSE ? END, ready_at = ?, updated_at = ? WHERE id = ?")
       .bind(text, text, now, now, row.id).run();

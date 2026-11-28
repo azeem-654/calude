@@ -329,6 +329,10 @@ it and put it live*; a reply **YES** now means testing, **YES LIVE** live. The
 FIX payload says `ship: TESTING SITE FIRST` and the session must report
 `ready` with a write-up — `changed`, `customerSees`, `improved`, `testSteps`
 (baby steps on testing.protectedcentral.com), `commit` — or it is refused.
+`ready` without a `commit` is refused too, and the session is told to report
+`failed` when it changed nothing (no fault, a test, not a fault): the first
+real hand-off on testing (2026-11-28, a "nothing is broken" report) said
+`ready` with no commit, and the owner was offered Push it live for nothing.
 `ready` → the owner's **"Ready to test on the testing site"** email with those
 sections and a **Push it live** button (`?id=&p=`, an HMAC of `promote\n<id>`
 — the start-fixing signature cannot promote; GET shows a page, the POST acts),
