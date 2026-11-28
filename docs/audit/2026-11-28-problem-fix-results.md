@@ -13,7 +13,8 @@ promoted to live, and "put it live" was not chosen on any report.
 | 2 · cloud environment | **Done.** A new environment, "Protected Central fixes": Limited network, `app.protectedcentral.com` and `testing.protectedcentral.com` allowed, package managers allowed, no setup script. The owner's three "Default" environments were left unchanged. The connectors (Claude Docs, ClickUp, visualize) were removed from the task, because text in a customer report should not reach ClickUp. |
 | 3 · API trigger and token on testing | **Done (2026-11-28).** The first token was exposed (a screenshot of mine captured it), so the owner generated a new one and pasted it on testing. I filled in the trigger address and digest hours (4, 12 UTC = 9 am and 5 pm Pakistan time); "look into" is unticked and "start by itself" is ticked. Page: "Saved. It is proved the first time a report starts." I also updated the task's instructions to the current prompt through the routines API. |
 | 4 | Items 5 and 6 passed (below). Item 7 is not attempted (optional). |
-| 5–6 | Waiting on the owner's go-ahead to promote. |
+| 5 · promote, then connect live | **Live has the work; connection pending.** The owner said "push it live" (2026-11-28). INCUBATOR check: the 10 commits waiting were all Problem-fix work, and none touched `REHEARSING`. Before I pressed Push it live, another cloud session (branch `claude/gohighlevel-app-testing-5sNjJ`) had merged staging and put it on `main` (`a4bca01`, 18:22 UTC). Deploy to Cloudflare #415 passed at about 18:30. The new intro line shows on app.protectedcentral.com. Live's Problem fixes says "Not connected": I pre-filled the trigger address and hours there, and **the owner must paste the token and Save**. |
+| 6 | Row 71 updated. |
 
 ## Part B: tests
 
@@ -28,7 +29,7 @@ promoted to live, and "put it live" was not chosen on any report.
 | 7 | A refused token | **Not attempted (optional).** It would overwrite the real token, and the owner would have to generate another. Covered by `test:problemfix` against a stand-in, including a refused auto-start. |
 | 8 | The email reply | **Not attempted.** Live only, and support@ does not receive mail in the app yet (row 70 step 4). |
 | 9 | Twice a day | **Not attempted.** Needs the connection. |
-| 10 | "Put it live" | **Not attempted.** Needs the owner's explicit go-ahead. |
+| 10 | "Put it live" | **Push it live passed, with a caveat.** On the owner's go-ahead I pressed Push it live on the item 6 fix (18:40 UTC). A promote session started, read INCUBATOR, and found the fix commit already on `main` and in the green live deploy. It reported `fixed` in 24 s and changed no code, so the customer gets the "Fixed" message. Because `main` already had the fix, the session did **not** run Promote testing to live, so whether a session can run that workflow is still unproved. "Fix it and put it live" on a new report is not attempted: auto-start always sends reports to testing first. |
 
 ## Changed on the owner's request (2026-11-28)
 
