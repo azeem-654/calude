@@ -86,7 +86,7 @@ export default function EngageFixes() {
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0, fontSize: 16, color: INK, display: 'flex', alignItems: 'center', gap: 8 }}><Bug size={17} /> Problem fixes</h3>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
-            Bugs, improvements and feature requests customers send from the app. Say yes and a Claude Code cloud session puts the fix on the testing site; you test it with the steps it writes, then press Push it live. The customer is kept told at each step.
+            Bugs, improvements and feature requests customers send from the app. Each report starts on the testing site by itself (unless you untick “Start each report on the testing site by itself”): a Claude Code cloud session puts the fix there, you test it with the steps it writes, then press Push it live. The customer is kept up to date at each step.
             {waiting ? <b style={{ color: '#9a5b00' }}> {waiting} waiting for your answer.</b> : null}
           </p>
         </div>
