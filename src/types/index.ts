@@ -153,6 +153,8 @@ export interface DayAvailability {
   enabled: boolean;
   from: string;
   to: string;
+  /** Unbookable times inside the hours, e.g. lunch (worker/src/lib/bookingTime.ts, openSegments). */
+  breaks?: { from: string; to: string }[];
 }
 
 /** A bookable meeting type (Calendly-style event type). */

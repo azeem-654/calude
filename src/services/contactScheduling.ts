@@ -12,6 +12,7 @@
 import type {
   Appointment, AppointmentReminder, Booking, Contact, ScheduleAvailability, Pipeline,
 } from '../types';
+import { openSegments } from './bookingTime';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
@@ -137,17 +138,19 @@ export function contactZone(contact: Contact, ownerTz: string): ResolvedZone {
 
 /* ── Availability ── */
 
-function slotGrid(from: string, to: string, duration: number, bufferAfter: number): string[] {
+/* The day's breaks are cut out by the booking page's own rule
+   (openSegments), each stretch with its own grid, so a slot offered from a
+   contact's record is one the public page would offer too. */
+function slotGrid(from: string, to: string, duration: number, bufferAfter: number, breaks?: { from: string; to: string }[]): string[] {
   const out: string[] = [];
   const [fh, fm] = from.split(':').map(Number);
   const [th, tm] = to.split(':').map(Number);
   if ([fh, fm, th, tm].some(Number.isNaN)) return out;
-  let cur = fh * 60 + fm;
-  const end = th * 60 + tm;
   const step = Math.max(5, duration + bufferAfter);
-  while (cur + duration <= end) {
-    out.push(`${pad(Math.floor(cur / 60))}:${pad(cur % 60)}`);
-    cur += step;
+  for (const [segFrom, end] of openSegments(fh * 60 + fm, th * 60 + tm, breaks)) {
+    for (let cur = segFrom; cur + duration <= end; cur += step) {
+      out.push(`${pad(Math.floor(cur / 60))}:${pad(cur % 60)}`);
+    }
   }
   return out;
 }
@@ -210,7 +213,7 @@ export function slotsForDate(dateStr: string, duration: number, ctx: SlotContext
   }
 
   const buffer = (schedule.bufferBefore || 0) + (schedule.bufferAfter || 0);
-  const grid = slotGrid(avail.from, avail.to, duration, schedule.bufferAfter || 0);
+  const grid = slotGrid(avail.from, avail.to, duration, schedule.bufferAfter || 0, avail.breaks);
   const notice = (schedule.minNoticeMin ?? 0) * 60000;
   const now = Date.now();
 

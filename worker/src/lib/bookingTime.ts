@@ -35,7 +35,35 @@
 export const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export type DayKey = typeof DAY_KEYS[number];
 
-export interface DayHours { enabled: boolean; from: string; to: string }
+/**
+ * One weekday's hours. `breaks` are the times inside them that are not
+ * bookable — lunch, school run — so "9–12 and 2–6" is 9–6 with a 12–2 break.
+ * Breaks rather than a list of windows because every page saved before them
+ * is already a valid day with none, and the editor stays one row per day.
+ */
+export interface DayHours { enabled: boolean; from: string; to: string; breaks?: { from: string; to: string }[] }
+
+/**
+ * The bookable stretches of a day: its hours with the breaks cut out, in
+ * order. A break that is malformed, empty or outside the hours is ignored
+ * rather than closing the day — a typo should cost the lunch hour, not
+ * every slot.
+ */
+export function openSegments(from: number, to: number, breaks: DayHours['breaks']): [number, number][] {
+  const cuts = (Array.isArray(breaks) ? breaks : [])
+    .map(b => [toMin(String(b?.from ?? '')), b?.to === '24:00' ? 1440 : toMin(String(b?.to ?? ''))] as const)
+    .filter((c): c is readonly [number, number] => c[0] !== null && c[1] !== null && c[1] > c[0])
+    .sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let at = from;
+  for (const [s, e] of cuts) {
+    if (e <= at || s >= to) continue;
+    if (s > at) out.push([at, Math.min(s, to)]);
+    at = Math.max(at, e);
+  }
+  if (at < to) out.push([at, to]);
+  return out;
+}
 
 /** What decides when the owner can be booked. Every time is owner wall-clock. */
 export interface SlotRules {
@@ -201,8 +229,12 @@ export function ownerDaySlots(ownerDate: string, rules: SlotRules, busy: Busy[])
     .map(b => { const s = toMin(b.time); return s === null ? null : [s, s + Math.max(1, b.duration || dur)] as const; })
     .filter((x): x is readonly [number, number] => !!x);
   const out: string[] = [];
-  for (let s = from; s + dur <= to; s += dur + after) {
-    if (!blocks.some(([bs, be]) => s - before < be && bs < s + dur + after)) out.push(hhmm(s));
+  /* Each stretch keeps its own grid, starting at its opening: after a
+     12–2 lunch the first slot is 2:00, not wherever 9:00's grid lands. */
+  for (const [segFrom, segTo] of openSegments(from, to, day.breaks)) {
+    for (let s = segFrom; s + dur <= segTo; s += dur + after) {
+      if (!blocks.some(([bs, be]) => s - before < be && bs < s + dur + after)) out.push(hhmm(s));
+    }
   }
   return out;
 }

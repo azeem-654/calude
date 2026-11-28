@@ -509,7 +509,7 @@ export default function Scheduling() {
               {DAYS.map(day => {
                 const avail = schedule.weekly[day];
                 return (
-                  <div key={day} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 18px', backgroundColor: 'white', borderRadius: 12, border: `1px solid ${avail.enabled ? '#d5d8dd' : '#e6e9f0'}`, boxShadow: avail.enabled ? '0 1px 2px rgba(23,25,28,0.06)' : '0 1px 2px rgba(16,24,40,0.03)', transition: 'all 0.15s' }}>
+                  <div key={day} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 16, padding: '14px 18px', backgroundColor: 'white', borderRadius: 12, border: `1px solid ${avail.enabled ? '#d5d8dd' : '#e6e9f0'}`, boxShadow: avail.enabled ? '0 1px 2px rgba(23,25,28,0.06)' : '0 1px 2px rgba(16,24,40,0.03)', transition: 'all 0.15s' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: 140 }}>
                       <button onClick={() => updateDay(day, { enabled: !avail.enabled })}
                         style={{ width: 36, height: 20, borderRadius: 999, backgroundColor: avail.enabled ? '#17191c' : '#e2e8f0', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0, padding: 0 }}>
@@ -518,7 +518,7 @@ export default function Scheduling() {
                       <span style={{ fontSize: 13, fontWeight: 600, color: avail.enabled ? '#0f172a' : '#94a3b8' }}>{DAY_LABELS[day]}</span>
                     </div>
                     {avail.enabled ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 }}>
                         <select value={avail.from} onChange={e => updateDay(day, { from: e.target.value })}
                           style={{ padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, color: '#475569', outline: 'none', cursor: 'pointer', backgroundColor: 'white', fontWeight: 500 }}>
                           {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
@@ -528,9 +528,54 @@ export default function Scheduling() {
                           style={{ padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, color: '#475569', outline: 'none', cursor: 'pointer', backgroundColor: 'white', fontWeight: 500 }}>
                           {TIME_OPTIONS.filter(t => t > avail.from).map(t => <option key={t} value={t}>{t}</option>)}
                         </select>
+                        {(avail.breaks ?? []).length < 4 && (
+                          <button type="button"
+                            onClick={() => {
+                              /* A first guess inside the day's hours: lunch if it fits
+                                 and is free, otherwise the hour after the last break. */
+                              const list = avail.breaks ?? [];
+                              const lunch = avail.from <= '12:00' && avail.to >= '13:00' && !list.some(b => b.from < '13:00' && b.to > '12:00');
+                              const start = lunch ? '12:00' : (list[list.length - 1]?.to ?? avail.from);
+                              const at = TIME_OPTIONS.indexOf(start);
+                              const end = lunch ? '13:00' : (TIME_OPTIONS[at + 2] && TIME_OPTIONS[at + 2] <= avail.to ? TIME_OPTIONS[at + 2] : avail.to);
+                              updateDay(day, { breaks: [...list, { from: start, to: end }] });
+                            }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', padding: '6px 10px', border: '1px dashed #cbd5e1', borderRadius: 9, background: 'white', fontSize: 12, color: '#475569', cursor: 'pointer', fontWeight: 600 }}>
+                            <Plus size={12} /> Add break
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <span style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8', backgroundColor: '#f1f5f9', padding: '3px 10px', borderRadius: 999 }}>Unavailable</span>
+                    )}
+                    {avail.enabled && (avail.breaks ?? []).length > 0 && (
+                      <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 0 }}>
+                        {(avail.breaks ?? []).map((b, i) => {
+                          const setBreak = (patch: Partial<{ from: string; to: string }>) =>
+                            updateDay(day, { breaks: (avail.breaks ?? []).map((x, n) => (n === i ? { ...x, ...patch } : x)) });
+                          const outside = b.from < avail.from || b.to > avail.to || b.to <= b.from;
+                          return (
+                            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, color: '#475569' }}>
+                              <span style={{ fontWeight: 600, minWidth: 64 }}>Break</span>
+                              <select aria-label={`${DAY_LABELS[day]} break ${i + 1} from`} value={b.from} onChange={e => setBreak({ from: e.target.value })}
+                                style={{ padding: '6px 8px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 12, color: '#475569', background: 'white' }}>
+                                {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                              </select>
+                              <span style={{ color: '#94a3b8' }}>to</span>
+                              <select aria-label={`${DAY_LABELS[day]} break ${i + 1} to`} value={b.to} onChange={e => setBreak({ to: e.target.value })}
+                                style={{ padding: '6px 8px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 12, color: '#475569', background: 'white' }}>
+                                {TIME_OPTIONS.filter(t => t > b.from).map(t => <option key={t} value={t}>{t}</option>)}
+                              </select>
+                              <button type="button" aria-label="Remove break" onClick={() => updateDay(day, { breaks: (avail.breaks ?? []).filter((_, n) => n !== i) })}
+                                style={{ display: 'inline-flex', padding: 6, border: '1px solid #e2e8f0', borderRadius: 8, background: 'white', cursor: 'pointer', color: '#64748b' }}>
+                                <Trash2 size={12} />
+                              </button>
+                              {outside && <span style={{ color: '#b45309' }}>Outside this day's hours, so it has no effect.</span>}
+                            </div>
+                          );
+                        })}
+                        <span style={{ fontSize: 11.5, color: '#94a3b8' }}>No one can book during a break. Slots start again when it ends.</span>
+                      </div>
                     )}
                   </div>
                 );
@@ -539,7 +584,9 @@ export default function Scheduling() {
 
             <div style={{ marginTop: 24, padding: '16px 20px', backgroundColor: '#eceef1', borderRadius: 12, border: '1px solid #d5d8dd', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
               <Globe size={16} color="#17191c" style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>
+              {/* minWidth 0: a zone name is long, and without it the select set
+                  the box's width and pushed a phone's page sideways. */}
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 13, color: '#0f172a', fontWeight: 600, marginBottom: 3 }}>Timezone</div>
                 <select data-field="booking.timezone" value={schedule.timezone} onChange={e => updateSchedule({ timezone: e.target.value })}
                   style={{ marginTop: 4, padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, color: '#0f172a', background: '#fff', maxWidth: '100%' }}>
@@ -555,7 +602,9 @@ export default function Scheduling() {
         {tab === 'settings' && (
           <div style={{ ...CARD, padding: 24 }}>
             <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.2px' }}>Meeting Settings</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+            {/* One column on a phone: two fixed halves were wider than the
+                screen once the booking link's copy button was in one. */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: 20 }}>
 
               <div>
                 <label style={LABEL}>Meeting Title</label>
@@ -582,7 +631,7 @@ export default function Scheduling() {
                       updateSchedule({ slug: clean || 'meeting' });
                     }}
                     placeholder="meeting"
-                    style={{ flex: 1, padding: '9px 12px', border: 'none', fontSize: 13, outline: 'none', color: '#0f172a', fontFamily: 'inherit' }} />
+                    style={{ flex: 1, minWidth: 0, padding: '9px 12px', border: 'none', fontSize: 13, outline: 'none', color: '#0f172a', fontFamily: 'inherit' }} />
                   <button
                     onClick={() => {
                       const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
@@ -626,7 +675,8 @@ export default function Scheduling() {
                 <label style={LABEL}>Minimum Notice</label>
                 <select value={schedule.minNoticeMin ?? 120} onChange={e => updateSchedule({ minNoticeMin: Number(e.target.value) })}
                   style={{ ...INPUT, cursor: 'pointer' }}>
-                  {[0, 30, 60, 120, 240, 480, 1440].map(m => <option key={m} value={m}>{m === 0 ? 'No minimum' : m < 60 ? `${m} minutes` : m === 1440 ? '24 hours' : `${m / 60} hours`}</option>)}
+                  {/* Up to a week: a business that needs two days to prepare was capped at 24 hours (AppSumo review, 2026-11). */}
+                  {[0, 30, 60, 120, 240, 480, 1440, 2880, 4320, 10080].map(m => <option key={m} value={m}>{m === 0 ? 'No minimum' : m < 60 ? `${m} minutes` : m === 10080 ? '1 week' : `${m / 60} hours`}</option>)}
                 </select>
               </div>
 

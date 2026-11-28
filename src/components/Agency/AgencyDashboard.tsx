@@ -12,13 +12,13 @@ import { cloudStatus, isConfigured } from '../../services/serverData';
 import { Database, Cloud, HardDrive, ChevronRight } from 'lucide-react';
 import Header from '../Layout/Header';
 import {
-  loadSubAccounts, createSubAccount, updateSubAccount, deleteSubAccount,
+  loadSubAccounts, saveSubAccounts, createSubAccount, updateSubAccount, deleteSubAccount, mergeServerSubAccounts,
   switchAccount, accountUsage, loadAgency, saveAgency, blankSubAccount, planById, PLANS,
   descendantsOf, resellAllowance, depthOf, childrenOf,
 } from '../../services/tenancy';
 import type { SubAccount, AccountStatus, PlanId } from '../../services/tenancy';
 import { API_BASE } from '../../services/apiBase';
-import { planUsage, releaseWorkspace, type PlanUsage } from '../../services/automation';
+import { listServerSubs, planUsage, releaseWorkspace, saveServerSub, type PlanUsage } from '../../services/automation';
 import { useApp } from '../../context/AppContext';
 
 const INK = '#17191c';
@@ -36,6 +36,21 @@ const STATUS = {
 
 /** How many workspaces this one has opened underneath it. */
 const childCount = (id: string) => childrenOf(id).length;
+
+/* What the server keeps of a sub-account (worker/src/lib/subProfile.ts): its
+   details, not its branding, which has a table of its own. */
+const profileOf = (a: SubAccount): Record<string, unknown> => {
+  const rest: Record<string, unknown> = { ...a };
+  delete rest.id;
+  delete rest.branding;
+  return rest;
+};
+
+/* Register a sub-account the server has already accepted. */
+const registerSubAccount = (a: SubAccount) => {
+  const list = loadSubAccounts();
+  if (!list.some(x => x.id === a.id)) saveSubAccounts([...list, a]);
+};
 
 export default function AgencyDashboard() {
   /*
@@ -119,6 +134,32 @@ export default function AgencyDashboard() {
       reason: usage.limit >= 0 && usage.remaining <= 0 ? usage.note : '',
     }
     : local;
+  /*
+   * The server's list, merged in on arrival.
+   *
+   * Sign-in already brings it (auth.ts, adoptSession), but a session that
+   * began on another device, or before details were kept on the server, would
+   * otherwise show only what this browser created — the bug that hid an
+   * AppSumo customer's sub-accounts in an incognito window while the plan
+   * still counted them. Any this browser knows but the server holds no
+   * details for are sent up, so the next device sees their real names.
+   */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const r = await listServerSubs();
+      if (!alive || !r.success || !r.subs) return;
+      const missing = mergeServerSubAccounts(r.subs.map(x => ({ id: x.id, createdAt: x.createdAt, profile: x.profile as Partial<SubAccount> | null })), home);
+      if (alive) reload();
+      const all = loadSubAccounts();
+      for (const id of missing) {
+        const a = all.find(x => x.id === id);
+        if (a) await saveServerSub(id, profileOf(a));
+      }
+    })();
+    return () => { alive = false; };
+    /* Once per signed-in person. */
+  }, [home]);
   const [agency, setAgencyState] = useState(loadAgency);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<SubAccount | undefined>();
@@ -142,7 +183,7 @@ export default function AgencyDashboard() {
     !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.businessName.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const saveAccount = (a: SubAccount) => {
+  const saveAccount = async (a: SubAccount) => {
     const exists = accounts.some(x => x.id === a.id);
     if (exists) {
       updateSubAccount(a.id, a);
@@ -152,23 +193,49 @@ export default function AgencyDashboard() {
          if the workspace has no server row yet; Billing sets it then. */
       if (a.price > 0) void setClientPrice(a.id, a.price, paid.get(a.id)?.currency ?? 'USD').then(r => { if (r.success) setPaid(new Map(r.resell.clients.map(c => [c.accountId, c]))); }).catch(() => {});
       reload();
+      void syncToServer({ ...a, parentId: a.parentId ?? parentId });
     } else {
-      /* The plan's allowance is enforced in tenancy, which throws rather than
-         silently dropping the workspace. Surfacing the reason is the whole
-         point — "you are on Studio and both its sub-accounts are in use" is
-         actionable, a button that does nothing is not. */
-      try {
-        createSubAccount({ ...a, parentId });
-      } catch (e) {
-        setLimitError(e instanceof Error ? e.message : 'Could not create that sub-account.');
+      /* The server first: it claims the id for this agency and is the one
+         that refuses when the plan is full — with the reason, which is
+         surfaced, because "both of your sub-accounts are in use" is
+         actionable and a button that does nothing is not. Saved only in this
+         browser, a sub-account vanished on every other device. */
+      const r = await saveServerSub(a.id, profileOf({ ...a, parentId }));
+      const unreachable = !r.success && /^(Could not reach the server|No workspace is active)/.test(r.error ?? '');
+      if (!r.success && !unreachable) {
+        setLimitError(r.error || r.message || 'Could not create that sub-account.');
         return;
       }
+      if (r.success) {
+        /* Registered past the browser's own allowance check, which reads a
+           local plan that can lag the server's (audit M4) — the server has
+           just agreed, and its answer is the one that holds. */
+        registerSubAccount({ ...a, parentId });
+      } else {
+        /* Server unreachable: the browser's check is all there is. */
+        try {
+          createSubAccount({ ...a, parentId });
+        } catch (e) {
+          setLimitError(e instanceof Error ? e.message : 'Could not create that sub-account.');
+          return;
+        }
+      }
+      if (!r.success) addNotification('Created in this browser, but the server could not be reached, so other devices will not show it yet. Open the Agency dashboard again when you are online.', 'error');
       reload();
+      setUsage(await planUsage());
     }
     setLimitError('');
     setEditing(undefined); setCreating(false);
   };
-  const setStatus = (id: string, status: AccountStatus) => { updateSubAccount(id, { status }); reload(); setMenuFor(null); };
+  const syncToServer = async (a: SubAccount) => {
+    const r = await saveServerSub(a.id, profileOf(a));
+    if (!r.success) addNotification(`Saved in this browser, but not on the server: ${r.error || r.message || 'it could not be reached'}. Other devices will show the old details.`, 'error');
+  };
+  const setStatus = (id: string, status: AccountStatus) => {
+    updateSubAccount(id, { status }); reload(); setMenuFor(null);
+    const a = loadSubAccounts().find(x => x.id === id);
+    if (a) void syncToServer(a);
+  };
   const remove = async (id: string) => {
     if (!await askConfirm({ title: 'Delete this sub-account?', message: 'The sub-account and all of its data are deleted. This cannot be undone.', confirmLabel: 'Delete sub-account', danger: true })) return;
     /* Everything it resold goes with it locally; the server is told separately
@@ -414,7 +481,7 @@ const inp: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '
 const lbl: React.CSSProperties = { display: 'block', fontSize: 11.5, fontWeight: 600, color: '#475569', marginBottom: 5 };
 const COLORS = ['#3e63dd', '#e5484d', '#3f9142', '#f59e0b', '#8b5cf6', '#0d9488', '#ec4899', '#17191c'];
 
-function SubAccountModal({ account, creating, onSave, onClose }: { account: SubAccount; creating: boolean; onSave: (a: SubAccount) => void; onClose: () => void }) {
+function SubAccountModal({ account, creating, onSave, onClose }: { account: SubAccount; creating: boolean; onSave: (a: SubAccount) => void | Promise<void>; onClose: () => void }) {
   const [a, setA] = useState<SubAccount>(account);
   const set = (patch: Partial<SubAccount>) => setA(prev => ({ ...prev, ...patch }));
   const setBrand = (patch: Partial<NonNullable<SubAccount['branding']>>) => setA(prev => ({ ...prev, branding: { ...prev.branding, ...patch } }));

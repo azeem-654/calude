@@ -110,14 +110,21 @@ async function issueSession(env: Env, email: string, req: Request | null = null,
   return token;
 }
 
-/** The workspaces this address owns, most recently used first. */
-async function ownedWorkspaces(env: Env, email: string): Promise<{ accountId: string; lastUsed: string }[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT w.account_id AS accountId,
+/**
+ * The workspaces this address owns, most recently used first — with each
+ * one's saved details (migration 0111), so a browser that has never seen
+ * them, a phone or an incognito window, still draws the agency's
+ * sub-accounts. Only ever returned to the owner signing in.
+ */
+async function ownedWorkspaces(env: Env, email: string): Promise<{ accountId: string; lastUsed: string; createdAt: string; profile: Record<string, unknown> | null }[]> {
+  const sql = (withProfile: boolean) => `SELECT w.account_id AS accountId, w.created_at AS createdAt${withProfile ? ', w.profile AS profile' : ''},
             REPLACE(COALESCE((SELECT MAX(dd.updated_at) FROM crm_data dd WHERE dd.account_id = w.account_id), w.created_at), ' ', 'T') AS lastUsed
-     FROM crm_workspaces w WHERE w.owner_email = ? ORDER BY lastUsed DESC LIMIT 50`,
-  ).bind(email).all<{ accountId: string; lastUsed: string }>();
-  return results ?? [];
+     FROM crm_workspaces w WHERE w.owner_email = ? ORDER BY lastUsed DESC LIMIT 50`;
+  type Row = { accountId: string; lastUsed: string; createdAt: string; profile?: string };
+  const rows = await env.DB.prepare(sql(true)).bind(email).all<Row>()
+    .catch(() => env.DB.prepare(sql(false)).bind(email).all<Row>());
+  const parse = (t?: string) => { try { return t ? JSON.parse(t) as Record<string, unknown> : null; } catch { return null; } };
+  return (rows.results ?? []).map(r => ({ accountId: r.accountId, lastUsed: r.lastUsed, createdAt: r.createdAt, profile: parse(r.profile) }));
 }
 
 /**

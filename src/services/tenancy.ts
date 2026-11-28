@@ -267,6 +267,50 @@ export function forgetLocalWorkspaces(): void {
   } catch { /* storage off */ }
 }
 
+/**
+ * Put the agency's sub-accounts, as the server holds them, into this browser.
+ *
+ * The registry used to be the only copy of a sub-account's details, so a
+ * second browser, a phone or an incognito window drew an Agency dashboard
+ * without them — while the server still counted them against the plan, and
+ * the customer could neither see nor free the slot (AppSumo review,
+ * 2026-11). The server's details win; one it holds no details for keeps this
+ * browser's copy if there is one, or appears as "Unnamed sub-account" so it
+ * can be renamed or closed. Returns the ids the server holds no details for,
+ * so the caller can send this browser's copy up.
+ */
+export interface ServerSub { id: string; createdAt?: string; profile?: Partial<SubAccount> | null }
+export function mergeServerSubAccounts(subs: ServerSub[], ownId: string | null): string[] {
+  const list = loadSubAccounts();
+  const byId = new Map(list.map(a => [a.id, a]));
+  const missingDetails: string[] = [];
+  for (const s of subs) {
+    if (!s.id || s.id === ownId) continue;
+    const local = byId.get(s.id);
+    const p = s.profile && typeof s.profile === 'object' ? s.profile : null;
+    if (p) {
+      byId.set(s.id, {
+        ...(local ?? blankSubAccount()),
+        ...p,
+        id: s.id,
+        parentId: p.parentId ?? ownId ?? null,
+        branding: local?.branding ?? p.branding,
+      } as SubAccount);
+    } else if (local) {
+      missingDetails.push(s.id);
+    } else {
+      byId.set(s.id, {
+        ...blankSubAccount(),
+        id: s.id, parentId: ownId ?? null, name: 'Unnamed sub-account', businessName: '',
+        status: 'active', trialEndsAt: undefined, createdAt: s.createdAt || new Date().toISOString(),
+      });
+    }
+  }
+  const merged = [...byId.values()];
+  if (JSON.stringify(merged) !== JSON.stringify(list)) saveSubAccounts(merged);
+  return missingDetails;
+}
+
 /* ── Registry (global) ── */
 export function loadSubAccounts(): SubAccount[] {
   try { return JSON.parse(window.localStorage.getItem('crm_subaccounts') || '[]'); } catch { return []; }

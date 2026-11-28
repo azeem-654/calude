@@ -13,7 +13,8 @@
 import { closeWorkspace } from '../lib/closeWorkspace';
 import { origin, recordAuthEvent } from '../lib/audit';
 import { body, fail, json, ok } from '../lib/http';
-import { canAccess, dataGet, nowIso, planFor, resellLimitFor, userFromToken, workspacesOwned, type Env } from '../lib/db';
+import { canAccess, dataGet, nowIso, planFor, resellLimitFor, userFromToken, workspaceAccess, workspacesOwned, type Env } from '../lib/db';
+import { cleanSubProfile } from '../lib/subProfile';
 
 const ACCOUNT_OK = /^[A-Za-z0-9_.\-:]{1,64}$/;
 
@@ -76,8 +77,10 @@ interface Req {
   label?: string;
   startAt?: string;
   audience?: unknown;
-  /** The sub-account being closed, for `release`. */
+  /** The sub-account being closed, for `release`, or saved, for `save_sub`. */
   target?: string;
+  /** Its details, for `save_sub` (lib/subProfile.ts says what is kept). */
+  profile?: unknown;
 }
 
 export async function handleAutomation(req: Request, env: Env): Promise<Response> {
@@ -230,6 +233,62 @@ export async function handleAutomation(req: Request, env: Env): Promise<Response
         ? 'Unlimited sub-accounts on this plan.'
         : `${used} of ${limit} sub-account${limit === 1 ? '' : 's'} in use.`,
     });
+  }
+
+  /*
+   * ── The agency's sub-accounts, as the server holds them ──
+   *
+   * Every one this agency owns except its own, with the details saved by
+   * `save_sub`. A row with no details yet (opened before they were kept here)
+   * still comes back: it is counted against the plan, so it must be on the
+   * dashboard where it can be renamed or closed.
+   */
+  if (action === 'subs') {
+    if (user.role !== 'agency') return fail('Only the agency account can list sub-accounts.', 403);
+    let rows: { id: string; profile: string; createdAt: string }[] = [];
+    try {
+      rows = (await env.DB.prepare(
+        'SELECT account_id AS id, profile, created_at AS createdAt FROM crm_workspaces WHERE owner_email = ? AND account_id != ? ORDER BY created_at LIMIT 500',
+      ).bind(user.email, user.accountId ?? '').all<{ id: string; profile: string; createdAt: string }>()).results ?? [];
+    } catch {
+      /* Before migration 0111: the ids alone, which is still the list. */
+      rows = ((await env.DB.prepare(
+        'SELECT account_id AS id, created_at AS createdAt FROM crm_workspaces WHERE owner_email = ? AND account_id != ? ORDER BY created_at LIMIT 500',
+      ).bind(user.email, user.accountId ?? '').all<{ id: string; createdAt: string }>()).results ?? []).map(r => ({ ...r, profile: '' }));
+    }
+    const parse = (t: string) => { try { return t ? JSON.parse(t) as Record<string, unknown> : null; } catch { return null; } };
+    return json({ success: true, subs: rows.map(r => ({ id: r.id, createdAt: r.createdAt, profile: parse(r.profile) })) });
+  }
+
+  /*
+   * ── Save a sub-account's details ──
+   *
+   * Opening one goes through `workspaceAccess`, the same gate every route
+   * uses: a new id is claimed for this agency there, and refused there when
+   * the plan is full — so the allowance is enforced at the moment of creating,
+   * not at the first request that happens to name it later. A foreign id is
+   * refused, and one reached only through a support grant is not the owner's
+   * to rename.
+   */
+  if (action === 'save_sub') {
+    if (user.role !== 'agency') return fail('Only the agency account can save a sub-account.', 403);
+    const target = String(d.target ?? '').trim();
+    if (!ACCOUNT_OK.test(target) || target.startsWith('__')) return fail('Which sub-account is this?');
+    if (target === user.accountId) return fail('That is your own workspace, not a sub-account.');
+    const profile = cleanSubProfile(d.profile);
+    if (profile.parentId) {
+      /* A parent must be this agency's own workspace or one of its own, or a
+         reseller could hang a client under somebody else's tree. */
+      const p = profile.parentId;
+      const mine = p === user.accountId || !!(await env.DB.prepare('SELECT 1 AS n FROM crm_workspaces WHERE account_id = ? AND owner_email = ?').bind(p, user.email).first());
+      if (!mine || p === target) return fail('That sub-account sits under a workspace that is not yours.', 403);
+    }
+    const access = await workspaceAccess(env.DB, user, target);
+    if (!access.ok) return fail(access.message ?? 'That workspace is not yours.', access.code === 'plan_limit' ? 200 : 403, { code: access.code });
+    if (access.support) return fail('That workspace belongs to the customer you are helping. They can rename it.', 403);
+    await env.DB.prepare('UPDATE crm_workspaces SET profile = ? WHERE account_id = ? AND owner_email = ?')
+      .bind(JSON.stringify(profile), target, user.email).run();
+    return ok({ message: 'Saved.', used: await workspacesOwned(env.DB, user) });
   }
 
   /* ── Give a workspace back ── */

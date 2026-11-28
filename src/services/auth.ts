@@ -11,7 +11,7 @@
  * The local fallback is a soft gate — production security comes from the server.
  */
 import { API_BASE } from './apiBase';
-import { adoptOwnWorkspace, forgetLocalWorkspaces, keepOnlyWorkspaces } from './tenancy';
+import { adoptOwnWorkspace, forgetLocalWorkspaces, keepOnlyWorkspaces, mergeServerSubAccounts } from './tenancy';
 
 
 const SESSION_KEY = 'crm_session';        // global (not scoped): { token, user, backend }
@@ -399,6 +399,17 @@ function adoptSession(data: Record<string, unknown>): void {
   /* Only this person's workspaces stay in this browser — whatever the last
      person to sign in here left behind goes (tenancy.ts, keepOnlyWorkspaces). */
   try { keepOnlyWorkspaces(user.accountId ? [user.accountId, ...ids] : ids, user.email); } catch { /* storage off */ }
+  /* …and every one of them is drawn, with its details from the server, on a
+     browser that has never seen them (tenancy.ts, mergeServerSubAccounts). */
+  if (user.role === 'agency') {
+    try {
+      mergeServerSubAccounts(
+        (data.workspaces as { accountId?: string; createdAt?: string; profile?: Record<string, unknown> | null }[] | undefined ?? [])
+          .map(w => ({ id: String(w.accountId ?? ''), createdAt: w.createdAt, profile: w.profile ?? null })),
+        user.accountId ?? null,
+      );
+    } catch { /* storage off */ }
+  }
 
   if (user.accountId) {
     setActiveWorkspace(user.accountId);

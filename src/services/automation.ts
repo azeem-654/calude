@@ -133,6 +133,20 @@ export function releaseWorkspace(target: string) {
   return call('release', { target });
 }
 
+/** The agency's sub-accounts as the server holds them (routes/automation.ts, `subs`). */
+export function listServerSubs() {
+  return call<Reply & { subs?: { id: string; createdAt: string; profile: Record<string, unknown> | null }[] }>('subs');
+}
+
+/**
+ * Save a sub-account's details on the server. A new one is claimed for this
+ * agency here, and refused (`code: 'plan_limit'`) when the plan is full — the
+ * same boundary every other request meets.
+ */
+export function saveServerSub(target: string, profile: Record<string, unknown>) {
+  return call<Reply & { used?: number }>('save_sub', { target, profile });
+}
+
 /**
  * What the server will actually allow.
  *

@@ -132,5 +132,21 @@ ok('anything else is not framed', videoEmbedOf('https://evil.example/watch?v=dQw
   ok('a real booking still does', ownerDaySlots('2026-10-05', limited, [{ date: '2026-10-05', time: '13:00', duration: 30 }]).length === 0);
 }
 
+/* ── Breaks inside a day (AppSumo review: 9–12 and 2–6) ── */
+{
+  const split = { enabled: true, from: '09:00', to: '18:00', breaks: [{ from: '12:00', to: '14:00' }] };
+  const r: SlotRules = { ...rules, duration: 60, weekly: { ...rules.weekly, mon: split } };
+  const s = ownerDaySlots('2026-10-12', r, []);
+  ok('a lunch break removes its hours', s.join(',') === '09:00,10:00,11:00,14:00,15:00,16:00,17:00', s);
+  const r45: SlotRules = { ...r, duration: 45 };
+  const s45 = ownerDaySlots('2026-10-12', r45, []);
+  ok('slots start again when the break ends, not on the morning grid', s45.includes('14:00') && !s45.includes('14:15') && !s45.some(t => t >= '11:30' && t < '14:00'), s45);
+  ok('a booking inside a break is refused', slotProblem('2026-10-12', '12:00', r, [], NOW) !== null);
+  ok('a booking after it is allowed', slotProblem('2026-10-12', '14:00', r, [], NOW) === null);
+  const junk = { ...split, breaks: [{ from: 'x', to: '13:00' }, { from: '20:00', to: '21:00' }, { from: '13:00', to: '12:00' }] };
+  ok('a malformed or outside break is ignored, not a closed day', ownerDaySlots('2026-10-12', { ...r, weekly: { ...r.weekly, mon: junk } }, []).length === 9);
+  ok('two breaks', ownerDaySlots('2026-10-12', { ...r, weekly: { ...r.weekly, mon: { ...split, breaks: [{ from: '10:00', to: '11:00' }, { from: '12:00', to: '14:00' }] } } }, []).join(',') === '09:00,11:00,14:00,15:00,16:00,17:00');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

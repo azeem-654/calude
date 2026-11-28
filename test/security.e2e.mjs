@@ -949,6 +949,43 @@ console.log('\nProtron\'s chat messages (protron-feed.php) stay in their own wor
   check('a too-short reply names its box', bad.data.field === 'protron-reply', JSON.stringify(bad.data).slice(0, 120));
 }
 
+/* ── Sub-accounts kept on the server (AppSumo review: they vanished in an
+   incognito window while the plan still counted them) ── */
+console.log('\nSub-accounts on the server…');
+{
+  /* Two fresh customers: A's session is spent by the 2-step tests above. */
+  const fresh2 = async (tag, ip) => {
+    const email = `${tag}-${run}@example.test`;
+    const r = await api('auth.php', { action: 'register', email, name: `User ${tag}`, password: pw }, { ip });
+    return { email, token: r.data.token, acct: r.data.user?.accountId };
+  };
+  const A = await fresh2('sa', '10.1.7.1');
+  const B = await fresh2('sb', '10.1.8.1');
+  d1rows(`DELETE FROM crm_plans WHERE owner_email = '${A.email}'`);
+  d1rows(`INSERT INTO crm_plans (owner_email, plan_id, resell_limit, updated_at) VALUES ('${A.email}', 'pro', 1, datetime('now'))`);
+  const subId = `acct-sec-${run}`;
+  const save = await api('automation.php', { action: 'save_sub', token: A.token, accountId: A.acct, target: subId, profile: { name: 'Client One', businessName: 'One Ltd', status: 'trial', price: 99, parentId: A.acct } });
+  check('A saves a new sub-account on the server', save.ok, JSON.stringify(save.data).slice(0, 160));
+  const fresh = await api('auth.php', { action: 'login', email: A.email, password: pw }, { ip: '10.1.1.9' });
+  const seen = (fresh.data.workspaces ?? []).find(w => w.accountId === subId);
+  check('a fresh sign-in (another browser) gets it with its details', seen?.profile?.name === 'Client One', JSON.stringify(fresh.data.workspaces ?? fresh.data).slice(0, 200));
+  const subs = await api('automation.php', { action: 'subs', token: A.token, accountId: A.acct });
+  check('the agency lists it, and not its own workspace', (subs.data.subs ?? []).some(x => x.id === subId) && !(subs.data.subs ?? []).some(x => x.id === A.acct), JSON.stringify(subs.data).slice(0, 160));
+  const over = await api('automation.php', { action: 'save_sub', token: A.token, accountId: A.acct, target: `acct-sec2-${run}`, profile: { name: 'Two' } });
+  check('a second one past a one-slot plan is refused with plan_limit', !over.ok && over.data.code === 'plan_limit', JSON.stringify(over.data).slice(0, 160));
+  const bList = await api('automation.php', { action: 'subs', token: B.token, accountId: B.acct });
+  check('B does not see A\'s sub-accounts', !(bList.data.subs ?? []).some(x => x.id === subId), JSON.stringify(bList.data).slice(0, 160));
+  const bSave = await api('automation.php', { action: 'save_sub', token: B.token, accountId: B.acct, target: subId, profile: { name: 'Hijacked' } });
+  check('B cannot rename A\'s sub-account', !bSave.ok && d1rows(`SELECT profile FROM crm_workspaces WHERE account_id = '${subId}'`)[0]?.profile?.includes('Client One'), JSON.stringify(bSave.data).slice(0, 160));
+  const bOwn = await api('automation.php', { action: 'save_sub', token: B.token, accountId: B.acct, target: A.acct, profile: { name: 'Hijacked' } });
+  check('B cannot claim A\'s own workspace as a sub-account', !bOwn.ok, JSON.stringify(bOwn.data).slice(0, 160));
+  const bParent = await api('automation.php', { action: 'save_sub', token: B.token, accountId: B.acct, target: `acct-secb-${run}`, profile: { name: 'Mole', parentId: A.acct } });
+  check('B cannot hang a sub-account under A\'s workspace', !bParent.ok && bParent.status === 403, JSON.stringify(bParent.data).slice(0, 160));
+  const rel = await api('automation.php', { action: 'release', token: A.token, accountId: A.acct, target: subId });
+  check('closing it frees the slot and drops it from the list', rel.ok && !((await api('automation.php', { action: 'subs', token: A.token, accountId: A.acct })).data.subs ?? []).some(x => x.id === subId), JSON.stringify(rel.data).slice(0, 160));
+  d1rows(`DELETE FROM crm_plans WHERE owner_email = '${A.email}'`);
+}
+
 console.log(`\n${passes} passed, ${failures} failed.`);
 process.exit(failures ? 1 : 0);
 

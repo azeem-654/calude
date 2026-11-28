@@ -18,6 +18,7 @@
  * a mix of 24h and 12h from older records, so they go through one parser.
  */
 import { minutesOf } from './dayPlan';
+import { openSegments } from './bookingTime';
 import type { Appointment, Booking, CalendarEvent, ScheduleAvailability } from '../types';
 
 export type BusyKind = 'appointment' | 'booking' | 'event';
@@ -237,13 +238,17 @@ export function slotsForDate(
 ): string[] {
   const day = cfg.weekly[DAY_KEYS[date.getDay()]];
   if (!day?.enabled) return [];
-  return freeSlots(dateKey(date), blocks, {
-    from: day.from,
-    to: day.to,
+  const from = minutesOf(day.from);
+  const to = minutesOf(day.to);
+  if (from === null || to === null) return [];
+  /* One run per stretch between breaks, the booking page's rule. */
+  return openSegments(from, to, day.breaks).flatMap(([s, e]) => freeSlots(dateKey(date), blocks, {
+    from: hhmm(s),
+    to: e >= 1440 ? '23:59' : hhmm(e),
     durationMin: durationOverride ?? cfg.duration,
     bufferBefore: cfg.bufferBefore,
     bufferAfter: cfg.bufferAfter,
-  });
+  }));
 }
 
 /* ── Laying a day out ── */
