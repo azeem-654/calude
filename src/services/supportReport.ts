@@ -26,6 +26,19 @@ export async function captureScreen(): Promise<{ ok: true; dataUrl: string } | {
     const root = document.documentElement;
     const w = window.innerWidth;
     const h = window.innerHeight;
+    /* Cloning and styling every node is the slow part, and it blocks the page:
+       on testing's Problem fixes it froze the tab for ~20 s and gave up. Nodes
+       wholly outside the window are never in the picture, so they are not
+       cloned (about half the time on the dashboard, measured 2026-11-28). A
+       zero-size box is kept — `display: contents` wrappers and the like hold
+       visible children. */
+    const inView = (node: Node): boolean => {
+      if (!(node instanceof Element)) return true;
+      if (node.closest('[data-no-shot]')) return false;
+      const r = node.getBoundingClientRect();
+      if (!r.width && !r.height) return true;
+      return r.bottom >= 0 && r.top <= h && r.right >= 0 && r.left <= w;
+    };
     const blob = await Promise.race([
       domToBlob(root, {
         width: w,
@@ -33,8 +46,10 @@ export async function captureScreen(): Promise<{ ok: true; dataUrl: string } | {
         /* Only what is in view: the document is moved under the frame by how far it is scrolled. */
         style: { transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)` },
         backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
-        scale: Math.min(window.devicePixelRatio || 1, 2),
-        filter: node => !(node instanceof Element && node.closest('[data-no-shot]')),
+        /* One picture pixel per screen pixel: drawing at the device's 2–3× costs
+           4–9× the work and the image is shrunk before sending anyway. */
+        scale: 1,
+        filter: inView,
         timeout: 8000,
       }),
       new Promise<null>(r => window.setTimeout(() => r(null), 15_000)),
