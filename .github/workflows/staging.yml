@@ -178,6 +178,9 @@ jobs:
       - name: Test booking times across time zones
         run: npm run test:bookingtz
 
+      - name: Test incoming webhooks (field guesses, contact matching, deals)
+        run: npm run test:hooks
+
       - name: Test booking page content and the website fill
         run: npm run test:bookingfill
 

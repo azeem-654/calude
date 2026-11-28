@@ -75,6 +75,8 @@
     "test:leaddir": "node test/leadDir.e2e.mjs",
     "test:sources": "npx --yes tsx test/prospectSources.test.mts",
     "test:bookingtz": "npx --yes tsx test/bookingTime.test.mts",
+    "test:hooks": "npx --yes tsx test/leadHook.test.mts",
+    "test:hooks:e2e": "node test/hooks.e2e.mjs",
     "test:bookingpage": "node test/bookingPage.e2e.mjs",
     "test:bookingreminders": "node test/bookingReminders.e2e.mjs",
     "test:supportdesk": "node test/supportDesk.e2e.mjs",

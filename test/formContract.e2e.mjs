@@ -409,6 +409,21 @@ if (other.token) {
   ok('a customer cannot read the reports', !r.success, JSON.stringify(r));
 }
 
+/* ── Settings → Webhooks & Sheets: the name box ──
+   The button stays disabled while the box is empty, so the refusal is reached
+   by asking the server the way the page does; the guard must find the box. */
+await resetDeadEnds();
+await p.goto(`${B}/settings?tab=webhooks`, { waitUntil: 'networkidle' });
+await settle();
+const hookRefusal = await p.evaluate(async () => {
+  const acct = localStorage.getItem('crm_active_account');
+  const r = await fetch('/api/hooks.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'create', name: ' ' }) });
+  return r.json();
+});
+await settle();
+ok('Webhooks: a nameless webhook is refused on the name box', hookRefusal.field === 'hook.name', JSON.stringify(hookRefusal));
+ok('Webhooks: …and that box is on screen', (await deadEnds()).length === 0 && (await p.locator('[data-field="hook.name"]:visible').count()) === 1, JSON.stringify(await deadEnds()));
+
 ok('no page errors', !errs.length, errs.join(' | '));
 await b.close();
 console.log(fail ? `\n${fail} failed` : '\nall passed');

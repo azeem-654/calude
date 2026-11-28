@@ -130,8 +130,8 @@ pay nothing monthly.
 
 ## 4. Suggested order
 
-1. Incoming webhook + field mapping + Apps Script Sheets template (unblocks the
-   reviewer) — one session.
+1. ~~Incoming webhook + field mapping + Apps Script Sheets template~~ — built
+   2026-11-28 (Settings → Webhooks & Sheets; `docs/claude/platform.md`).
 2. API keys + REST contacts/deals + outgoing webhooks — one session.
 3. Pool wording, per-client usage view, agency caps, own-key-is-free — one
    session (touches `allowanceStore.ts`; read `docs/claude/money.md` first).

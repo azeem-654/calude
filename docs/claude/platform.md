@@ -636,3 +636,58 @@ Signed in, HelpLauncher adds `data-pc-app` to the widget script (and
 draws the launcher as a small pill (34 px high, 12 px from the corner; icon
 only under 760 px) so it no longer covers AI Autopilot's buttons. The
 marketing site and customers' own sites keep the full-size launcher.
+
+## Incoming webhooks and Google Sheets — leads in from other tools (2026-11-28)
+
+Settings → **Webhooks & Sheets** (`WebhooksPanel.tsx`). Built for an AppSumo
+Tier 2 agency whose chat inbox (AnyChat) writes leads to one Google Sheet per
+client. Plan for what follows (REST API, outgoing webhooks, native Sheets sync):
+`docs/audit/2026-11-28-api-subaccounts-ai-plan.md`.
+
+- **The address** `POST /api/lead-webhook.php?key=phk_…`
+  (`routes/leadWebhook.ts`) belongs to one business workspace. The key is
+  stored only as a SHA-256 hash (`crm_inbound_hooks`, migration 0112), shown
+  once by `create`/`rotate` and never again. "New address" is how to see it
+  (and the Sheets script) again, and it kills the old one at once. The path
+  contains "webhook" on purpose: `index.ts` gives it no cookie session and the
+  testing lock lets it through (`stagingGate.ts`). Also accepted: an
+  `X-Hook-Key` header or a Bearer header.
+- **Body**: a JSON object, a list of up to 100, `{records|rows|data|leads|contacts: […]}`,
+  or a form post. 256 KB at most, 120 requests a minute per address. Wrong
+  keys are rate-limited per IP, and an ended trial gets 402. The answer lists
+  `created / updated / refused` per record, so the sender's own log is useful.
+- **Reading** (`lib/leadHook.ts`, pure, `npm run test:hooks`): flattened to
+  dot paths, then a **mapping** chosen on the screen. Any target left on
+  *Guess* is matched from the sender's field names (English, Spanish,
+  Portuguese: `WhatsApp`, `Correo`, `Empresa`, `contact.phone_number`…), and
+  `-` means *Not used*. Email or phone is required; without either a record is
+  refused, naming the fields that arrived. Unmapped fields become custom
+  fields unless switched off. The last record is kept (`sample`, 4 KB) so the
+  screen can offer its field names and **Preview** it.
+- **Writing**: straight into `crm_contacts` and `crm_pipelines` with
+  `dataUpdate` (compare-and-swap). The browser three-way merges any save it
+  made against an older copy (`mergeDoc.ts`), the same way the cron's contact
+  changes reach it. This is unlike public captures, which wait in
+  `crm_engage_people` for a browser to merge them, because these are the
+  owner's own leads and they want them in the pipeline at 3am. Contacts are
+  matched by email, then by phone (last 9 digits, so a country code on one
+  side matches). A match is updated (what arrived replaces what was there;
+  tags and custom fields are added to), so resending is harmless. A deal is
+  added on the chosen stage for a new lead, or for a returning one with no
+  open deal on that pipeline; it starts with the stage's playbook. Stamps:
+  `source: 'Webhook: <name>'` and a `form_submitted` activity.
+- **Log**: `crm_inbound_hook_log`, the newest 50 per address, shown under
+  **Activity**.
+- **Google Sheets**: `sheetsScript(address)` in `services/hooks.ts`, offered
+  with the address. It is an Apps Script on a **5-minute timed trigger**, not
+  onEdit/onChange, because rows another tool writes through Google's API fire
+  neither. It sends rows past the last one sent, 100 at a time, with row 1 as
+  the field names, and moves on only after a 200 or 400 (400 means every
+  record in the batch was refused, so retrying would loop). It adds a sheet
+  menu: send now / send every row again.
+- Not yet: no automation trigger fires for a webhook lead (contacts created
+  this way do not enrol "contact created" automations), and there is no meter
+  — D1 writes are the only cost, and they are rate-limited.
+
+Tests: `test:hooks` (pure), `test:hooks:e2e` (against `wrangler dev`),
+`test:security` (cross-workspace), `test:forms` (`hook.name`).

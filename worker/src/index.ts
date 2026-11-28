@@ -121,6 +121,8 @@ import { runStoragePurges, sweepOrphans } from './lib/storageSweep';
 import { runAiHealth } from './lib/aiHealth';
 import { runAiProbe } from './lib/aiProbe';
 import { handleMailWebhook } from './lib/bounces';
+import { handleLeadWebhook } from './routes/leadWebhook';
+import { handleHooks } from './routes/hooks';
 import { handleCustomerView } from './routes/customerView';
 import { handleLogo } from './lib/brandLogo';
 import { handleWidgetAvatar } from './lib/widgetAvatar';
@@ -289,6 +291,12 @@ const ROUTES: Record<string, Handler> = {
   '/api/customer-view.php': handleCustomerView,
   /* Bounces and complaints from the hosted-mail sending provider (E-7). */
   '/api/mail-webhook.php': handleMailWebhook,
+  /* Incoming webhooks: leads from another tool (a chat inbox, a Google Sheet)
+     into one business workspace's contacts and pipeline. The secret address
+     is the credential (routes/leadWebhook.ts); the screen's side is
+     /api/hooks.php, session and workspace checked. */
+  '/api/lead-webhook.php': handleLeadWebhook,
+  '/api/hooks.php': handleHooks,
   '/api/stripe-config.php': handleStripeConfig,
   '/api/stripe-checkout.php': handleStripeCheckout,
   '/api/stripe-portal.php': handleStripePortal,

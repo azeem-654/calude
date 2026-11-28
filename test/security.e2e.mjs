@@ -986,6 +986,33 @@ console.log('\nSub-accounts on the server…');
   d1rows(`DELETE FROM crm_plans WHERE owner_email = '${A.email}'`);
 }
 
+/* ── Incoming webhooks: an address belongs to one workspace ── */
+console.log('\nIncoming webhooks…');
+{
+  const fresh = async (tag, ip) => {
+    const email = `${tag}-${run}@example.test`;
+    const r = await api('auth.php', { action: 'register', email, name: `User ${tag}`, password: pw }, { ip });
+    return { email, token: r.data.token, acct: r.data.user?.accountId };
+  };
+  const A = await fresh('ha', '10.1.9.1');
+  const B = await fresh('hb', '10.1.10.1');
+  const made = await api('hooks.php', { action: 'create', token: A.token, accountId: A.acct, name: 'A sheet' });
+  const hid = made.data.hook?.id;
+  check('A makes a webhook', made.ok && !!hid, JSON.stringify(made.data).slice(0, 160));
+  const asA = await api('hooks.php', { action: 'list', token: B.token, accountId: A.acct });
+  check('B cannot list A\'s webhooks by naming A\'s workspace', !asA.ok && asA.status === 403, JSON.stringify(asA.data).slice(0, 160));
+  for (const action of ['update', 'rotate', 'delete', 'log', 'preview']) {
+    const r = await api('hooks.php', { action, token: B.token, accountId: B.acct, id: hid, name: 'Hijacked', enabled: false });
+    check(`B cannot ${action} A's webhook from its own workspace`, !r.ok && !r.data.address, JSON.stringify(r.data).slice(0, 120));
+  }
+  check('A\'s webhook is untouched', d1rows(`SELECT name, enabled FROM crm_inbound_hooks WHERE id = '${hid}'`)[0]?.name === 'A sheet');
+  const lead = await fetch(`${made.data.address.replace(/^https?:\/\/[^/]+/, BASE)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify({ email: 'lead@example.test', accountId: B.acct }) }).then(r => r.json());
+  const inB = d1rows(`SELECT v FROM crm_data WHERE account_id = '${B.acct}' AND k = 'crm_contacts'`)[0]?.v ?? '';
+  check('a lead sent to A\'s address lands in A, whatever workspace the body names', lead.created === 1 && !inB.includes('lead@example.test'), JSON.stringify(lead).slice(0, 160));
+  const noKey = await api('lead-webhook.php', { email: 'x@example.test' });
+  check('no key, no lead', noKey.status === 401);
+}
+
 console.log(`\n${passes} passed, ${failures} failed.`);
 process.exit(failures ? 1 : 0);
 

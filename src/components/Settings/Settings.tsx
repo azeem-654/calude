@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { ReactNode, ReactElement } from 'react';
-import { User, Bell, Shield, CreditCard, Globe, Palette, Save, Mail, MessageSquare, CheckCircle, XCircle, Loader, Eye, EyeOff, RefreshCw, Send, Phone, Zap, Inbox, ChevronRight, FlaskConical, Flame, Clock, TrendingUp, Sliders, Play, Square, Users, ShieldCheck, Server, Activity, KeyRound } from 'lucide-react';
+import { User, Bell, Shield, CreditCard, Globe, Palette, Save, Mail, MessageSquare, CheckCircle, XCircle, Loader, Eye, EyeOff, RefreshCw, Send, Phone, Zap, Inbox, ChevronRight, FlaskConical, Flame, Clock, TrendingUp, Sliders, Play, Square, Users, ShieldCheck, Server, Activity, KeyRound, Webhook } from 'lucide-react';
 import Header from '../Layout/Header';
 import TeamPermissions from './TeamPermissions';
 import Deliverability from './Deliverability';
@@ -37,6 +37,7 @@ import SecurityCenter from './SecurityCenter';
 import BrandingPanel from './BrandingPanel';
 import InfrastructurePanel from './InfrastructurePanel';
 import AutomationPanel from './AutomationPanel';
+import WebhooksPanel from './WebhooksPanel';
 
 /* ─── helpers ─── */
 
@@ -885,6 +886,9 @@ const tabs = [
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'api-validation', label: 'API Validation', icon: FlaskConical },
   { id: 'integrations', label: 'Integrations', icon: Globe },
+  /* Leads in from other tools — a chat inbox, a Google Sheet — by address
+     (WebhooksPanel.tsx; routes/leadWebhook.ts). */
+  { id: 'webhooks', label: 'Webhooks & Sheets', icon: Webhook },
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security & Privacy', icon: Shield },
   { id: 'team', label: 'Team & Permissions', icon: Users },
@@ -1115,6 +1119,8 @@ export default function Settings() {
               ))}
             </div>
           )}
+
+          {activeTab === 'webhooks' && <WebhooksPanel />}
 
           {activeTab === 'integrations' && (
             <>
