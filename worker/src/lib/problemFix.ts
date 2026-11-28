@@ -832,6 +832,25 @@ async function tellCustomer(env: Env, row: FixRow, moment: Moment): Promise<void
  * owner, so a forged From alone cannot start anything. YES is the testing
  * site, as the email's first button; it takes YES LIVE to skip it.
  */
+/**
+ * The words of a reply, line by line. A reply written in this app's own inbox
+ * is HTML only (lib/mime.ts sends no text part), so the first live test of a
+ * YES reply (2026-11-28) found no text and was ignored. The quoted email is
+ * dropped first: it says "Fix it and put it live", and a YES must never be
+ * read as YES LIVE from the quote.
+ */
+export function replyText(text: string, html = ''): string {
+  if (text.trim()) return text;
+  return html
+    .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<blockquote\b[\s\S]*<\/blockquote>/gi, '\n')
+    .replace(/<div[^>]*class=["'][^"']*(gmail_quote|moz-cite-prefix|OutlookMessageHeader)[^"']*["'][\s\S]*$/i, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+
 export async function fixReplyFromMail(env: Env, m: { from: string; subject: string; text: string }): Promise<boolean> {
   const code = /\[Fix ([0-9A-F]{4}-[0-9A-F]{4})\]/i.exec(m.subject)?.[1]?.toUpperCase();
   if (!code) return false;

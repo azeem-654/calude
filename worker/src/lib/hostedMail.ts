@@ -446,8 +446,8 @@ export async function receive(message: ForwardableEmailMessage, env: Env): Promi
   /* The owner's own address: a YES/NO reply to "Should I start fixing this?"
      (lib/problemFix.ts). Kept as mail either way; never refuses the message. */
   if (a.domain_id.startsWith('own:')) {
-    const { fixReplyFromMail } = await import('./problemFix');
-    await fixReplyFromMail(env, { from: String(parsed?.from?.address ?? message.from ?? ''), subject: String(parsed?.subject ?? ''), text }).catch(() => false);
+    const { fixReplyFromMail, replyText } = await import('./problemFix');
+    await fixReplyFromMail(env, { from: String(parsed?.from?.address ?? message.from ?? ''), subject: String(parsed?.subject ?? ''), text: replyText(text, html) }).catch(() => false);
   }
 }
 

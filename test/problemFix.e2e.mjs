@@ -348,6 +348,24 @@ ok('a fourth waits for the owner', fires.length === n + 1 && row6?.status === 'w
 const ask6 = await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row6.code}]`) && /Should I start fixing this/.test(m));
 ok('who is asked, told why, with "Fix it and put it on the testing site" first', !!ask6 && /3 reports start by themselves/.test(ask6) && ask6.indexOf('Fix it and put it on the testing site') >= 0 && ask6.indexOf('Fix it and put it on the testing site') < ask6.indexOf('Fix it and put it live'), ask6?.slice(0, 400));
 
+console.log('\nThe owner\'s email reply, HTML only (as this app\'s own inbox sends it)');
+/* support@ received here as the owner's own address (lib/hostedMail.ts → fixReplyFromMail). */
+sql("INSERT OR IGNORE INTO crm_hosted_addresses (id, account_id, domain_id, address, mailbox_id, created_at) VALUES ('ha-own-fix', 'acct-own-fix', 'own:protectedcentral.com', 'support@protectedcentral.com', 'mb-own-fix', '2026-11-28')");
+const htmlReply = (from, said) => [
+  `From: ${from}`, 'To: support@protectedcentral.com', `Subject: Re: [Fix ${row6.code}] Start fixing a reported problem?`, 'Date: Sat, 28 Nov 2026 19:40:00 +0000',
+  `Message-ID: <r${Date.now()}${Math.random().toString(36).slice(2)}@fix.test>`, 'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8', '',
+  `<div dir="ltr">${said}</div><br><div class="gmail_quote">On Sat, 28 Nov 2026 wrote:<blockquote>Fix it and put it on the testing site &middot; Fix it and put it live</blockquote></div>`, '',
+].join('\r\n');
+const mailIn = (from, said) => fetch(`${B}/cdn-cgi/handler/email?from=${encodeURIComponent(from)}&to=support%40protectedcentral.com`, { method: 'POST', headers: { 'Content-Type': 'message/rfc822' }, body: htmlReply(from, said) });
+n = fires.length;
+await mailIn('pat@example.org', 'YES');
+await sleep(800);
+ok('a YES from anybody else does nothing', fires.length === n && sql(`SELECT status FROM crm_problem_fixes WHERE reply_code = '${row6.code}'`)[0]?.status === 'waiting');
+await mailIn('owner@fix.test', 'YES TESTING');
+await sleep(1500);
+const row6b = sql(`SELECT status, ship FROM crm_problem_fixes WHERE reply_code = '${row6.code}'`)[0];
+ok('the owner\'s HTML-only YES starts it on the testing site — the quoted "put it live" is not read as YES LIVE', fires.length === n + 1 && row6b?.status === 'fixing' && row6b.ship === 'testing', JSON.stringify(row6b));
+
 console.log('\nNo');
 r = await fix(T, 'decide', { id: F3, answer: 'decline' });
 ok('the owner leaves one for a person', r.success && r.status === 'declined', JSON.stringify(r));

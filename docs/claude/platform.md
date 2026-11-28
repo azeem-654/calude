@@ -291,7 +291,11 @@ recording kept in `crm_problem_audio`). Every app report is also a
 POST acts**) and a `[Fix XXXX-XXXX]` reply code; a YES/NO reply is acted on by
 `fixReplyFromMail`, called from `hostedMail.receive` for the owner's own
 address only (`domain_id` `own:`), from the owner's addresses, quoting the
-code. A yes (claimed in one UPDATE, so two presses start one session) POSTs
+code. The words come from `replyText`: a reply written in this app's own
+inbox is HTML only (`lib/mime.ts` sends no text part), so the HTML is turned
+into lines with the quoted email dropped — it says "put it live", and a YES
+must never read as YES LIVE from the quote (the first live test, 2026-11-28,
+was ignored for want of a text part). A yes (claimed in one UPDATE, so two presses start one session) POSTs
 the report to the owner's Claude Code **scheduled task's API trigger**
 (`crm_install_providers` kind `claude_code`, encrypted; URL must match
 `api.anthropic.com/v1/claude_code/routines/trig_…/fire`; never retried — the
