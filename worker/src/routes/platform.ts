@@ -391,13 +391,20 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
     const cState: State = !claude || !claude.url || !claude.token ? 'off' : claude.status === 'ok' ? 'ok' : claude.status === 'error' ? 'error' : 'unchecked';
     services.push({
       id: 'claude_code', name: 'Claude Code (fixing reported problems)', optional: true,
-      powers: 'Report a problem → a Claude Code cloud session starts fixing it when you say yes, and the customer is kept told',
+      // Follows the stored start/live choices, so the line never promises what the owner switched off.
+      powers: 'Report a problem → '
+        + (claude?.autoStart === false ? 'a Claude Code cloud session starts fixing it when you say yes'
+          : claude?.autoLive === false ? 'bug reports are fixed by themselves and wait on the testing site for your Push it live; new features and improvements wait for your yes'
+            : 'bug reports are fixed and go live by themselves; new features and improvements wait for your yes')
+        + '. The customer hears how it is going at each step, by email and in the app',
       state: cState,
       detail: cState === 'off'
         ? 'Not connected. Reports still reach you (alert, push, email) and your yes is recorded, but no session starts.'
         : cState === 'ok' ? 'Connected — the last session it was asked to start, started.'
           : cState === 'error' ? 'The last attempt to start a session was refused — see the reason below.'
-            : 'Saved, not yet used. It is proved the first time you say yes to a report.',
+            : claude?.autoStart !== false
+              ? 'Saved, not yet used. It is proved the first time a session starts — when a bug is reported, or when you say yes to a request.'
+              : 'Saved, not yet used. It is proved the first time you say yes to a report.',
       checkedAt: claude && claude.status !== 'unknown' && cState !== 'off' ? claude.updatedAt : null,
       lastError: claude?.lastError ?? '',
       where: { label: 'Customer Support → Problem fixes', path: '/engagement?tab=fixes' },
