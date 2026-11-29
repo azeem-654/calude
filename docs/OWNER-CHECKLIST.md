@@ -1330,10 +1330,22 @@ now. To get it on your phone from Play with no warnings, paste
 **`docs/audit/LOCAL-SESSION-PLAY-BRIEF.md`** into a local session (internal
 testing, each save waits for your yes).
 
+**2026-11-30 — both apps are in Google Play Internal testing** (local session).
+Play account "Evergreen Apps CA" is a *personal* account, so going public needs
+a closed test with 12+ testers for 14 days first. A **new** upload key was made
+2026-11-29 (the earlier one was never found) and is kept by the owner, outside
+the repository; the four `ANDROID_*` secrets are set and **Build phone apps #2**
+(1.0, build 2, from `main`) is signed. Install links (testers: the "Owner" list
+and list "1"): PC Support `https://play.google.com/apps/internaltest/4700829289247467015`,
+Protected Central `https://play.google.com/apps/internaltest/4701710927948185013`.
+The next upload needs a higher build number (3). The console's other four apps
+are already removed, suspended or internal only — nothing of theirs is live.
+Declare trader status in Play Console by February 2027.
+
 - [ ] Part 0 — install the two Android `.apk` files on your phone and try them.
-- [ ] Part 1 — Google Play developer account ($25 once) and Apple Developer Program ($99/yr).
-- [ ] Part 2.1 — the four `ANDROID_*` GitHub secrets (the upload key was sent to you — keep it safe).
-- [ ] Part 2.2–2.6 — create both apps in Play Console, upload the `.aab` files, listing, app content.
+- [x] Part 1 — Google Play developer account (Evergreen Apps CA, personal). Apple Developer Program ($99/yr) still to do.
+- [x] Part 2.1 — the four `ANDROID_*` GitHub secrets (new key, 2026-11-29 — keep the folder safe).
+- [ ] Part 2.2–2.6 — both apps created and in Internal testing; still to do: store listing, app content (data safety, content rating, app access with the review account), a 12-tester closed test for 14 days, then production.
 - [ ] Part 3 — register the two bundle IDs, create both apps in App Store Connect, the four Apple GitHub secrets, run **Build phone apps**, submit.
 - [ ] Part 4 — push alerts: Firebase (`GOOGLE_SERVICES_JSON` in GitHub, `FCM_SERVICE_ACCOUNT` in Cloudflare) and the Apple push key (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` in Cloudflare), on both Workers. Then rebuild Android.
 - [ ] Make the review account (`review@protectedcentral.com`) both stores ask for.
