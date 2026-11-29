@@ -20,6 +20,13 @@
  *  - starts by itself (2026-11-28): once connected, a report starts on the
  *    testing site without a yes, the owner is told; switched off, refused or
  *    past the per-workspace cap, it waits for the owner as before.
+ *  - bugs live by themselves, features by the owner's yes (2026-11-29): a bug
+ *    starts by itself to go LIVE — the session is told to prove it in its
+ *    cloud sandbox, tag its commit, and stop on testing when other work is
+ *    waiting or money/sign-in/schema is touched; "fixed" needs the commit;
+ *    the customer is told to refresh, the owner gets "Fixed and live"; a
+ *    stop on testing tells the owner why. A feature request never starts by
+ *    itself: the owner is asked, with "Build it…" buttons.
  *  - testing first (2026-11-28): a feature request goes to the testing site;
  *    "ready" needs the write-up and test steps, which reach the owner by
  *    email with a Push it live button (its own signature); the customer is
@@ -173,6 +180,7 @@ ok('the prompt to save on the task is offered', /routine-fire-payload/.test(r.pr
 r = await fix(T, 'config_save', { url: TRIG, tokenValue: '', digestHours: [9, 17] });
 ok('a blank token keeps the stored one', r.success && (await fix(T, 'config')).tokenSet, JSON.stringify(r));
 ok('reports start by themselves unless the owner switches it off', (await fix(T, 'config')).autoStart === true);
+ok('bug fixes go live by themselves unless the owner switches it off', (await fix(T, 'config')).autoLive === true);
 
 console.log('\nThe owner says yes from the email');
 let res = await fetch(`${link}&a=live`, { headers: { Connection: 'close' } });
@@ -213,6 +221,8 @@ ok('and its voice note', a.status === 200 && a.headers.get('content-type') === '
 aj = await (await raw({ action: 'agent_update', id: F1, key: KEY, status: 'working', note: 'Reproducing.', sessionUrl: 'https://claude.ai/code/session_t1' })).json();
 ok('it says it is working', aj.success, JSON.stringify(aj));
 aj = await (await raw({ action: 'agent_update', id: F1, key: KEY, status: 'fixed', note: 'The Save button now saves the contact.' })).json();
+ok('"fixed" from a fixing run without its commit is refused', !aj.success && /commit/.test(aj.error ?? '') && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F1}'`)[0].status === 'fixing', JSON.stringify(aj));
+aj = await (await raw({ action: 'agent_update', id: F1, key: KEY, status: 'fixed', note: 'The Save button now saves the contact.', changed: 'Save now writes the contact.', commit: 'def5678' })).json();
 ok('and that it is fixed and live', aj.success && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F1}'`)[0].status === 'fixed', JSON.stringify(aj));
 ok('the customer is emailed to refresh and check', !!(await waitMail(m => /To: .*cara@cust\.test/i.test(m) && /Fixed: the problem you reported/.test(m) && /refresh the app/.test(m))));
 notices = await api('customers.php', { token: C.token, action: 'mine' });
@@ -276,9 +286,12 @@ const F4 = r.fixId;
 ok('the customer sends a feature request', r.success && r.kind === 'feature' && /has your request/.test(r.message) && /about half an hour/.test(r.message), JSON.stringify(r));
 const row4 = sql(`SELECT kind, status, auto_started AS a, reply_code AS code, ticket_id AS t FROM crm_problem_fixes WHERE id = '${F4}'`)[0];
 ok('it is kept as a feature request, with a ticket', row4?.kind === 'feature' && !!row4.t && sql(`SELECT category FROM crm_tickets WHERE id = '${row4.t}'`)[0]?.category === 'feature', JSON.stringify(row4));
-ok('it starts on the testing site by itself — no yes needed', fires.length === n + 1 && row4.status === 'fixing' && row4.a === 1, JSON.stringify(row4));
-const started4 = await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row4.code}]`) && /Started on the testing site/.test(m));
-ok('the owner is told it started, and that nothing goes live without Push it live', !!started4 && /nothing goes live until you press Push it live/.test(started4) && /Open it in Problem fixes/.test(started4) && !/Should I start/.test(started4), started4?.slice(0, 400));
+ok('a feature request never starts by itself — it waits for the owner', fires.length === n && row4.status === 'waiting' && row4.a === 0, JSON.stringify(row4));
+const ask4 = await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row4.code}]`) && /Should I start building this feature/.test(m));
+ok('the owner is asked by email, told why, with "Build it and put it on the testing site" first', !!ask4 && /always wait for your yes/.test(ask4) && ask4.indexOf('Build it and put it on the testing site') >= 0 && ask4.indexOf('Build it and put it on the testing site') < ask4.indexOf('Build it and put it live'), ask4?.slice(0, 500));
+const link4 = (ask4 ?? '').match(/https?:\/\/localhost:8871\/api\/problem-fix\.php\?id=[^"&\s]+&(?:amp;)?s=[0-9a-f]+/)?.[0]?.replace(/&amp;/g, '&');
+page = await (await post(link4, 'go=testing')).text();
+ok('the owner\'s yes starts building it on the testing site', /has started/.test(page) && fires.length === n + 1 && sql(`SELECT status, ship FROM crm_problem_fixes WHERE id = '${F4}'`)[0].ship === 'testing', page.slice(0, 300));
 const t4 = fires[n]?.body?.text ?? '';
 ok('the session is told: testing site first, a new feature, and the write-up to send', /ship: TESTING SITE FIRST/.test(t4) && /Type: New feature/.test(t4) && /"status":"ready"/.test(t4) && /testSteps/.test(t4) && /testing\.protectedcentral\.com\/contacts/.test(t4), t4.slice(0, 600));
 const K4 = t4.match(new RegExp(`"id":"${F4}","key":"([0-9a-f]{48})"`))?.[1];
@@ -339,9 +352,36 @@ console.log('\nA cap on reports that start by themselves');
 /* The form's own limit (five an hour per person) would refuse these first; the cap under test is per workspace per day. */
 sql("DELETE FROM crm_rate_limits WHERE bucket LIKE '%support-report%'");
 n = fires.length;
-r = await api('support-report.php', { token: C.token, accountId: C.acct, description: 'The invoice page shows the wrong total.' });
+r = await api('support-report.php', { token: C.token, accountId: C.acct, description: 'The invoice page shows the wrong total.', path: '/invoices', pageTitle: 'Invoices' });
 const F5 = r.fixId;
-ok('a third report from one workspace in a day still starts by itself', fires.length === n + 1 && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F5}'`)[0]?.status === 'fixing');
+const row5 = sql(`SELECT status, ship, auto_started AS a, reply_code AS code FROM crm_problem_fixes WHERE id = '${F5}'`)[0];
+ok('a bug starts by itself, to go live by itself', fires.length === n + 1 && row5?.status === 'fixing' && row5.ship === 'live' && row5.a === 1, JSON.stringify(row5));
+const t5 = fires[n]?.body?.text ?? '';
+ok('the session is told to prove it in its cloud sandbox and tag its commit', /ship: LIVE/.test(t5) && /PROVE it in this cloud sandbox/.test(t5) && /Playwright at 390 and 1280/.test(t5) && t5.includes(`Fix-Id: ${F5}`), t5.slice(0, 600));
+ok('…and to stop on testing when other work waits there, or money, sign-in or the schema is touched', /LIVE BY ITSELF/.test(t5) && /origin\/main\.\.origin\/staging/.test(t5) && /worker\/migrations/.test(t5) && /lib\/payments/.test(t5) && /INCUBATOR/.test(t5), t5.slice(0, 1200));
+const started5 = await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row5.code}]`) && /goes live by itself/i.test(m));
+ok('the owner is told it is being fixed and will go live by itself, and when it would stop', !!started5 && /proves the fix in its own cloud sandbox/.test(started5) && /stops on the testing site/.test(started5) && !/Should I start/.test(started5), started5?.slice(0, 500));
+r = await fix(C.token, 'mine');
+let m5 = r.reports?.find(x => x.id === F5);
+ok('the customer is told we are on it and to just refresh when it is fixed', /working on your problem/.test(m5?.title ?? '') && /moment it is fixed/.test(m5.body) && !/testing site/.test(m5.body), JSON.stringify(m5));
+const K5 = t5.match(new RegExp(`"id":"${F5}","key":"([0-9a-f]{48})"`))?.[1];
+aj = await (await raw({ action: 'agent_update', id: F5, key: K5, status: 'fixed', note: 'The invoice total now adds up.' })).json();
+ok('it cannot say it is live without its commit', !aj.success && /commit/.test(aj.error ?? ''), JSON.stringify(aj));
+aj = await (await raw({ action: 'agent_update', id: F5, key: K5, status: 'fixed', changed: 'The invoice total added tax twice; now once.', note: 'The invoice total now adds up correctly. Refresh the Invoices page to see it.', commit: 'fed9876' })).json();
+ok('with its commit it is live', aj.success && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F5}'`)[0].status === 'fixed', JSON.stringify(aj));
+ok('the customer is emailed it is fixed — refresh and check', !!(await waitMail(m => /To: .*cara@cust\.test/i.test(m) && /Fixed: the problem you reported/.test(m) && /refresh the app/.test(m) && /Refresh the Invoices page/.test(m))));
+ok('the owner is emailed what went live by itself', !!(await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row5.code}]`) && /Fixed and live/.test(m) && /added tax twice/.test(m) && /fed9876/.test(m))));
+
+n = fires.length;
+r = await api('support-report.php', { token: C.token, accountId: C.acct, description: 'The tags list cuts off the last tag.' });
+const F6 = r.fixId;
+const row6s = sql(`SELECT status, ship, reply_code AS code FROM crm_problem_fixes WHERE id = '${F6}'`)[0];
+ok('a third bug from one workspace in a day still starts by itself', fires.length === n + 1 && row6s?.status === 'fixing' && row6s.ship === 'live', JSON.stringify(row6s));
+const K6 = fires[n]?.body?.text?.match(new RegExp(`"id":"${F6}","key":"([0-9a-f]{48})"`))?.[1];
+aj = await (await raw({ action: 'agent_update', id: F6, key: K6, status: 'ready', changed: 'The tags list now wraps.', testSteps: '1. Open Contacts 2. Add five tags 3. All show.', commit: 'aaa1111', note: 'Other work is waiting on testing (a webhooks feature), so I did not promote.' })).json();
+ok('when the session stops on testing instead, it waits for Push it live', aj.success && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F6}'`)[0].status === 'ready', JSON.stringify(aj));
+ok('and the owner is told why it did not go live by itself', !!(await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row6s.code}]`) && /Ready to test/.test(m) && /did not go live by itself/.test(m) && /webhooks feature/.test(m))));
+
 r = await api('support-report.php', { token: C.token, accountId: C.acct, description: 'The reports page is slow to open.' });
 const row6 = sql(`SELECT status, auto_started AS a, reply_code AS code FROM crm_problem_fixes WHERE id = '${r.fixId}'`)[0];
 ok('a fourth waits for the owner', fires.length === n + 1 && row6?.status === 'waiting' && row6.a === 0, JSON.stringify(row6));
@@ -370,7 +410,7 @@ console.log('\nNo');
 r = await fix(T, 'decide', { id: F3, answer: 'decline' });
 ok('the owner leaves one for a person', r.success && r.status === 'declined', JSON.stringify(r));
 r = await fix(T, 'list');
-ok('the owner\'s list shows all six, never a key', r.reports?.length === 6 && !JSON.stringify(r).includes('agent_hash') && !JSON.stringify(r).includes(KEY ?? 'nokey'), JSON.stringify(r).slice(0, 200));
+ok('the owner\'s list shows all seven, never a key', r.reports?.length === 7 && !JSON.stringify(r).includes('agent_hash') && !JSON.stringify(r).includes(KEY ?? 'nokey'), JSON.stringify(r).slice(0, 200));
 
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 stop();

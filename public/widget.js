@@ -182,6 +182,22 @@
 
   function onlyChat() { return state.features.length === 1 && has('chat'); }
 
+  /* The app's own latest report, when this widget is the app's help button (same origin, signed in). */
+  function appLatest() {
+    try {
+      var r = window.ProtectedCentralReport;
+      return SAME_ORIGIN && r && typeof r.latest === 'function' ? r.latest() : null;
+    } catch (e) { return null; }
+  }
+  var REPORT_TONE = {
+    fixing: ['#6d28d9', '#ede9fe'], ready: ['#a16207', '#fef9c3'], promoting: ['#a16207', '#fef9c3'],
+    fixed: ['#15803d', '#dcfce7'], waiting: ['#1d4ed8', '#dbeafe'],
+  };
+  function reportPill(rep) {
+    var t = REPORT_TONE[rep.status] || ['#475569', '#e2e8f0'];
+    return el('span', 'font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;color:' + t[0] + ';background:' + t[1] + ';', rep.label || rep.status);
+  }
+
   /*
    * The ways in, in the order somebody in a hurry wants them: talk now, show
    * the problem, write, then the slower routes. One list, read by the home
@@ -263,6 +279,31 @@
       b.appendChild(ic); b.appendChild(txt);
       b.onclick = go;
       wrap.appendChild(b);
+    }
+
+    /* Their latest report from the app's Report button, with where it is now
+       (owner, 2026-11-29: "it should show the ticket in progress in the chat
+       support button menu, and it should update there also"). Read from the
+       page's own ReportProblemHost — nothing is fetched here — and redrawn
+       when it moves on (the pc-fix-status event below). */
+    var rep = appLatest();
+    if (rep) {
+      var card = el('button', BTN + 'flex-direction:column;align-items:stretch;gap:5px;border-color:' + accent() + '66;');
+      card.type = 'button';
+      card.setAttribute('data-testid', 'widget-report');
+      card.setAttribute('data-status', rep.status);
+      var rtop = el('span', 'display:flex;align-items:center;justify-content:space-between;gap:8px;');
+      rtop.appendChild(el('span', 'font-size:11px;font-weight:800;color:#64748b;letter-spacing:.05em;', 'YOUR REPORT' + (rep.reference ? ' · ' + rep.reference : '')));
+      rtop.appendChild(reportPill(rep));
+      card.appendChild(rtop);
+      card.appendChild(el('span', 'font-size:14px;line-height:1.35;', rep.title));
+      card.appendChild(el('span', 'font-size:12px;font-weight:500;color:#64748b;line-height:1.45;', rep.body));
+      card.onclick = function () {
+        markUnread(false);
+        if (state.open) toggle();
+        if (window.ProtectedCentralReport && window.ProtectedCentralReport.show) window.ProtectedCentralReport.show();
+      };
+      wrap.appendChild(card);
     }
 
     /* A call or a share already running comes first: it is what they are in. */
@@ -2835,6 +2876,13 @@
   }
   /* What the lens replaced, put back by appMode. */
   var siteLead = null;
+
+  /* The app's Report button says one of the customer's reports moved on:
+     a dot on the launcher, and the menu redrawn if it is open on it. */
+  window.addEventListener('pc-fix-status', function () {
+    if (!(state.open && state.view === 'home')) markUnread(true);
+    else show('home');
+  });
 
   /* So the page it sits on can open it from its own button — "Contact
      support" in a menu — without drawing a second launcher. */

@@ -86,7 +86,7 @@ export default function EngageFixes() {
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0, fontSize: 16, color: INK, display: 'flex', alignItems: 'center', gap: 8 }}><Bug size={17} /> Problem fixes</h3>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
-            Bugs, improvements and feature requests customers send from the app. Each report starts on the testing site by itself (unless you untick “Start each report on the testing site by itself”): a Claude Code cloud session puts the fix there, you test it with the steps it writes, then press Push it live. The customer is kept up to date at each step.
+            Bugs, improvements and feature requests customers send from the app. A bug is fixed by a Claude Code cloud session by itself and, once the session has proved the fix, goes live by itself (the two boxes below). A new feature or an improvement waits for your yes — by the buttons here or a reply to its email — then goes to the testing site for you to check and Push it live. The customer is kept up to date at each step.
             {waiting ? <b style={{ color: '#9a5b00' }}> {waiting} waiting for your answer.</b> : null}
           </p>
         </div>
@@ -118,7 +118,7 @@ export default function EngageFixes() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ padding: '3px 9px', borderRadius: 999, background: st.bg, color: st.fg, fontSize: 11.5, fontWeight: 700 }}>{st.label}</span>
                   <span data-testid="fix-kind" style={{ padding: '3px 9px', borderRadius: 999, border: `1px solid ${LINE}`, color: MUTED, fontSize: 11.5, fontWeight: 700 }}>{KIND_LABEL[r.kind] ?? 'Bug'}</span>
-                  {r.autoStarted && <span data-testid="fix-auto" title="Started on the testing site without waiting for your yes" style={{ padding: '3px 9px', borderRadius: 999, background: '#eef4ff', color: '#3538cd', fontSize: 11.5, fontWeight: 700 }}>Started by itself</span>}
+                  {r.autoStarted && <span data-testid="fix-auto" title="Started without waiting for your yes" style={{ padding: '3px 9px', borderRadius: 999, background: '#eef4ff', color: '#3538cd', fontSize: 11.5, fontWeight: 700 }}>Started by itself</span>}
                   <b style={{ fontSize: 13.5, color: INK }}>{r.name || r.email}</b>
                   <span style={{ fontSize: 12, color: MUTED }}>{r.reference ? `${r.reference} · ` : ''}{ago(r.createdAt)}</span>
                 </div>
@@ -187,6 +187,7 @@ function Connection({ cfg, onSaved }: { cfg: FixConfigView; onSaved: () => void 
   const [hours, setHours] = useState<string>(cfg.digestHours.join(', '));
   const [diagnose, setDiagnose] = useState(cfg.diagnose);
   const [autoStart, setAutoStart] = useState(cfg.autoStart);
+  const [autoLive, setAutoLive] = useState(cfg.autoLive);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
 
@@ -194,7 +195,7 @@ function Connection({ cfg, onSaved }: { cfg: FixConfigView; onSaved: () => void 
     setSaving(true);
     setError(null);
     const digestHours = hours.split(/[,\s]+/).filter(Boolean).map(Number);
-    const r = await fixApi('config_save', { url: url.trim(), tokenValue: token.trim(), digestHours, diagnose, autoStart });
+    const r = await fixApi('config_save', { url: url.trim(), tokenValue: token.trim(), digestHours, diagnose, autoStart, autoLive });
     setSaving(false);
     if (!r.success) { setError({ message: String(r.error ?? 'Not saved.'), field: r.field }); return; }
     setToken('');
@@ -230,7 +231,11 @@ function Connection({ cfg, onSaved }: { cfg: FixConfigView; onSaved: () => void 
         placeholder={cfg.tokenSet ? 'Saved — leave blank to keep it' : 'sk-ant-…'} aria-invalid={error?.field === 'fix.token' || undefined} />
       <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
         <input type="checkbox" data-testid="fix-auto-start" checked={autoStart} onChange={e => setAutoStart(e.target.checked)} style={{ marginTop: 3 }} />
-        <span><b>Start each report on the testing site by itself</b> — no waiting for your yes, so the customer hears back in about half an hour. Nothing goes live until you press Push it live. At most 3 a day per customer workspace and 20 a day in all; past that a report waits for you.</span>
+        <span><b>Start each bug report by itself</b> — no waiting for your yes, so the customer hears back in about half an hour. New features and improvements always wait for you. At most 3 a day per customer workspace and 20 a day in all; past that a report waits for you.</span>
+      </label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: INK, lineHeight: 1.5, opacity: autoStart ? 1 : 0.55 }}>
+        <input type="checkbox" data-testid="fix-auto-live" checked={autoLive} disabled={!autoStart} onChange={e => setAutoLive(e.target.checked)} style={{ marginTop: 3 }} />
+        <span><b>Put bug fixes live by themselves</b> — once the session has proved the fix in its cloud sandbox (typecheck, the area&rsquo;s tests, the screen driven at phone and desktop width), it goes to the testing site, then live, and the customer is told to refresh and check it. It stops on the testing site and emails you a Push it live button instead when it cannot prove it, when other unreleased work is waiting on testing, or when the fix touches payments, sign-in, secrets or the database. Untick to check every bug fix yourself first.</span>
       </label>
       <label style={lbl} htmlFor="fix-hours">Twice a day, list reports nobody answered, at (hours, UTC)</label>
       <input id="fix-hours" data-field="fix.hours" style={{ ...inp, maxWidth: 200 }} value={hours} onChange={e => setHours(e.target.value)} placeholder="9, 17" />

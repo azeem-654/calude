@@ -25,7 +25,7 @@ export interface OwnerReport {
 
 export interface FixConfigView {
   connected: boolean; url: string; tokenSet: boolean; status: string; lastError: string; checkedAt: string | null;
-  digestHours: number[]; diagnose: boolean; autoStart: boolean; prompt: string; host: string; testingHost: string;
+  digestHours: number[]; diagnose: boolean; autoStart: boolean; autoLive: boolean; prompt: string; host: string; testingHost: string;
 }
 
 export type FixAnswer = Record<string, unknown> & { success?: boolean; error?: string; message?: string; field?: string };

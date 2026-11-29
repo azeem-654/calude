@@ -24,6 +24,16 @@
  * then "Fixed — check it" with the strategy-call link. The same words reach
  * them in the corner card, on their ticket and by email, from the server.
  *
+ * ── When it moves on (owner, 2026-11-29) ──
+ *
+ * Their reports are checked every 30 s while one is open, in the background
+ * too. When one changes — started, on the testing site, fixed, or handed to a
+ * person — a short chime plays, the tab's title flashes with a red dot on its
+ * icon until they look (services/fixNotify.ts), the button pulses and a
+ * pop-up above it says what happened. The help widget's menu shows the same
+ * report at its top (public/widget.js reads `window.ProtectedCentralReport`
+ * and listens for `pc-fix-status`).
+ *
  * Signed out (the marketing site) nothing is drawn or registered and the
  * widget shows its own form. Not on a reseller's own address either, where
  * the product is somebody else's brand (as HelpLauncher).
@@ -32,10 +42,30 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bug, CalendarCheck, CheckCircle2, FlaskConical, Loader, RefreshCw, Wrench, X } from 'lucide-react';
 import ReportProblem from '../Protron/ReportProblem';
 import { FIX_EVENT, isOpen, isTesting, myReports, type MyReport } from '../../services/problemFix';
+import { chime, tabAttention, unlockSoundOnFirstTouch } from '../../services/fixNotify';
 import { isWhiteLabelHost } from '../../services/hosts';
 import '../Protron/protron.css';
 
-declare global { interface Window { ProtectedCentralReport?: { open: () => void } } }
+/** What the help widget reads to show the report at the top of its menu. */
+interface ReportSummary { id: string; reference: string; status: string; kind: string; title: string; body: string; label: string; updatedAt: string }
+declare global { interface Window { ProtectedCentralReport?: { open: () => void; latest?: () => ReportSummary | null; show?: () => void } } }
+
+const STATUS_KEY = 'pc_fix_status';
+function lastStatuses(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(STATUS_KEY) || '{}') as Record<string, string>; } catch { return {}; }
+}
+function saveStatuses(m: Record<string, string>) {
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(m)); } catch { /* private window */ }
+}
+/** The button's words for a report; the help widget shows the same. */
+function stateLabel(r: MyReport): string {
+  if (r.status === 'fixed') return r.kind === 'bug' ? 'Fixed — check it' : 'Live — check it';
+  if (isTesting(r.status)) return 'Being tested';
+  if (r.status === 'fixing') return 'In progress';
+  if (r.status === 'waiting') return r.kind === 'bug' ? 'Report received' : 'Request received';
+  return 'A person is looking';
+}
+const summary = (r: MyReport): ReportSummary => ({ id: r.id, reference: r.reference, status: r.status, kind: r.kind, title: r.title, body: r.body, label: stateLabel(r), updatedAt: r.updatedAt });
 
 const SEEN_KEY = 'pc_fix_seen';
 const FRESH_MS = 48 * 3_600_000;
@@ -88,28 +118,65 @@ export default function ReportProblemHost() {
   const [seen, setSeen] = useState<string[]>(seenFixed);
   /* Held while the panel is open: marking a fix as seen must not swap the panel for the sheet. */
   const [viewing, setViewing] = useState<MyReport | null>(null);
+  /* The report that just moved on: the button pulses and a pop-up says what happened. */
+  const [news, setNews] = useState<MyReport | null>(null);
   const modal = useModalOpen();
   const at = useBesideHelp();
   const busy = useRef(false);
   const wl = isWhiteLabelHost();
+
+  const announce = useCallback((r: MyReport) => {
+    setNews(r);
+    chime(r.status === 'fixed');
+    tabAttention(r.title);
+    window.dispatchEvent(new CustomEvent('pc-fix-status', { detail: summary(r) }));
+  }, []);
 
   const refresh = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     const r = await myReports();
     busy.current = false;
+    /* Compared with what this browser last saw, so a change made while the
+       tab was closed is announced when they come back; a report seen for the
+       first time (just sent) is not news. */
+    const prev = lastStatuses();
+    const next: Record<string, string> = {};
+    let moved: MyReport | null = null;
+    for (const x of r.reports) {
+      if (prev[x.id] && prev[x.id] !== x.status && !moved) moved = x;
+      next[x.id] = x.status;
+    }
+    if (r.reports.length) saveStatuses(next);
     setReports(r.reports);
     setCall(r.strategyCall);
-  }, []);
+    if (moved) announce(moved);
+  }, [announce]);
 
+  useEffect(() => { unlockSoundOnFirstTouch(); }, []);
   useEffect(() => {
-    const api = { open: () => { setSent(''); setOpen('sheet'); } };
+    if (!news) return;
+    const t = window.setTimeout(() => setNews(null), 20_000);
+    return () => window.clearTimeout(t);
+  }, [news]);
+
+  /* Read by the help widget whenever it draws its menu. */
+  const latest = useRef<MyReport | null>(null);
+  const pressRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    const api = {
+      open: () => { setSent(''); setOpen('sheet'); },
+      latest: () => (latest.current ? summary(latest.current) : null),
+      show: () => pressRef.current(),
+    };
     window.ProtectedCentralReport = api;
     return () => { if (window.ProtectedCentralReport === api) delete window.ProtectedCentralReport; };
   }, []);
 
-  /* Their reports: once on load, at once after sending, and every minute
-     while one is still open and the page is in front of them. */
+  /* Their reports: once on load, at once after sending, when they come back
+     to the tab, and every 30 s while one is still open — in the background
+     too, so the tab can call them back (browsers slow hidden tabs to about a
+     minute). */
   const live = reports.find(r => isOpen(r.status));
   useEffect(() => {
     if (wl) return;
@@ -120,8 +187,10 @@ export default function ReportProblemHost() {
   }, [refresh, wl]);
   useEffect(() => {
     if (!live) return;
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60_000);
-    return () => window.clearInterval(t);
+    const t = window.setInterval(() => void refresh(), 30_000);
+    const back = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', back);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', back); };
   }, [live, refresh]);
 
   useEffect(() => {
@@ -135,9 +204,11 @@ export default function ReportProblemHost() {
   const shown = live ?? fixedNew;
   const working = !!live && live.status === 'fixing';
   const testing = !!live && isTesting(live.status);
+  latest.current = shown ?? null;
 
   const press = () => {
     setSent('');
+    setNews(null);
     if (shown) {
       setViewing(shown);
       setOpen('status');
@@ -145,12 +216,27 @@ export default function ReportProblemHost() {
     } else setOpen('sheet');
   };
 
+  pressRef.current = press;
   if (wl) return null;
   return (
     <>
+      {news && !open && !modal && (
+        <div role="status" aria-live="polite" data-no-shot="" data-testid="report-toast" data-status={news.status} className="pc-report-toast"
+          style={{ right: at.right, bottom: at.bottom + 44, width: `min(360px, calc(100vw - ${at.right + 12}px))` }}>
+          <span className="pc-report-toast-ic" data-status={news.status}>
+            {news.status === 'fixed' ? <CheckCircle2 size={16} /> : isTesting(news.status) ? <FlaskConical size={16} /> : news.status === 'fixing' ? <Wrench size={16} /> : <Bug size={16} />}
+          </span>
+          <span className="pc-report-toast-text">
+            <b>{news.title}</b>
+            <span>{news.status === 'fixed' ? 'Refresh the page to see it.' : news.reference ? `Ticket ${news.reference}` : 'Your report'}</span>
+          </span>
+          <button type="button" className="pc-report-toast-go" onClick={press}>{news.status === 'fixed' ? 'See it' : 'Details'}</button>
+          <button type="button" className="pc-report-toast-x" aria-label="Close" onClick={() => setNews(null)}><X size={14} /></button>
+        </div>
+      )}
       {!open && !modal && (
         <button type="button" onClick={press} data-no-shot="" data-testid="report-problem-button"
-          className="pc-report-btn" data-state={fixedNew && !live ? 'fixed' : testing ? 'testing' : working ? 'working' : live ? 'waiting' : ''}
+          className="pc-report-btn" data-pulse={news ? '' : undefined} data-state={fixedNew && !live ? 'fixed' : testing ? 'testing' : working ? 'working' : live ? 'waiting' : ''}
           title={shown ? `${shown.title}${shown.reference ? ` (${shown.reference})` : ''}` : 'Found a bug, or want something new or better? Tell us with a screenshot or a voice note'}
           aria-label={shown ? `Your report: ${shown.title}` : 'Report a bug or request a feature'}
           style={{ right: at.right, bottom: at.bottom }}>

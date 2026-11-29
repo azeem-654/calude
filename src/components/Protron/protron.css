@@ -648,3 +648,29 @@
 .pc-report-btn-short { display: none; }
 @media (max-width: 699px) { .pc-report-btn-long { display: none; } .pc-report-btn-short { display: inline; } }
 @media (max-width: 359px) { .pc-report-btn { padding: 0 9px; } .pc-report-btn-label { display: none; } }
+/* Their report just moved on (owner, 2026-11-29): the button pulses for the
+   20 s the pop-up shows, a working icon spins while a fix is in progress. */
+.pc-report-btn[data-pulse] { animation: pc-report-pulse 1.4s ease-out infinite; }
+.pc-report-btn[data-state="working"] svg { animation: pc-report-wobble 1.6s ease-in-out infinite; }
+@keyframes pc-report-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(91, 70, 229, .55), 0 6px 16px -6px rgba(15, 23, 42, .4); }
+  70% { box-shadow: 0 0 0 12px rgba(91, 70, 229, 0), 0 6px 16px -6px rgba(15, 23, 42, .4); }
+  100% { box-shadow: 0 0 0 0 rgba(91, 70, 229, 0), 0 6px 16px -6px rgba(15, 23, 42, .4); }
+}
+@keyframes pc-report-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-18deg); } 75% { transform: rotate(18deg); } }
+.pc-report-toast { position: fixed; z-index: 2147482991; display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px)); padding: 10px 10px 10px 12px; border-radius: 14px; background: #fff; color: #111827;
+  border: 1px solid #e5e7eb; box-shadow: 0 18px 40px -16px rgba(15, 23, 42, .5); font-size: 12.5px; line-height: 1.4;
+  animation: pc-report-toast-in .35s cubic-bezier(.2, .9, .3, 1.3) both; }
+.pc-report-toast-ic { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px; background: #eef2ff; color: #5b46e5; }
+.pc-report-toast-ic[data-status="fixed"] { background: #ecfdf5; color: #16a34a; }
+.pc-report-toast-ic[data-status="ready"], .pc-report-toast-ic[data-status="promoting"] { background: #fefce8; color: #a16207; }
+.pc-report-toast-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.pc-report-toast-text b { font-size: 13px; }
+.pc-report-toast-text span { color: #6b7280; }
+.pc-report-toast-go { flex-shrink: 0; border: 0; border-radius: 999px; padding: 6px 11px; background: #5b46e5; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pc-report-toast-x { flex-shrink: 0; display: inline-flex; border: 0; background: none; color: #6b7280; cursor: pointer; padding: 4px; }
+@keyframes pc-report-toast-in { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pc-report-btn[data-pulse], .pc-report-btn[data-state="working"] svg, .pc-report-toast { animation: none; }
+}

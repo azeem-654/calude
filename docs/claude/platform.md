@@ -371,6 +371,37 @@ start?" email with a line saying why. Problem fixes shows a **Started by
 itself** badge (`autoStarted`). `config_save` without `autoStart` keeps the
 stored choice.
 
+**Bugs live by themselves, features by the owner's yes** (owner, 2026-11-29).
+Only a **bug** starts by itself now; a new feature or an improvement always
+gets the "Should I start building…?" email (`FEATURE_WAITS`; buttons "Build it
+and put it on the testing site" / "…live"; YES / YES LIVE replies). With
+`autoLive` on (the default; "Put bug fixes live by themselves", only while
+`autoStart` is on) a bug goes to `decideFix(…, 'live')` and its FIX payload
+(`auto_started` set) tells the session to **prove the fix in its cloud
+sandbox** — typecheck, the area's tests, build + `wrangler dev` + Playwright at
+390 and 1280 — commit with a `Fix-Id: fx_…` trailer, push to staging, then
+promote **unless** (a) it could not show the fault gone, (b) `origin/main..
+origin/staging` holds a commit with no `Fix-Id:` that touches more than docs/
+(other unreleased work), (c) INCUBATOR says so, or (d) the change touches money,
+sign-in, secrets or the schema — then it reports `ready` with why in `note`,
+and the owner's Ready-to-test email leads with "It did not go live by itself:
+…". A fixing run's `fixed` (like `ready`) needs a `commit`; a promoting run's
+does not. An auto-started bug that goes live mails the owner **"Fixed and
+live"** with what changed and the commit. The customer's "fixing" words for a
+bug promise the next word "the moment it is fixed — then just refresh".
+
+**Customer-side notice of a report moving on** (2026-11-29). ReportProblemHost
+polls `mine` every 30 s while a report is open (hidden tabs too; and on coming
+back), compares with `localStorage pc_fix_status`, and on a change plays a
+Web Audio chime (`services/fixNotify.ts`, unlocked by the first touch; three
+notes when fixed), flashes the tab title "● <title>" with a red-dot favicon
+until the tab is looked at, pulses the button (`data-pulse`, reduced-motion
+off) and shows a pop-up above it (`report-toast`). It dispatches
+`pc-fix-status`; the help widget (public/widget.js) draws **YOUR REPORT ·
+T-…** with the button's words at the top of its menu from
+`window.ProtectedCentralReport.latest()`, dots its launcher, and opens the
+report's status on a press.
+
 **Help articles and "How did we do?"** (2026-11-16). The widget config carries
 `articles` (count of the workspace's published `crm_kb_articles`); only when it is
 above 0 does the home panel show **Search help articles** (`data-field

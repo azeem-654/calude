@@ -1,7 +1,7 @@
 /**
- * "Report a problem" → a fix by a Claude Code cloud session, with the owner's
- * yes in between (owner, 2026-11-25; testing first and "Push it live",
- * 2026-11-28).
+ * "Report a problem" → a fix by a Claude Code cloud session (owner,
+ * 2026-11-25; testing first and "Push it live", 2026-11-28; bugs live by
+ * themselves, features by the owner's yes, 2026-11-29).
  *
  * ── The path of one report ──
  *
@@ -9,10 +9,14 @@
  *     screenshot, their words, a voice note) — a bug, an improvement to a
  *     feature, or a new feature (`kind`). It is a ticket as before, and also a
  *     row in `crm_problem_fixes`, status `waiting`.
- *  2. With Claude Code connected and "start by itself" on (the default; owner,
- *     2026-11-28), the report goes straight to step 3 on the testing site —
- *     nothing reaches live without the owner's Push it live — and the owner
- *     is told it started (`startOrAsk`). Capped per customer workspace and in
+ *  2. A BUG, with Claude Code connected and "start by itself" on, goes straight
+ *     to step 3 — with "live by themselves" on (the default) to be fixed,
+ *     proved in the session's cloud sandbox and put live with no owner in
+ *     between; the session stops on testing instead when it cannot prove it,
+ *     other unreleased work waits on staging, or the change touches money,
+ *     sign-in or the schema (`fixPayload`). A NEW FEATURE or an IMPROVEMENT
+ *     always waits for the owner's yes (email, reply or the tab). The owner
+ *     is told either way (`startOrAsk`). Capped per customer workspace and in
  *     all over a day (`AUTO_PER_ACCOUNT_DAY`, `AUTO_PER_DAY`); past the cap,
  *     switched off, not connected or refused, the owner is asked instead: an alert on the open app, a push to the PC Support
  *     phone app, and an email to their login and the Gmail copy, with "Fix it
@@ -123,10 +127,15 @@ export interface FixConfig {
   digestHours: number[];
   /** …and handed to the session to look into, read-only. */
   diagnose: boolean;
-  /** A new report starts on the testing site without waiting for the owner's yes. */
+  /** A bug report starts without waiting for the owner's yes. Features and improvements always wait. */
   autoStart: boolean;
+  /** …and a bug fix the session has proved in its cloud sandbox goes live by itself (owner, 2026-11-29). */
+  autoLive: boolean;
 }
-const DEFAULTS: FixConfig = { url: '', token: '', digestHours: [9, 17], diagnose: false, autoStart: true };
+const DEFAULTS: FixConfig = { url: '', token: '', digestHours: [9, 17], diagnose: false, autoStart: true, autoLive: true };
+
+/** Why a feature or an improvement did not start by itself: the owner keeps that decision (2026-11-29). */
+export const FEATURE_WAITS = 'New features and improvements always wait for your yes — only bug reports start by themselves.';
 
 /* Started-by-itself caps over the last 24 hours. Each start is a cloud session
    on the owner's Claude plan, and the customer's words reach it unread by
@@ -152,7 +161,7 @@ export async function fixConfig(env: Env): Promise<FixConfig & { status: string;
     return {
       url: String(c.url ?? ''), token: String(c.token ?? ''),
       digestHours: cleanHours(c.digestHours ?? DEFAULTS.digestHours), diagnose: !!c.diagnose,
-      autoStart: c.autoStart !== false,
+      autoStart: c.autoStart !== false, autoLive: c.autoLive !== false,
       status: row.status, lastError: row.lastError, updatedAt: row.updatedAt,
     };
   } catch {
@@ -166,12 +175,14 @@ export function cleanHours(v: unknown): number[] {
 }
 
 /** Save; a blank token keeps the stored one, a changed one clears the proved stamp. */
-export async function saveFixConfig(env: Env, next: { url: string; token: string; digestHours: number[]; diagnose: boolean; autoStart?: boolean }): Promise<void> {
+export async function saveFixConfig(env: Env, next: { url: string; token: string; digestHours: number[]; diagnose: boolean; autoStart?: boolean; autoLive?: boolean }): Promise<void> {
   const cur = await fixConfig(env);
   const token = next.token || cur.token;
   const changed = token !== cur.token || next.url !== cur.url;
-  const autoStart = next.autoStart ?? cur.autoStart; // an older screen that does not send it keeps the stored choice
-  const blob = await encryptSecret(await installSecret(env.DB, SECRET_KEY), JSON.stringify({ url: next.url, token, digestHours: next.digestHours, diagnose: next.diagnose, autoStart }));
+  /* An older screen that does not send them keeps the stored choices. */
+  const autoStart = next.autoStart ?? cur.autoStart;
+  const autoLive = next.autoLive ?? cur.autoLive;
+  const blob = await encryptSecret(await installSecret(env.DB, SECRET_KEY), JSON.stringify({ url: next.url, token, digestHours: next.digestHours, diagnose: next.diagnose, autoStart, autoLive }));
   await env.DB.prepare(
     `INSERT INTO crm_install_providers (kind, provider, credentials, status, last_error, updated_at)
      VALUES (?, 'claude_code', ?, 'unknown', '', ?)
@@ -350,44 +361,56 @@ async function autoRoom(env: Env, row: FixRow): Promise<true | string> {
 }
 
 /**
- * Start on the testing site by itself, or ask the owner. Testing only: a
- * report never goes live without the owner's Push it live. Never throws.
+ * A bug report starts by itself — and, with "live by themselves" on, goes
+ * live once the session has proved the fix in its cloud sandbox (owner,
+ * 2026-11-29: "for general bug fixing … automatically fix and push it to
+ * live and inform the customer"). A new feature or an improvement always
+ * waits for the owner's yes: that is the owner's control. Never throws.
  */
 async function startOrAsk(env: Env, row: FixRow): Promise<void> {
+  if (kindOf(row) !== 'bug') { await askOwner(env, row, FEATURE_WAITS); return; }
   const cfg = await fixConfig(env).catch(() => null);
   if (!cfg?.url || !cfg.token || !cfg.autoStart) { await askOwner(env, row); return; }
   const room = await autoRoom(env, row).catch(() => 'The started-by-itself count could not be read, so this one waits for you.');
   if (room !== true) { await askOwner(env, row, room); return; }
   await env.DB.prepare('UPDATE crm_problem_fixes SET auto_started = 1 WHERE id = ?').bind(row.id).run();
-  const d = await decideFix(env, row, 'testing').catch(e => ({ ok: false, status: 'unchanged' as const, message: String(e) }));
+  /* The row as it now is: the payload's live checks hang on auto_started. */
+  const d = await decideFix(env, { ...row, auto_started: 1 }, cfg.autoLive ? 'live' : 'testing').catch(e => ({ ok: false, status: 'unchanged' as const, message: String(e) }));
   const fresh = (await getFix(env, row.id)) ?? row;
   if (d.ok) { await tellOwnerStarted(env, fresh); return; }
   await askOwner(env, fresh, `Claude Code could not start on it by itself: ${fresh.error || d.message}`);
 }
 
-/** Alert, push and email: a report started on the testing site without a yes. */
+/** Alert, push and email: a bug report started without a yes — on testing, or to go live by itself. */
 async function tellOwnerStarted(env: Env, row: FixRow): Promise<void> {
   const k = kindOf(row);
   const info = KIND_INFO[k];
+  const live = row.ship === 'live';
   await ownerAlert(env, {
     kind: 'problem.reported', email: row.email,
-    summary: `${who(row)} ${k === 'bug' ? 'reported a problem' : `sent ${k === 'feature' ? 'a feature request' : 'an improvement request'}`}${row.reference ? ` (${row.reference})` : ''}: ${firstLine(row.description, 120)} — started on the testing site`,
+    summary: `${who(row)} reported a problem${row.reference ? ` (${row.reference})` : ''}: ${firstLine(row.description, 120)} — ${live ? 'being fixed; it goes live by itself once proved' : 'started on the testing site'}`,
     route: fixRoute(row), push: 'message',
   }).catch(() => null);
   const html = mailHtml({
-    heading: `Started on the testing site: ${k === 'bug' ? 'a reported problem' : k === 'feature' ? 'a feature request' : 'an improvement request'}`,
+    heading: live ? 'Fixing a reported problem — it goes live by itself' : 'Started on the testing site: a reported problem',
     paragraphs: [
       `${info.label} — ${who(row)} (${row.email})${row.reference ? `, ticket ${row.reference}` : ''}:`,
       `“${row.description.slice(0, 1500)}”`,
       row.page ? `Screen: ${row.page}` : '',
-      `A Claude Code cloud session started ${info.verb} it by itself, on the testing site only — nothing goes live until you press Push it live. The customer has been told we are ${info.verb} it and to expect an update in ${info.eta}.`,
-      'When the fix is on the testing site you get a second email to check it: what changed, what the customer will see, step-by-step test steps and a Push it live button.',
+      live
+        ? `A Claude Code cloud session started fixing it by itself. It proves the fix in its own cloud sandbox (typecheck, the tests for that area, and the screen driven in a real browser at phone and desktop width), puts it on the testing site, then live, and the customer is told by email, in the app and on their ticket to refresh and check it. The customer has been told to expect it in ${info.eta}.`
+        : `A Claude Code cloud session started fixing it by itself, on the testing site only — nothing goes live until you press Push it live. The customer has been told we are fixing it and to expect an update in ${info.eta}.`,
+      live
+        ? 'It stops on the testing site and emails you a Push it live button instead when it cannot show the fix works, when other unreleased work is waiting on testing, or when the fix touches payments, sign-in, security or the database. You get an email either way.'
+        : 'When the fix is on the testing site you get a second email to check it: what changed, what the customer will see, step-by-step test steps and a Push it live button.',
     ],
     button: { href: `${origin(env)}${fixRoute(row)}`, label: 'Open it in Problem fixes' },
     second: row.session_url ? { href: row.session_url, label: 'Watch the session' } : undefined,
-    footer: `To have each report wait for your yes instead: Customer Support → Problem fixes → Claude Code connection → untick "Start each report on the testing site by itself". Reference ${escH(row.id)}.`,
+    footer: live
+      ? `To check bug fixes yourself before they go live: Customer Support → Problem fixes → untick "Put bug fixes live by themselves". Reference ${escH(row.id)}.`
+      : `To have each bug report wait for your yes instead: Customer Support → Problem fixes → untick "Start each bug report by itself". Reference ${escH(row.id)}.`,
   });
-  await mailOwner(env, `[Fix ${row.reply_code}] Started on testing ${row.reference || 'a report'}: ${firstLine(row.description, 60)}`, html);
+  await mailOwner(env, `[Fix ${row.reply_code}] ${live ? 'Fixing, goes live by itself' : 'Started on testing'} ${row.reference || 'a report'}: ${firstLine(row.description, 60)}`, html);
 }
 
 const who = (r: FixRow) => r.name || r.email;
@@ -431,8 +454,8 @@ async function askOwner(env: Env, row: FixRow, why = ''): Promise<void> {
         : 'Claude Code is not connected yet (Customer Support → Problem fixes), so a yes now only records your answer — connect it to have fixes start by themselves.',
       `You can also reply to this email: YES to fix it on the testing site, YES LIVE to fix it and put it live, or NO. Keep [Fix ${row.reply_code}] in the subject. Replies are read only once ${REPORT_TO} receives mail here; the buttons always work.`,
     ],
-    button: { href: `${link}&a=testing`, label: 'Fix it and put it on the testing site' },
-    second: { href: `${link}&a=live`, label: 'Fix it and put it live' },
+    button: { href: `${link}&a=testing`, label: k === 'bug' ? 'Fix it and put it on the testing site' : 'Build it and put it on the testing site' },
+    second: { href: `${link}&a=live`, label: k === 'bug' ? 'Fix it and put it live' : 'Build it and put it live' },
     footer: `Or open Customer Support → Problem fixes in the app, or the PC Support phone app. Reference ${escH(row.id)}.`,
   });
   const subject = `[Fix ${row.reply_code}] Start ${k === 'bug' ? 'fixing' : 'on'} ${row.reference || `a reported ${k === 'bug' ? 'problem' : 'request'}`}? ${firstLine(row.description, 60)}`;
@@ -475,11 +498,13 @@ async function fixPayload(env: Env, row: FixRow, key: string, mode: 'FIX' | 'DIA
     ...(mode === 'FIX' ? [
       'Steps:',
       '1. Report status "working". Read CLAUDE.md and the docs/claude/ file for the area; find the cause (or the place to build it) from the screen and the description.',
-      '2. Fix it at the cause. Run npm run typecheck, the Worker typecheck and the tests for that area. Drive the screen at 390 and 1280 wide when it is a UI change.',
-      '3. Commit and push to staging as CLAUDE.md says (fast-forward), and wait for the staging deploy to pass.',
+      '2. Fix it at the cause, then PROVE it in this cloud sandbox before it leaves here: npm run typecheck, the Worker typecheck (npx tsc --noEmit -p worker/tsconfig.json) and the tests for that area; for anything a person sees, build (VITE_BASE=/ npm run build), run the real Worker (npx wrangler d1 migrations apply crmpro --local, then npx wrangler dev --local) and drive the screen with Playwright at 390 and 1280 wide (.claude/skills/verify-in-browser, docs/claude/testing.md): show the fault is gone, no page errors, no sideways scroll. Add a check for it to the area\'s test when one exists.',
+      `3. Commit with the trailer line "Fix-Id: ${row.id}" (so later fix sessions can tell fix commits from other work) and push to staging as CLAUDE.md says (fast-forward); wait for the "Deploy to testing" run to pass.`,
       row.ship === 'testing'
         ? '4. The owner chose the TESTING SITE first: do not promote. Report status "ready" with these fields — the owner gets them as an email with a Push it live button, so write them for a person who did not see this session:'
-        : '4. The owner approved this going LIVE: run Actions → "Promote testing to live" (type PROMOTE), wait for the "Deploy to Cloudflare" run on main to succeed, then report status "fixed" with these fields (and "note": one or two sentences the customer will read). If anything else was waiting on testing that should not go live (docs/INCUBATOR.md), do not promote — report "ready" and say why in "note".',
+        : row.auto_started
+          ? '4. This bug goes LIVE BY ITSELF (the owner\'s standing choice), so check before promoting. Do NOT promote — report status "ready" with these fields and say why in "note" (the owner gets a Push it live button) — when any of these is true: (a) you could not show in step 2 that the fault is gone; (b) `git log --format="%h %s%n%b" origin/main..origin/staging` lists a commit that is not a fix (no "Fix-Id:" line) and touches more than docs/ — other work is waiting on testing that the owner has not released; (c) docs/INCUBATOR.md says something on staging must stay off live; (d) your change touches money, sign-in, secrets or the database (worker/src/lib/payments, routes/billing.ts, storefront.ts, shop.ts, resell.ts, lib/allowances.ts, routes/auth.ts, lib/crypto.ts, worker/migrations). Otherwise run Actions → "Promote testing to live" (type PROMOTE), wait for the "Deploy to Cloudflare" run on main to succeed, then report status "fixed" with these fields and "note": one or two sentences the customer will read, ending with what to do to see it (e.g. "Refresh the page and try Save again").'
+          : '4. The owner approved this going LIVE: run Actions → "Promote testing to live" (type PROMOTE), wait for the "Deploy to Cloudflare" run on main to succeed, then report status "fixed" with these fields (and "note": one or two sentences the customer will read, ending with what to do to see it). If anything else was waiting on testing that should not go live (docs/INCUBATOR.md), do not promote — report "ready" and say why in "note".',
       `  ${call({ action: 'agent_update', ...base, status: row.ship === 'testing' ? 'ready' : 'fixed', ...fields })}`,
       '   "testSteps" are baby steps on the testing site: the exact page to open, what to click or type, and what they should see when it works.',
       '5. If you cannot reproduce or fix it, or there is nothing to change (no fault found, a test, or not a fault), change no code and report status "failed" with what you found in "note" — a person will take it from there. Never report "ready" or "fixed" without a commit.',
@@ -668,6 +693,11 @@ export async function agentUpdate(env: Env, row: FixRow, status: AgentStatus, no
     await tellCustomer(env, row, 'person').catch(() => null);
     return { ok: true };
   }
+  /* A fixing run that says "fixed" put its own change live: like "ready", that
+     needs the commit. A promoting run only released a commit it was given. */
+  if (row.status !== 'promoting' && !w.commit && !row.commit_sha) {
+    return { ok: false, error: '"fixed" means your fix is live: give its "commit". If you changed nothing, report status "failed" with what you found in "note".' };
+  }
   await saveWriteUp(env, row.id, w);
   await markFixed(env, row, text);
   return { ok: true };
@@ -681,6 +711,7 @@ async function mailOwnerReady(env: Env, row: FixRow): Promise<void> {
     heading: `Ready to test on the testing site${row.reference ? `: ${row.reference}` : ''}`,
     paragraphs: [
       `${KIND_INFO[k].label} from ${who(row)} (${row.email}): “${firstLine(row.description, 240)}”`,
+      row.ship === 'live' && row.note ? `It did not go live by itself: ${row.note}` : '',
       `What was ${k === 'bug' ? 'fixed' : 'built'}:\n${row.changed}`,
       row.customer_sees ? `What the customer will see:\n${row.customer_sees}` : '',
       row.improved ? `Also better:\n${row.improved}` : '',
@@ -709,6 +740,22 @@ export async function markFixed(env: Env, row: FixRow, note: string): Promise<vo
     kind: 'problem.fixed', email: row.email, route: fixRoute(row), push: 'message',
     summary: `Live: ${row.reference || 'a report'} from ${who(row)}. They have been told by email, in the app and on their ticket.`,
   }).catch(() => null);
+  /* A bug that went live by itself: the owner never saw it, so they get what changed in writing. */
+  if (fresh.auto_started) {
+    const html = mailHtml({
+      heading: `Fixed and live${fresh.reference ? `: ${fresh.reference}` : ''}`,
+      paragraphs: [
+        `Bug from ${who(fresh)} (${fresh.email}): “${firstLine(fresh.description, 240)}”`,
+        fresh.changed ? `What was fixed:\n${fresh.changed}` : '',
+        fresh.note ? `What the customer was told: ${fresh.note}` : '',
+        `It was proved in the session's cloud sandbox, went to the testing site, then live${fresh.commit_sha ? ` (commit ${fresh.commit_sha})` : ''}. The customer has been told by email, in the app and on their ticket to refresh and check it.`,
+      ],
+      button: { href: `${origin(env)}${fixRoute(fresh)}`, label: 'Open it in Problem fixes' },
+      second: fresh.session_url ? { href: fresh.session_url, label: 'The session' } : undefined,
+      footer: `Reference ${escH(fresh.id)}.`,
+    });
+    await mailOwner(env, `[Fix ${fresh.reply_code}] Fixed and live: ${fresh.reference || 'a reported problem'} ${firstLine(fresh.description, 60)}`, html).catch(() => null);
+  }
 }
 
 /* ── Keeping the customer told ─────────────────────────────────────────────── */
@@ -726,7 +773,9 @@ export function customerLine(status: FixStatus, kind: string = 'bug'): { title: 
     case 'fixing':
       return {
         title: k === 'bug' ? 'Our technical team is working on your problem' : k === 'feature' ? 'Our team is building your feature request' : 'Our team is working on your improvement',
-        body: `We are on it now and expect it to take ${info.eta}. We will tell you here, by email and on your ticket when it is on our testing site, and again when it is live.`,
+        body: k === 'bug'
+          ? `We are on it now and expect it to take ${info.eta}. We will tell you here, by email and on your ticket the moment it is fixed — then just refresh the page.`
+          : `We are on it now and expect it to take ${info.eta}. We will tell you here, by email and on your ticket when it is on our testing site, and again when it is live.`,
       };
     case 'ready':
     case 'promoting':
@@ -786,11 +835,11 @@ async function tellCustomer(env: Env, row: FixRow, moment: Moment): Promise<void
   const extra = moment === 'fixed' && whatChanged ? `What changed: ${whatChanged}` : '';
   const talk = call && moment !== 'testing' ? 'If you would like to talk to one of us about it, book a free strategy call.' : '';
   const lead = {
-    fixing: `Thank you for ${k === 'bug' ? 'reporting' : 'sending'} ${said}. ${row.reference ? `It is ticket ${row.reference}, and our` : 'Our'} team is ${info.verb} it right now — we expect it to take ${info.eta}. We will email you again when it is on our testing site and when it is live.`,
+    fixing: `Thank you for ${k === 'bug' ? 'reporting' : 'sending'} ${said}. ${row.reference ? `It is ticket ${row.reference}, and our` : 'Our'} team is ${info.verb} it right now — we expect it to take ${info.eta}. ${k === 'bug' ? 'We will email you again the moment it is fixed; then just refresh the page.' : 'We will email you again when it is on our testing site and when it is live.'}`,
     testing: `Good news: ${info.what} — ${said} — is ${k === 'bug' ? 'fixed' : 'built'} and on our testing site. Our developers are testing it now so you do not run into a problem with it. We will email you the moment it is live.`,
     fixed: k === 'bug'
-      ? `The problem you reported — ${said} — has been fixed and is live. Please refresh the app and check it again.`
-      : `${info.what[0].toUpperCase()}${info.what.slice(1)} — ${said} — is live. Please refresh the app to see it.`,
+      ? `The problem you reported — ${said} — has been fixed and is live. Please refresh the app (press F5, or pull down on a phone) and check it again.`
+      : `${info.what[0].toUpperCase()}${info.what.slice(1)} — ${said} — is live. Please refresh the app (press F5, or pull down on a phone) to see it and try it.`,
     person: `Thank you for ${k === 'bug' ? 'reporting' : 'sending'} ${said}. It needs a closer look, so one of our team will reply to you by email.`,
   }[moment];
 

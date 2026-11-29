@@ -161,7 +161,7 @@ export async function handleProblemFix(req: Request, env: Env): Promise<Response
       success: true,
       connected: !!(c.url && c.token), url: c.url, tokenSet: !!c.token, status: c.status, lastError: c.lastError,
       checkedAt: c.status === 'ok' || c.status === 'error' ? c.updatedAt : null,
-      digestHours: c.digestHours, diagnose: c.diagnose, autoStart: c.autoStart,
+      digestHours: c.digestHours, diagnose: c.diagnose, autoStart: c.autoStart, autoLive: c.autoLive,
       prompt: savedPrompt(), host: new URL(origin(env, url.origin)).host, testingHost: new URL(TESTING_SITE).host,
     });
   }
@@ -175,7 +175,8 @@ export async function handleProblemFix(req: Request, env: Env): Promise<Response
     const cur = await fixConfig(env);
     if (cleaned && !token && !cur.token) return fail('Paste the token Claude Code showed when you generated it.', 200, { field: 'fix.token' });
     await saveFixConfig(env, { url: cleaned || '', token: cleaned ? token : '', digestHours: cleanHours(d.digestHours), diagnose: !!d.diagnose,
-      autoStart: typeof d.autoStart === 'boolean' ? d.autoStart : undefined });
+      autoStart: typeof d.autoStart === 'boolean' ? d.autoStart : undefined,
+      autoLive: typeof d.autoLive === 'boolean' ? d.autoLive : undefined });
     return json({ success: true });
   }
 
