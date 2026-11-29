@@ -42,6 +42,8 @@ The owner described the flow they want. It is built on staging:
 - **One task for both sites:** the saved prompt no longer names a site.
 - **Starts by itself (owner's choice, later the same day):** once Claude Code is connected, each report starts on the testing site without waiting for a yes, and the owner is emailed "Started on the testing site". It is capped at 3 a day per customer workspace and 20 a day in all; past that, switched off, or refused, the report waits for the owner's yes as before. A checkbox on Problem fixes turns it off. Live still needs the owner's Push it live (migration 0110).
 
+- **Bugs live by themselves, features by the owner's yes (2026-11-29, `f5536de`, live with deploy #416):** a bug is fixed, proved in the session's cloud sandbox and put live with no owner in between. It stops on testing, with the reason emailed, when it cannot be proved, other unreleased work is on staging, or money, sign-in or the schema is touched. Features and improvements always wait for the owner's yes. Customers hear a chime, the tab flashes with a red dot, the button pulses with a pop-up, and the help menu shows "YOUR REPORT · T-…". Checked: `test:problemfix` 107/107 locally (the email-reply checks separately, 6/6), `test:supportwidget` 75/75, the customer side 30/30, the owner screen 11/11. The promotion also released the other session's incoming webhooks and Google Sheets work (`a56df9f`), on the owner's "push it to live".
+
 Details are in `docs/claude/platform.md`; tests are `test:problemfix` and `test:security`.
 
 Checked locally after the change:
