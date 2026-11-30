@@ -14,6 +14,11 @@
  *    billing for subscriptions bought in an app; selling ours there would get
  *    both apps rejected. Plans stay on the website, and the app does not point
  *    at it (outside the US that is refused too). Everything else works.
+ *  - **No affiliate program.** It pays cash commissions, and the store
+ *    age-rating questionnaire (IARC) counts any cash reward reachable in an
+ *    app: the customer app came out ESRB Mature 17+, PEGI 18 and, in Germany,
+ *    "Gambling with Cash Payouts" (owner, 2026-11-30). Joining stays on the
+ *    website; the rating answers "no cash rewards" on the strength of this.
  *  - **Push notifications**, registered with /api/push.php, and a tapped alert
  *    opens the screen it is about.
  *  - The support app opens on the inbox rather than the dashboard.
@@ -36,6 +41,8 @@ export const nativePlatform = () => parsed().platform;
 export const inNativeApp = () => parsed().shell !== 'web';
 /** Plans are bought on the website, never in a store app. */
 export const canBuyPlans = () => !inNativeApp();
+/** The affiliate program (cash commissions) is website-only: see the header. */
+export const canJoinAffiliate = () => !inNativeApp();
 
 /* ── The bridge Capacitor injects into the page (no @capacitor import in the bundle) ── */
 

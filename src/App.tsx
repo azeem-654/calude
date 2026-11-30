@@ -1,4 +1,5 @@
 import { featureReady } from './services/features';
+import { canJoinAffiliate } from './services/nativeApp';
 import Incubated from './components/shared/Incubated';
 import { useState, useEffect, lazy, Suspense, type ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -384,7 +385,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/snapshots" element={!isInstallOwner() ? <Navigate to="/" replace /> : featureReady('trade-services') ? <Snapshots /> : <Incubated name="Industry snapshots" />} />
           <Route path="/jobs" element={featureReady('jobs-revenue') ? <JobsRevenue /> : <Incubated name="Jobs & revenue" />} />
           <Route path="/rcm" element={featureReady('medical-billing') ? <MedicalBilling /> : <Incubated name="Medical billing" />} />
-          <Route path="/affiliate" element={<Affiliate />} />
+          {/* Website only: a cash reward inside the phone apps raises their age rating (services/nativeApp.ts). */}
+          <Route path="/affiliate" element={canJoinAffiliate() ? <Affiliate /> : <Navigate to="/" replace />} />
           <Route path="/terms" element={<PolicyPage />} />
           <Route path="/security" element={<TrustCenter />} />
           <Route path="/changelog" element={<Changelog />} />

@@ -16,6 +16,7 @@
  * side by side told nobody which was which; "Booking pages" and "Calendar" do.
  */
 import { featureReady } from '../../services/features';
+import { canJoinAffiliate } from '../../services/nativeApp';
 import {
   MessageSquare,
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
@@ -36,6 +37,9 @@ const HELD: Record<string, boolean> = {
   '/growth': !featureReady('trade-services'),
   '/snapshots': !featureReady('trade-services'),
   '/rcm': !featureReady('medical-billing'),
+  /* Not incubated: cash commissions are kept out of the phone apps so their
+     age rating stays general (services/nativeApp.ts). The address goes home. */
+  '/affiliate': !canJoinAffiliate(),
 };
 
 export interface NavItem {

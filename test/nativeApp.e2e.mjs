@@ -11,6 +11,7 @@
  * the app as far as the page can tell — which is what is checked:
  *  - the support app opens on the inbox, the customer app on the dashboard;
  *  - neither offers to sell a plan (the stores' billing rules), the browser does;
+ *  - neither shows the affiliate program (a cash reward raises the age rating);
  *  - a phone registers for its workspace, and not for somebody else's;
  *  - with no Firebase in the Android build ("; push" absent) the page never
  *    asks the plugin, which would crash the app.
@@ -95,6 +96,20 @@ for (const [who, ua, sells] of [['iPhone app', `${base} ProtectedCentralApp/1.0 
   const buttons = await page.getByRole('button', { name: /^Choose (Starter|Pro|Agency|Growth|Business)/ }).count();
   if (sells) ok(`the ${who} offers plans`, buttons > 0 || /Choose a plan/.test(body), body.slice(0, 300));
   else ok(`the ${who} offers no plan and says so`, buttons === 0 && !/Choose a plan/.test(body) && /not available in the app/.test(body), body.slice(0, 400));
+  await done();
+}
+
+/* ── No affiliate program (cash commissions) in the apps: it would raise
+      their age rating. The browser keeps it. ── */
+for (const [who, ua, has] of [['Android app', `${base} ProtectedCentralApp/1.0 (customer; android)`, false], ['browser', base, true]]) {
+  const { page, done } = await open(ua);
+  await page.goto(`${B}/affiliate`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  const there = new URL(page.url()).pathname === '/affiliate';
+  const listed = await page.evaluate(() => [...document.querySelectorAll('a[href]')].some(a => new URL(a.href).pathname === '/affiliate'));
+  const body = await page.innerText('body');
+  if (has) ok(`the ${who} opens the affiliate program`, there && /40%/.test(body), `${page.url()} ${body.slice(0, 200)}`);
+  else ok(`the ${who} sends /affiliate home and lists no link to it`, !there && !listed && !/Affiliate program/.test(body), `${page.url()} listed=${listed}`);
   await done();
 }
 
