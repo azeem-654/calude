@@ -68,13 +68,15 @@ Play needs a working login for reviewers under **App access → Sign in details*
 
 - **Mail history:** the six company mailboxes (support@, azeem@, ceo@, sales@, marketing@, accounts@) were set up by a local session on 2026-11-23 (`docs/audit/2026-11-23-email-setup-results.md`). They send through Cloudflare Email Service and receive via "Receive mail here" → Worker `crmpro`. They were made in the app on live, not by the cloud session.
 - **Why review@ needs a mailbox:** a password sign-up sends a six-digit code to the address once the install has a mailbox (`auth.ts` register, `installMailbox`). So review@ has to receive mail before the account can be made.
-- **Plan:** the local session adds review@ as a seventh mailbox the same way. Adding a mailbox asks for the Cloudflare API token again, and the local session never types tokens, so the owner pastes it. Then "Receive mail here". Then the owner signs up review@ on app.protectedcentral.com with a password, adds a little sample data, and enters the email and password in Play for each app. The password goes only into Play, never into a file or chat.
-- **Status on this report's date:** in progress.
+- **Done 2026-11-30 (receive only):** the owner no longer had the Cloudflare token, and a new mailbox's *sending* side asks for it. review@ only has to receive the code, and the code is sent from support@ (System email). So the mailbox **Review** `<review@protectedcentral.com>` was saved in the owner's workspace with plain **Save**: Cloudflare Email Service, account ID filled, **no token**. Its list row says "Sending: not set up", which is correct. Platform services → **Receive mail here** used the token already saved there. It now shows "Receiving here", and Cloudflare routes review@ → Worker `crmpro`.
+- **Not yet tested:** a real mail arriving at review@. The first one will be the sign-up code.
+- **Owner next:** sign up review@ in a private window on app.protectedcentral.com. Read the code in the Unified Inbox (owner's workspace), set a password and add a little sample data. Then enter the email and password in Play → App access → Sign in details for **both** apps. The password goes only into Play, never into a file or chat.
+- **Small UI finding:** right after "Receive mail here", the row still read "Sends only — mail to it does not arrive anywhere here". A few seconds later it showed "Receiving here" with a "Done." note. The mailbox list on Email & SMS also still says "Sends through Cloudflare, which does not receive mail" for receiving addresses (already noted 2026-11-23).
 
 ## Owner's list after this
 
 1. Promote testing to live, so `db43bb8` is live.
-2. Paste the token for the review@ mailbox, then make the review account and enter it in Play.
+2. Make the review account (review@ now receives) and enter it in Play for both apps.
 3. The local session then does Target audience (18+) and submits Data safety.
 4. Recruit 12+ testers for a 14-day closed test, then apply for production.
 5. Apple Developer Program, push alerts (Firebase / APNs) and trader status remain from item 27.
