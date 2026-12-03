@@ -494,7 +494,10 @@ ok('…the timeline shows the picture as a filmstrip, the words, the Shorts and 
     ok('…the sound fixes are heard live in the player (RNNoise in the browser) while it plays on', live.state === 'live' && t2.t - t1.t > 2, { live, t1: t1.t, t2: t2.t });
     await pv.getByTestId('vs-play').click();
     await pv.locator('[data-act="big-player"]').click();
-    ok('Player: the big size moves the script under the video', await pv.evaluate(() => document.querySelector('[data-testid="vs-editor"]').classList.contains('big') && document.querySelector('.vse-player').getBoundingClientRect().width > 700));
+    await pv.waitForFunction(() => document.querySelector('[data-testid="vs-editor"]')?.classList.contains('big'), null, { timeout: 5000 }).catch(() => {});
+    await sleep(400);
+    const bigP = await pv.evaluate(() => ({ big: document.querySelector('[data-testid="vs-editor"]').classList.contains('big'), w: Math.round(document.querySelector('.vse-player').getBoundingClientRect().width), page: document.documentElement.clientWidth }));
+    ok('Player: the big size moves the script under the video', bigP.big && bigP.w > 700, bigP);
     await pv.locator('[data-act="big-player"]').click();
     ok('…and full screen is offered beside it', (await pv.locator('[data-act="full-screen"]').count()) === 1);
     const over = await pv.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -995,7 +998,7 @@ ok('…and renders again', reOut.version > outBefore.version && !reOut.stale, re
   ok('themes · edited in the library and saved, the design kept', after.themes.some(t => t.id === th.theme.id && t.name === 'Tutorial — serif v2' && t.design.font === 'serif'), after.themes?.map(t => t.name));
   await api('design-themes.php', { action: 'delete', token: T, accountId: A, id: dup.theme.id });
   /* Back to the editor: the checks after this read its board. */
-  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'load' }); await studioReady(page);
   await page.getByTestId('vs-outputs-board').waitFor({ timeout: 30_000 });
 }
 
@@ -1050,7 +1053,7 @@ ok('…and renders again', reOut.version > outBefore.version && !reOut.stale, re
 
 /* ── The board: one row per video, with its preview, thumbnail and files ── */
 {
-  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'load' }); await studioReady(page);
   await page.getByTestId('vs-outputs-board').scrollIntoViewIfNeeded();
   const rows = page.getByTestId('vs-board-row');
   ok('the board under the editor has a row for every video, each with a playable preview and its chosen thumbnail', (await rows.count()) === S.outputs.length && (await page.getByTestId('vs-board-video').count()) === S.outputs.length);
@@ -1266,7 +1269,7 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
   const srt = await (await fetch(o2.srtUrl, { headers: { Connection: 'close' } })).text();
   const lastEnd = (([h, m, s2]) => h * 3600 + m * 60 + s2)(srt.trim().split('\n\n').pop().split('\n')[1].split(' --> ')[1].replace(',', '.').split(':').map(Number));
   ok('…and its captions re-timed to the new speed (they end with the video)', lastEnd <= d + 0.5 && lastEnd > d - 3, { lastEnd, d });
-  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${PID}`, { waitUntil: 'load' }); await studioReady(page);
   ok('the panels are an icon rail, as in Descript: Progress, Project, AI Tools, Properties, Elements, Captions, Media', (await page.locator('.vse-rail-btn').count()) === 7 && /Project[\s\S]*AI Tools[\s\S]*Properties[\s\S]*Elements[\s\S]*Captions[\s\S]*Media/.test(await page.locator('.vse-rail').innerText()));
   await openPanel(page, 'effects');
   const fxText = await page.getByTestId('vs-effects-panel').innerText();
@@ -1508,7 +1511,7 @@ const halvesDiffer = (file, t) => Number(String(execFileSync('sh', ['-c',
   const e1 = await v('edit', { projectId: pid, baseVersion: R1.docVersion, ops: [{ op: 'clip.add', s: 1, e: 21, title: 'Screen and camera' }] });
   const clip = e1.doc.clips[e1.doc.clips.length - 1];
   /* The picker, on screen: what this recording can carry, and why not the rest. */
-  await page.goto(`${B}/video-studio/${pid}`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${pid}`, { waitUntil: 'load' }); await studioReady(page);
   await openPanel(page, 'media');
   await page.locator(`[data-media="${clip.id}"]`).click();
   await openPanel(page, 'video');
@@ -1557,7 +1560,7 @@ const halvesDiffer = (file, t) => Number(String(execFileSync('sh', ['-c',
   const pv = probe(pf.file).streams.find(x => x.codec_type === 'video');
   const camTop = facesAt(pf.file, 6, 'iw:ih/3:0:0');
   ok('the tall Short of a Screen Recorder recording renders camera-on-top by itself: 1080×1920, the face in the top third', pv.width === 1080 && pv.height === 1920 && camTop.length >= 1, { w: pv.width, h: pv.height, camTop });
-  await page.goto(`${B}/video-studio/${pid}`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${pid}`, { waitUntil: 'load' }); await studioReady(page);
   await openPanel(page, 'pointer');
   await page.getByTestId('vs-pointer-panel').waitFor({ timeout: 15_000 });
   ok('the Pointer panel lists the moment, and the timeline has a Pointer lane with it', (await page.locator('[data-testid="vs-ptr-list"] [data-focus]').count()) >= 1 && (await page.locator('[data-testid="vs-pointer-lane"] [data-focus-block]').count()) >= 1);
