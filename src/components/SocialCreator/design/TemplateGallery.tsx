@@ -81,8 +81,10 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
      tall on a phone (mobile audit 2026-12-03, #44), and each card is a live
      canvas. A filter or search starts the count again. */
   const step = document.documentElement.classList.contains('pc-mobile') ? 8 : 24;
-  const [more, setMore] = useState<{ of: TemplateSpec[]; n: number }>({ of: list, n: step });
-  const shown = more.of === list ? more.n : step;
+  /* Pages, not a count: the phone class can arrive after the first render,
+     and a stored count would keep the desktop's 24. */
+  const [more, setMore] = useState<{ of: TemplateSpec[]; pages: number }>({ of: list, pages: 1 });
+  const shown = step * (more.of === list ? more.pages : 1);
 
   const docFor = (t: TemplateSpec, f?: FormatId) => newDoc(t, biz ?? { name: '', industry: '', description: '', services: [], website: '', phone: '', email: '', address: '', logo: '', colors: { primary: '#3e63dd' } }, { format: f ?? (format !== 'any' ? format : t.formats[0]) });
   const cardW = compact ? 220 : 260;
@@ -158,7 +160,7 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
       )}
       {businesses && list.length > shown && (
         <div className="dz-more">
-          <button type="button" className="dz-btn" onClick={() => setMore({ of: list, n: shown + step })} data-testid="templates-more">
+          <button type="button" className="dz-btn" onClick={() => setMore({ of: list, pages: shown / step + 1 })} data-testid="templates-more">
             Show {Math.min(step, list.length - shown)} more <span className="dz-card-meta">({list.length - shown} not shown)</span>
           </button>
         </div>

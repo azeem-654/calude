@@ -383,3 +383,14 @@ html.pc-mobile .dl-stage-nav > button[aria-selected="true"] > span { color: rgba
 html.pc-mobile .dl-board { scroll-snap-type: x mandatory; scrollbar-width: none; }
 html.pc-mobile .dl-board > * { scroll-snap-align: start; }
 html.pc-mobile .dl-col { flex: 0 0 min(86vw, 340px) !important; min-width: 0 !important; max-width: none !important; }
+
+/* The header's corner at a finger's size (#21): plus, cloud, bell and the
+   account were 34px, the logo 30px. The pill's own padding shrinks so the
+   row still fits a 360px phone. */
+html.pc-mobile .app-header .nav-corner { padding: 2px !important; gap: 0 !important; }
+html.pc-mobile .app-header .nav-corner .icon-btn,
+html.pc-mobile .app-header .nav-corner .nav-plus,
+html.pc-mobile .app-header .nav-corner .nav-me,
+html.pc-mobile .app-header .nav-corner .cb-key { width: 40px !important; height: 40px !important; min-width: 40px; }
+html.pc-mobile .app-header .nav-corner .nav-me { margin-left: 2px; }
+html.pc-mobile .app-header .nav-logo { min-width: 40px; min-height: 40px; justify-content: center; }
