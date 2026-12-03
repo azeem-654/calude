@@ -41,6 +41,7 @@ import {
 import { avatarUrl } from '../lib/widgetAvatar';
 import { decodeImage, fileResponse, parseAttachments, storeChatFile } from '../lib/chatFiles';
 import { fileProblemTicket, mailProblem, MAX_REPORT_TEXT, readPictures } from '../lib/problemReport';
+import { openFix } from '../lib/problemFix';
 import { checkLookupCode, issueLookupCode, ticketsFor } from '../lib/ticketLookup';
 import { alertMailbox } from '../lib/aiHealth';
 import { canSend, deliver, fromAddressOf } from '../lib/deliver';
@@ -929,8 +930,20 @@ export async function handleEngage(req: Request, env: Env): Promise<Response> {
         rows: [['Page', page], ['Browser', (req.headers.get('user-agent') ?? '').slice(0, 300)]],
       })
       : null;
+    /* On the platform's own help button it is also a fix (owner, 2026-12-03:
+       "any stranger or customer can report a problem … and it is fixed and
+       live"). No workspace: signed out, nothing to tie it to, and the fix
+       session is told so and judges it first (lib/problemFix.ts). Three a day
+       from one address of the internet, past which it stays a ticket — or a
+       stranger could fill the owner's inbox with "start fixing this?" emails. */
+    const fix = isHouse && (await rateLimit(env, { what: 'engage-report-fix', who: ip, max: 3, windowSeconds: 86_400 })).allowed
+      ? await openFix(env, {
+        ticketId: filed.id, reference: filed.reference, email, name, accountId: '', page,
+        description: described, pictures: read.pics.length, audio: null, kind: 'bug',
+      }).catch(() => null)
+      : null;
     return withCors(json({
-      success: true, reference: filed.reference, guestKey: filed.guestKey,
+      success: true, reference: filed.reference, guestKey: filed.guestKey, fixing: fix?.status === 'fixing',
       /* Said as it is: on the owner's button a report whose email could not
          go is still a ticket somebody will read. */
       emailed: mail ? mail.sent : 'n/a',

@@ -358,7 +358,8 @@ const row5 = sql(`SELECT status, ship, auto_started AS a, reply_code AS code FRO
 ok('a bug starts by itself, to go live by itself', fires.length === n + 1 && row5?.status === 'fixing' && row5.ship === 'live' && row5.a === 1, JSON.stringify(row5));
 const t5 = fires[n]?.body?.text ?? '';
 ok('the session is told to prove it in its cloud sandbox and tag its commit', /ship: LIVE/.test(t5) && /PROVE it in this cloud sandbox/.test(t5) && /Playwright at 390 and 1280/.test(t5) && t5.includes(`Fix-Id: ${F5}`), t5.slice(0, 600));
-ok('…and to stop on testing when other work waits there, or money, sign-in or the schema is touched', /LIVE BY ITSELF/.test(t5) && /origin\/main\.\.origin\/staging/.test(t5) && /worker\/migrations/.test(t5) && /lib\/payments/.test(t5) && /INCUBATOR/.test(t5), t5.slice(0, 1200));
+ok('…to judge it first: a real fault in something we already do, nothing new, nothing about who owns what', /JUDGE IT FIRST/.test(t5) && /Not a bug we fix by ourselves/.test(t5) && /install owner/.test(t5) && !/NOT signed in/.test(t5), t5.slice(0, 1200));
+ok('…and to build it on top of live and send it through "Bug fix to live", inside the limits', t5.includes(`checkout -B hotfix/${F5} origin/main`) && t5.includes(`inputs[branch]=hotfix/${F5}`) && /bugfix\.yml/.test(t5) && t5.includes(`bugfix-guard.mjs origin/main HEAD ${F5}`) && !/Promote testing to live/.test(t5), t5.slice(0, 1600));
 const started5 = await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row5.code}]`) && /goes live by itself/i.test(m));
 ok('the owner is told it is being fixed and will go live by itself, and when it would stop', !!started5 && /proves the fix in its own cloud sandbox/.test(started5) && /stops on the testing site/.test(started5) && !/Should I start/.test(started5), started5?.slice(0, 500));
 r = await fix(C.token, 'mine');
@@ -371,6 +372,15 @@ aj = await (await raw({ action: 'agent_update', id: F5, key: K5, status: 'fixed'
 ok('with its commit it is live', aj.success && sql(`SELECT status FROM crm_problem_fixes WHERE id = '${F5}'`)[0].status === 'fixed', JSON.stringify(aj));
 ok('the customer is emailed it is fixed — refresh and check', !!(await waitMail(m => /To: .*cara@cust\.test/i.test(m) && /Fixed: the problem you reported/.test(m) && /refresh the app/.test(m) && /Refresh the Invoices page/.test(m))));
 ok('the owner is emailed what went live by itself', !!(await waitMail(m => /To: .*owner@fix\.test/i.test(m) && m.includes(`[Fix ${row5.code}]`) && /Fixed and live/.test(m) && /added tax twice/.test(m) && /fed9876/.test(m))));
+
+console.log('\nA visitor, signed out, from the help button on protectedcentral.com');
+n = fires.length;
+const pub = await api('engage.php', { action: 'report', widgetKey: 'f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1', name: 'Vic Visitor', email: 'vic@visit.test', description: 'The pricing page Start button does nothing when I tap it.', context: { page: 'https://protectedcentral.com/pricing' } });
+const rowP = sql(`SELECT id, status, ship, account_id AS acct, auto_started AS a, ticket_id AS t FROM crm_problem_fixes WHERE email = 'vic@visit.test'`)[0];
+ok('it is a ticket and a fix that starts by itself, to go live by itself', pub.success && pub.fixing === true && fires.length === n + 1 && rowP?.status === 'fixing' && rowP.ship === 'live' && rowP.acct === '' && rowP.a === 1 && !!rowP.t, JSON.stringify({ pub, rowP }));
+const tP = fires[n]?.body?.text ?? '';
+ok('the session is told it came from somebody not signed in, and to judge it first', /NOT signed in/.test(tP) && /JUDGE IT FIRST/.test(tP) && /signed-out visitor.s report that asks for anything about an account/.test(tP) && tP.includes(`hotfix/${rowP?.id}`), tP.slice(0, 900));
+ok('the visitor is emailed that it is being fixed', !!(await waitMail(m => /To: .*vic@visit\.test/i.test(m) && /working on your problem|fixing it right now/i.test(m))));
 
 n = fires.length;
 r = await api('support-report.php', { token: C.token, accountId: C.acct, description: 'The tags list cuts off the last tag.' });
@@ -410,7 +420,7 @@ console.log('\nNo');
 r = await fix(T, 'decide', { id: F3, answer: 'decline' });
 ok('the owner leaves one for a person', r.success && r.status === 'declined', JSON.stringify(r));
 r = await fix(T, 'list');
-ok('the owner\'s list shows all seven, never a key', r.reports?.length === 7 && !JSON.stringify(r).includes('agent_hash') && !JSON.stringify(r).includes(KEY ?? 'nokey'), JSON.stringify(r).slice(0, 200));
+ok('the owner\'s list shows all eight, never a key', r.reports?.length === 8 && !JSON.stringify(r).includes('agent_hash') && !JSON.stringify(r).includes(KEY ?? 'nokey'), JSON.stringify(r).slice(0, 200));
 
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 stop();

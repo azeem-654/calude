@@ -39,7 +39,12 @@ so a Worker can never reach a database that lacks a column it expects. Staging
 also runs `test:moderation`, `test:prospects`, `test:domains`, `test:hosts`, `test:intake`, `test:design` and `test:autopilot` (among others); the live deploy does not,
 because its job is to publish what has already been rehearsed.
 
-`main` is only ever moved by **Actions → Promote testing to live**, which
+`main` is moved by **Actions → Promote testing to live** (everything on
+testing, at the owner's word) or by **Actions → Bug fix to live**
+(`bugfix.yml`: one reported bug's fix, built on top of `main`, inside
+`scripts/bugfix-guard.mjs`'s limits, started by the fix session itself; it
+undoes itself if the live page does not serve it, and merges `main` back into
+`staging` — `docs/claude/platform.md`, Problem fixes). Promote
 fast-forwards it to `staging` after you type `PROMOTE` and then **starts
 `deploy.yml` on `main` itself**. It has to: a push made with the workflow's own
 token cannot start other workflows, so the push alone would move `main` and

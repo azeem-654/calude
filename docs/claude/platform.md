@@ -390,6 +390,37 @@ does not. An auto-started bug that goes live mails the owner **"Fixed and
 live"** with what changed and the commit. The customer's "fixing" words for a
 bug promise the next word "the moment it is fixed — then just refresh".
 
+**Bug fixes have their own lane to live; signed-out reports count** (owner,
+2026-12-03: "urgent bug fixes go live immediately, not connected with my
+local or cloud session … any stranger or customer can report a problem").
+- **Signed out**: the help widget's `report` on the *house* widget
+  (`routes/engage.ts`) also calls `openFix` with `account_id ''`, kind bug.
+  At most 3 a day per IP become fixes (past that, a ticket only — so a
+  stranger cannot flood the owner with "start fixing?" emails), and signed-out
+  fixes share their own allowance, `AUTO_PUBLIC_DAY` (5), apart from the 20.
+  The payload tells the session the sender was not signed in and the email is
+  unverified; the widget says "We have started fixing it now" when it did.
+- **Judge first** (`triageSteps`): goes ahead only for a fault in something the
+  product already offers and says it does, that it can see or reproduce, whose
+  fix adds nothing new and changes nobody's access, ownership, money, secrets
+  or schema. Otherwise no code and `failed` with "Not a bug we fix by
+  ourselves: …" — the owner decides.
+- **Built on top of live** (`hotfixSteps`): branch `hotfix/fx_…` from
+  `origin/main`, ≤3 commits each with `Fix-Id:`, then **Actions → Bug fix to
+  live** (`.github/workflows/bugfix.yml`, dispatched by the session with
+  `gh api`). It re-checks the limits with live's own `scripts/bugfix-guard.mjs`
+  (≤400 lines, no deletions, no new route, nothing under money, sign-in,
+  `db.ts`, crypto, the schema, CI, `package.json`, `mobile/`, or the
+  problem-fix code itself), typechecks, builds, fast-forwards `main`, deploys,
+  checks the live page serves this build's entry file, **reverts and redeploys
+  by itself** if the deploy or that check fails, then merges `main` into
+  `staging` (so Promote's fast-forward still holds) and redeploys testing. It
+  shares Promote's concurrency group. Other work waiting on testing neither
+  goes with the fix nor holds it up, so the old "(b) other work on staging"
+  stop is gone. Outside the limits the session cherry-picks onto staging and
+  reports `ready` (Push it live) as before. `test:problemfix` covers the
+  payloads and the signed-out path; the workflow runs only on GitHub.
+
 **Customer-side notice of a report moving on** (2026-11-29). ReportProblemHost
 polls `mine` every 30 s while a report is open (hidden tabs too; and on coming
 back), compares with `localStorage pc_fix_status`, and on a change plays a

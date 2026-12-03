@@ -1288,7 +1288,9 @@
         var done = el('div', 'padding:18px;display:flex;flex-direction:column;gap:10px;');
         done.appendChild(el('div', 'font-size:16px;font-weight:800;color:#0f172a;', 'Thanks — report ' + r.reference + ' is with us'));
         done.appendChild(el('div', 'font-size:13.5px;color:#334155;line-height:1.55;',
-          'We reply by email' + ((email.value || KNOWN.email) ? ' to ' + (email.value || KNOWN.email) : '')
+          (r.fixing ? 'We have started fixing it now, and will email you' : 'We reply by email')
+          + ((email.value || KNOWN.email) ? ' to ' + (email.value || KNOWN.email) : '')
+          + (r.fixing ? ' the moment it is fixed' : '')
           + '. Follow it any time under Check ticket status, with that email address.'));
         var see = el('button', BTN + 'justify-content:center;', 'Check ticket status');
         see.onclick = function () { show('status'); };

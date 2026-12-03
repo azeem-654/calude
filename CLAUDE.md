@@ -120,7 +120,8 @@ npx wrangler dev --local          # real Worker + local D1 on :8787
 (testing.protectedcentral.com): once typecheck and the relevant tests pass,
 push the same commits there without being asked (`git push origin HEAD:staging`,
 fast-forward). `main` is live and moves only through **Actions → Promote
-testing to live**, when the owner asks. Never deploy by hand. Staging and live
+testing to live**, when the owner asks, or **Bug fix to live**, which a
+reported bug's own fix session runs (its limits are `scripts/bugfix-guard.mjs`). Never deploy by hand. Staging and live
 must never share a database. Details: `docs/claude/deploying.md`.
 
 A typecheck proves little here: drive the real app at 390 and 1280 wide

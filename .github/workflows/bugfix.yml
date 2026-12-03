@@ -1,0 +1,191 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Bug fix to live
+#
+# The second way onto app.protectedcentral.com, for one thing only: a bug fix a
+# customer (or a visitor) reported, made by a Claude Code cloud session that
+# was started by the report itself (worker/src/lib/problemFix.ts). Owner,
+# 2026-12-03: urgent bug fixes go live at once, with nobody's session open and
+# nobody's yes, and never held up by other work waiting on testing.
+#
+# ── Why a separate lane, not Promote ──
+#
+# Promote fast-forwards main to staging, so it carries everything on testing.
+# A fix built on staging could only go live by also releasing unreviewed work,
+# or wait for it. Here the fix is built on top of LIVE (a `hotfix/fx_…` branch
+# from main), so only the fix moves. Afterwards main is merged into staging,
+# which keeps the rule Promote depends on: everything on main is on staging.
+#
+# ── Why the limits are here and not only in the session's prompt ──
+#
+# The session was started by a stranger's words. scripts/bugfix-guard.mjs
+# refuses anything outside the limits (size, held paths — money, sign-in,
+# secrets, schema, CI, these checks themselves — a "Fix-Id:" on every commit).
+# A refused fix is not lost: the session puts it on testing for the owner.
+#
+# ── Why it undoes itself ──
+#
+# After the deploy the live page must serve this build. If the deploy fails
+# or the page does not, the fix is reverted on main and the previous code is
+# deployed again, so a broken fix is live for minutes, not until somebody
+# looks.
+#
+# Started by the fix session through the API:
+#   gh api repos/<owner>/<repo>/actions/workflows/bugfix.yml/dispatches \
+#     -f ref=main -f 'inputs[branch]=hotfix/fx_…' -f 'inputs[fix_id]=fx_…'
+# ──────────────────────────────────────────────────────────────────────────────
+
+name: Bug fix to live
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'The fix branch: hotfix/fx_ followed by 20 hex characters'
+        required: true
+      fix_id:
+        description: 'The report it fixes: fx_ followed by 20 hex characters'
+        required: true
+
+# The same group as Promote: the two lanes never move main at the same time.
+concurrency:
+  group: promote-to-live
+  cancel-in-progress: false
+
+jobs:
+  fix-to-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ inputs.branch }}
+      FIX_ID: ${{ inputs.fix_id }}
+      LIVE: https://app.protectedcentral.com
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$FIX_ID" =~ ^fx_[0-9a-f]{20}$ ]] || { echo "::error::fix_id must be fx_ + 20 hex."; exit 1; }
+          [ "$BRANCH" = "hotfix/$FIX_ID" ] || { echo "::error::branch must be hotfix/$FIX_ID."; exit 1; }
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check the fix is inside the limits
+        run: |
+          git fetch origin main staging "$BRANCH"
+          echo "### Bug fix \`$FIX_ID\`" >> $GITHUB_STEP_SUMMARY
+          git log --format='- %h %s' origin/main..origin/$BRANCH >> $GITHUB_STEP_SUMMARY
+          # Checked out from main, so the script that judges is live's own copy,
+          # never one the fix branch brought with it.
+          git checkout -q origin/main
+          node scripts/bugfix-guard.mjs origin/main "origin/$BRANCH" "$FIX_ID" | tee -a $GITHUB_STEP_SUMMARY
+          exit "${PIPESTATUS[0]}"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Typecheck and build the fix
+        run: |
+          git checkout -q "origin/$BRANCH"
+          npm ci
+          npm run typecheck
+          npx tsc --noEmit -p worker/tsconfig.json
+          VITE_BASE=/ npm run build
+          # The live page must name this build's entry file once it is deployed.
+          grep -o 'assets/index-[^"]*\.js' dist/index.html | head -1 > /tmp/entry
+          echo "ENTRY=$(cat /tmp/entry)" >> $GITHUB_ENV
+          echo "BASE_SHA=$(git rev-parse origin/main)" >> $GITHUB_ENV
+          echo "FIX_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+      - name: Put it live (fast-forward only)
+        run: |
+          git push origin "$FIX_SHA:refs/heads/main" || {
+            echo "::error title=Live moved::main changed while this ran. Rebase the fix on origin/main and start again. Nothing went live."
+            exit 1
+          }
+
+      # A push by this token starts no workflow, so the deploy is asked for by
+      # name and watched (as in promote.yml).
+      - name: Deploy and wait
+        id: deploy
+        continue-on-error: true
+        run: |
+          deploy() {
+            local since; since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$1"
+            local id=""
+            for i in $(seq 1 30); do
+              sleep 6
+              id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --event workflow_dispatch --limit 10 \
+                --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$since\")][-1].databaseId // empty")
+              [ -n "$id" ] && break
+            done
+            [ -n "$id" ] || { echo "::error::The deploy run never appeared."; return 1; }
+            echo "Watching deploy run $id"
+            gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20 > /dev/null
+          }
+          declare -f deploy > /tmp/deploy.sh
+          deploy "$FIX_SHA"
+
+      - name: Check the live site serves the fix
+        id: smoke
+        if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+        run: |
+          for i in $(seq 1 12); do
+            page=$(curl -fsS "$LIVE/" || true)
+            if echo "$page" | grep -q "$ENTRY"; then
+              curl -fsS -o /dev/null "$LIVE/$ENTRY" && { echo "Live serves $ENTRY."; exit 0; }
+            fi
+            sleep 10
+          done
+          echo "::error::The live page does not serve this build ($ENTRY)."
+          exit 1
+
+      - name: Undo it — the deploy or the live check failed
+        id: undo
+        if: steps.deploy.outcome != 'success' || steps.smoke.outcome != 'success'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B undo "$FIX_SHA"
+          git revert --no-commit "$BASE_SHA..$FIX_SHA"
+          git commit -q -m "Undo bug fix $FIX_ID: the live deploy or the live check failed" -m "Fix-Id: $FIX_ID"
+          git push origin "HEAD:refs/heads/main"
+          source /tmp/deploy.sh
+          deploy "$(git rev-parse HEAD)"
+          echo "UNDONE=1" >> $GITHUB_ENV
+          echo "**Undone**: the previous code is live again." >> $GITHUB_STEP_SUMMARY
+
+      # Everything on main must be on staging, or Promote refuses next time.
+      # Runs whether the fix stayed or was undone.
+      - name: Copy it onto testing
+        if: always() && env.FIX_SHA != ''
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin main staging
+          git checkout -q -B staging origin/staging
+          if git merge-base --is-ancestor origin/main HEAD; then echo "Testing already has it."; exit 0; fi
+          if ! git merge --no-edit -m "Bring live's bug fix $FIX_ID onto testing" origin/main; then
+            git merge --abort
+            echo "::error title=Testing needs a merge::Live has the fix but testing could not take it automatically. Merge main into staging by hand; Promote refuses until then."
+            exit 1
+          fi
+          git push origin HEAD:refs/heads/staging
+          gh workflow run staging.yml --repo "$GITHUB_REPOSITORY" --ref staging
+
+      - name: Result
+        if: always()
+        run: |
+          if [ "${UNDONE:-}" = "1" ]; then echo "::error::The fix was undone; live is back on the previous code."; exit 1; fi
+          if [ "${{ steps.deploy.outcome }}" = "success" ] && [ "${{ steps.smoke.outcome }}" = "success" ]; then
+            echo "Live: $FIX_SHA" | tee -a $GITHUB_STEP_SUMMARY
+          else
+            exit 1
+          fi
