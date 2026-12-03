@@ -6,6 +6,7 @@ import {
 import Header from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
 import { mergeBookings, useRemoteBookings } from '../../services/useRemoteBookings';
+import { isPhone } from '../../services/phone';
 import EventModal, { type EventDraft } from './EventModal';
 import {
   busyBlocks, clock12, dateKey, dayLoad, layOutDay,
@@ -92,7 +93,9 @@ export default function CalendarView() {
   const remoteBookings = useRemoteBookings();
   const allBookings = useMemo(() => mergeBookings(bookings, remoteBookings), [bookings, remoteBookings]);
 
-  const [view, setView] = useState<View>('week');
+  /* A week is seven columns; a phone showed two of them, and today was off the
+     right edge (mobile audit 2026-12-03, #40). A phone opens on today. */
+  const [view, setView] = useState<View>(() => (isPhone() ? 'day' : 'week'));
   const [anchor, setAnchor] = useState(() => new Date());
   const [modal, setModal] = useState<{ editing: BusyBlock | null; date: string; time: string } | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -232,9 +235,9 @@ export default function CalendarView() {
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: INK, letterSpacing: '-0.02em' }}>Schedule</h2>
 
             <span style={{ display: 'inline-flex', gap: 4, marginLeft: 6, flexWrap: 'wrap' }}>
-              <button onClick={() => step(-1)} aria-label="Previous" style={iconBtn()}><ChevronLeft size={14} /></button>
-              <button onClick={() => setAnchor(new Date())} style={{ ...ghost(), padding: '7px 12px' }}>Today</button>
-              <button onClick={() => step(1)} aria-label="Next" style={iconBtn()}><ChevronRight size={14} /></button>
+              <button className="cal-nav" onClick={() => step(-1)} aria-label="Previous" style={iconBtn()}><ChevronLeft size={14} /></button>
+              <button className="cal-nav" onClick={() => setAnchor(new Date())} style={{ ...ghost(), padding: '7px 12px' }}>Today</button>
+              <button className="cal-nav" onClick={() => step(1)} aria-label="Next" style={iconBtn()}><ChevronRight size={14} /></button>
             </span>
             <span style={{ fontSize: 12, color: MUTED, fontWeight: 600 }}>{rangeLabel}</span>
 
@@ -282,7 +285,7 @@ export default function CalendarView() {
         </section>
 
         {/* ── Quick Connects ── */}
-        <aside style={{
+        <aside className="cal-qc" style={{
           flex: '0 1 330px', minWidth: 0, backgroundColor: '#fff',
           borderRadius: 24, border: `1px solid ${LINE}`, overflow: 'hidden',
           alignSelf: 'stretch',

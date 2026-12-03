@@ -74,6 +74,8 @@ export default function PlanLimits() {
       {table === null && <p role="status" style={{ fontSize: 13, color: '#92400e' }}>The plans could not be read just now.</p>}
       {table && (
         <>
+          {/* Wider than a phone: say there is more to the side (mobile audit #46; shown by mobile.css only). */}
+          <p className="pm-swipe-hint">Swipe the table sideways to see every column →</p>
           <div style={{ overflowX: 'auto', border: `1px solid ${LINE}`, borderRadius: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, minWidth: 720 }}>
               <thead>

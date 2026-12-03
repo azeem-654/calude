@@ -352,3 +352,11 @@
 .au-visual .aps-chip-1 { top: 33%; }
 .au-visual .aps-chip-2 { bottom: 25%; }
 .au-visual .aps-chip-3 { bottom: 31%; }
+
+/* A finger-sized target on a touch screen without moving the words (mobile
+   audit 2026-12-03, #50: "Forgot password?" was 16px tall, "Not you?" 18px). */
+@media (pointer: coarse) {
+  .au-forget { padding: 12px 10px; margin-top: 0; }
+  .au-aside-link { padding: 11px 10px; }
+  .au-field .au-aside::after { content: ''; position: absolute; inset: -14px -8px; }
+}

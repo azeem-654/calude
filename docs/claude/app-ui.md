@@ -44,6 +44,26 @@ Support in teal.
   each opening the desk (`?tab=inbox&c=` / `?tab=tickets&t=`).
 - Other screens are still the desktop screens at phone width (no sideways
   scroll); redesigning them one by one is the next step.
+- **Mobile audit fixes (2026-12-03, `docs/audit/2026-12-03-mobile-audit-results.md`
+  on `local/results`).** The bar hides while any dialog, sheet or panel is
+  open: MobileShell looks for a fixed, window-sized element under the middle
+  of the screen and sets `html.pm-covered` (dialogs are written fifty ways, so
+  it looks rather than asks; lowering the bar's z-index would bury it under
+  screens' own sticky bars). `services/backClose.ts` `useBackClose` makes
+  phone Back close a panel (one history entry at the same address, tagged
+  with its depth; the panel's own close takes it back off) — the contact
+  panel and an open Unified Inbox message use it. A contact is one scrolling
+  page on a phone with a sticky Close / Edit bar and sticky tabs; Contacts is
+  a card list (`data-testid="contacts-cards"`) with filters behind "Filters &
+  tools"; Unified Inbox shows the list, then the message (`.ib-panes
+  data-view`); deal cards get a ⋯ under `(hover: none)`; Calendar opens on Day.
+  Desktop screens shown on a phone are adjusted from `mobile.css` by class
+  names (`mkt-*`, `dl-stats`, `eg-tabs`, `cl-*`, `pg-head`, `cal-*`) with
+  `!important`, because their styles are inline. Dark mode now counter-inverts
+  `canvas` and inline `background-image: url(…)` as well as img/video/iframe.
+  Menu: Help and live chat is always listed (it says when no help widget is
+  live), AI Prospecting sits under AI Autopilot, Dashboard opens
+  `/?full=1`, Settings opens Profile, and nothing is listed twice.
 - Measured (slow 4G, CPU ×4, 390px): Home ready in 4.6 s, 512 KB, vs 789 KB
   for the full dashboard.
 

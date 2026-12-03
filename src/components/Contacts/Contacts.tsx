@@ -1,7 +1,8 @@
 import { askConfirm } from '../shared/ConfirmDialog';
 import { useState, useMemo, useEffect } from 'react';
 import AICampaignBadge from '../shared/AICampaignBadge';
-import { Users, Plus, Search, Mail, Phone, Trash2, Edit2, Filter, Download, Upload, Tag, X, Eye, Merge, Activity, UserCircle2, ShieldCheck } from 'lucide-react';
+import { Users, Plus, Search, Mail, Phone, Trash2, Edit2, Filter, Download, Upload, Tag, X, Eye, Merge, Activity, UserCircle2, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { usePhone } from '../../services/phone';
 import { ProtronMark } from '../Protron/ProtronAvatar';
 import { useNavigate } from 'react-router-dom';
 import Header from '../Layout/Header';
@@ -76,7 +77,7 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
 
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '28px', width: '560px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
+      <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: 'clamp(18px, 5vw, 28px)', width: '560px', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', margin: 0 }}>{initial ? 'Edit Contact' : 'Add New Contact'}</h2>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, padding: 6, display: 'flex', cursor: 'pointer' }}><X size={16} color="#64748b" /></button>
@@ -196,6 +197,11 @@ export default function Contacts() {
   /* ── Part 5: lists, merge, ownership ── */
   const actor = useMemo(() => currentActor(), []);
   const navigate = useNavigate();
+  /* A phone gets cards, not a fourteen-column table (mobile audit 2026-12-03,
+     #8/#9: 1 of 15 columns showed and the row actions were off-screen), and
+     the filters and tools fold behind one button (#11). */
+  const phone = usePhone();
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [lists, setLists] = useState<ContactList[]>(() => loadLists());
   /* `?list=<id>` opens on that list — AI Prospecting links here with the list
      it just filled, so the customer sees the people rather than being told.
@@ -346,16 +352,35 @@ export default function Contacts() {
   const toggleSelect = (id: string) => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const selectAll = () => setSelected(filtered.length === selected.size ? new Set() : new Set(filtered.map(c => c.id)));
 
+  /* A Blob in the page, like the lists' export: a detached `data:` link did
+     nothing on a phone (mobile audit 2026-12-03, #15), and a company name
+     with a comma in it split into two columns. */
   const exportCSV = () => {
     const sel = selected.size > 0 ? contacts.filter(c => selected.has(c.id)) : filtered;
+    if (sel.length === 0) { addNotification('Nothing to export: no contacts are showing', 'info'); return; }
     const headers = ['Name', 'Email', 'Phone', 'Company', 'Job Title', 'Status', 'Source', 'Tags', 'Value'];
     const rows = sel.map(c => [c.name, c.email, c.phone, c.company || '', c.jobTitle || '', c.status, sourceOf(c), c.tags.join(';'), c.value]);
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
+    const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const csv = '\ufeff' + [headers, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
-    a.href = 'data:text/csv,' + encodeURIComponent(csv);
+    a.href = url;
     a.download = 'contacts.csv';
+    document.body.appendChild(a);
     a.click();
-    addNotification(`Exported ${sel.length} contacts`);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    addNotification(`contacts.csv with ${sel.length} contact${sel.length === 1 ? '' : 's'} is downloading — it is in your Downloads`, 'success');
+  };
+
+  /* One tap on the trash deleted a contact with no question asked (mobile
+     audit #10), the same as the panel's Delete Contact now asks. */
+  const deleteOne = async (contact: Contact) => {
+    if (!can('delete', actor, contact)) { addNotification(denyReason('delete', actor, contact), 'error'); return; }
+    if (!await askConfirm({ title: `Delete ${contact.name}?`, message: 'The contact is removed from Contacts and from every list.', confirmLabel: 'Delete contact', danger: true })) return;
+    deleteContact(contact.id);
+    purgeContactFromLists(contact.id);
+    setLists(loadLists());
   };
 
   const bulkDelete = async () => {
@@ -494,25 +519,25 @@ export default function Contacts() {
       <div style={{ padding: 'clamp(14px, 3vw, 28px)', minHeight: 'calc(100vh - 73px)', boxSizing: 'border-box' }}>
 
         {/* Toolbar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
+        <div className="cl-toolbar" data-tools={toolsOpen ? '1' : '0'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '8px', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: '300px' }}>
+            <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: phone ? 'none' : '300px' }}>
               <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input placeholder="Search name, email, company..." value={search} onChange={e => setSearch(e.target.value)}
                 style={{ width: '100%', paddingLeft: '32px', paddingRight: '12px', paddingTop: '9px', paddingBottom: '9px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', boxSizing: 'border-box' }} />
             </div>
-            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+            <select className="cl-tool" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Status</option>
               {['lead','prospect','customer','churned'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
             </select>
-            <select value={lifecycleFilter} onChange={e => setLifecycleFilter(e.target.value as LifecycleStage | 'all')}
+            <select className="cl-tool" value={lifecycleFilter} onChange={e => setLifecycleFilter(e.target.value as LifecycleStage | 'all')}
               title="Filter by lifecycle stage"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Stages</option>
               {LIFECYCLE_STAGES.map(st => <option key={st} value={st}>{st}</option>)}
             </select>
-            <select value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}
+            <select className="cl-tool" value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}
               title="Filter by who owns the contact"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Owners</option>
@@ -520,7 +545,7 @@ export default function Contacts() {
               <option value="__none">Unassigned</option>
               {ownersInUse(contacts).map(o => <option key={o} value={o}>{o}</option>)}
             </select>
-            <select value={healthFilter} onChange={e => setHealthFilter(e.target.value as Verdict | 'all')}
+            <select className="cl-tool" value={healthFilter} onChange={e => setHealthFilter(e.target.value as Verdict | 'all')}
               title="Filter by email health"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Email Health</option>
@@ -529,22 +554,28 @@ export default function Contacts() {
               <option value="invalid">Invalid</option>
               <option value="unknown">Unchecked</option>
             </select>
-            <button onClick={() => setShowFilter(p => !p)}
+            {phone && (
+              <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} data-testid="cl-tools"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: 'pointer', backgroundColor: toolsOpen ? '#eceef1' : 'white', color: '#17191c' }}>
+                <SlidersHorizontal size={14} /> {toolsOpen ? 'Hide filters & tools' : 'Filters & tools'}
+              </button>
+            )}
+            <button className="cl-tool" onClick={() => setShowFilter(p => !p)}
               style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '9px 12px', border: `1px solid ${showFilter || filterRules.length > 0 ? '#d5d8dd' : '#e2e8f0'}`, borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', backgroundColor: showFilter || filterRules.length > 0 ? '#eceef1' : 'white', color: showFilter || filterRules.length > 0 ? '#17191c' : '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Filter size={14} /> Filter{filterRules.length > 0 ? ` (${filterRules.length})` : ''}
             </button>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button onClick={() => setShowFeed(true)} title="See what the team has been doing"
+            <button className="cl-tool" onClick={() => setShowFeed(true)} title="See what the team has been doing"
               style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Activity size={14} color="#64748b" /> Team feed
             </button>
-            <button title={can('merge', actor) ? 'Find and merge duplicate contacts' : denyReason('merge', actor)}
+            <button className="cl-tool" title={can('merge', actor) ? 'Find and merge duplicate contacts' : denyReason('merge', actor)}
               onClick={() => { if (!can('merge', actor)) { addNotification(denyReason('merge', actor), 'error'); return; } setShowMerge(true); }}
               style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: can('merge', actor) ? '#374151' : '#94a3b8', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Merge size={14} color="#64748b" /> Dedupe
             </button>
-            <button onClick={() => { if (!can('export', actor)) { addNotification(denyReason('export', actor), 'error'); return; } exportCSV(); }}
+            <button className="cl-tool" onClick={() => { if (!can('export', actor)) { addNotification(denyReason('export', actor), 'error'); return; } exportCSV(); }}
               title={can('export', actor) ? 'Export the current view to CSV' : denyReason('export', actor)}
               style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Download size={14} color="#64748b" /> Export
@@ -556,18 +587,21 @@ export default function Contacts() {
                 button that quietly disappears teaches somebody the product
                 cannot do the thing; one marked "soon" tells them it is
                 coming. */}
-            <button onClick={() => setShowFind(true)} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
+            <button className="cl-tool" onClick={() => setShowFind(true)} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Search size={14} color="#64748b" /> Find businesses
               {featureComingSoon('prospects') && (
                 <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.04em', padding: '2px 6px', borderRadius: 999, background: '#eef2ff', color: '#3730a3' }}>SOON</span>
               )}
             </button>
-            <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
+            <button className="cl-tool" onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Upload size={14} color="#64748b" /> Import
             </button>
-            <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
-              <Plus size={16} /> Add Contact
-            </button>
+            {/* The header's + adds a contact on a phone; two add buttons were one too many (#12). */}
+            {!phone && (
+              <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
+                <Plus size={16} /> Add Contact
+              </button>
+            )}
           </div>
         </div>
 
@@ -607,7 +641,7 @@ export default function Contacts() {
         )}
 
         {/* Email list health */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 14px', background: '#fff', border: '1px solid #e6e9f0', borderRadius: 14, marginBottom: 12, boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
+        <div className="cl-health" data-tools={toolsOpen ? '1' : '0'} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 14px', background: '#fff', border: '1px solid #e6e9f0', borderRadius: 14, marginBottom: 12, boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
           <ShieldCheck size={15} color={hygieneColor(hygiene)} />
           <span style={{ fontSize: 12.5, color: '#475569' }}>
             Email list health <strong style={{ color: '#17191c' }}>{hygieneHeadline(hygiene) ?? hygieneEmptyLabel(hygiene)}</strong>
@@ -737,6 +771,44 @@ export default function Contacts() {
             the header held at the top, so the sideways bar is always in view
             (contactLists.css, .cl-table-scroll). */}
         <div style={{ backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e6e9f0', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', overflow: 'hidden' }}>
+          {phone ? (
+            <ul className="cl-cards" data-testid="contacts-cards" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {filtered.map((contact, i) => {
+                const sc = statusColors[contact.status];
+                const st = intel.get(contact.id)?.stage ?? 'Lead';
+                const lm = LIFECYCLE_META[st];
+                return (
+                  <li key={contact.id} data-testid="contact-row" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 10px 12px 6px', borderBottom: i < filtered.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                    <label style={{ display: 'grid', placeItems: 'center', width: 36, height: 40, flexShrink: 0, cursor: 'pointer' }} aria-label={`Select ${contact.name}`}>
+                      <input type="checkbox" checked={selected.has(contact.id)} onChange={() => toggleSelect(contact.id)} style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#17191c' }} />
+                    </label>
+                    <button type="button" onClick={() => setProfileContact(contact)} aria-label={`Open ${contact.name}`}
+                      style={{ flex: 1, minWidth: 0, display: 'flex', gap: 10, alignItems: 'flex-start', padding: 0, border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
+                      <span style={{ width: 40, height: 40, borderRadius: '50%', background: '#17191c', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>
+                        {contact.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                      </span>
+                      <span style={{ minWidth: 0, flex: 1, display: 'block' }}>
+                        <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{contact.name}</span>
+                        {contact.email && <span style={{ display: 'block', fontSize: 13, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>{contact.email}</span>}
+                        {contact.phone && <span style={{ display: 'block', fontSize: 13, color: '#475569', marginTop: 1 }}>{contact.phone}</span>}
+                        {!contact.email && !contact.phone && <span style={{ display: 'block', fontSize: 13, color: '#94a3b8', marginTop: 2 }}>No email or phone</span>}
+                        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: lm.bg, color: lm.color, whiteSpace: 'nowrap' }}>{st}</span>
+                          <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 999, backgroundColor: sc.bg, color: sc.color }}>{contact.status.charAt(0).toUpperCase() + contact.status.slice(1)}</span>
+                        </span>
+                      </span>
+                    </button>
+                    <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                      <button type="button" onClick={() => setEditContact(contact)} aria-label={`Edit ${contact.name}`} title="Edit"
+                        style={{ width: 40, height: 40, borderRadius: 10, border: '1px solid #e2e8f0', backgroundColor: 'white', cursor: 'pointer', display: 'grid', placeItems: 'center' }}><Edit2 size={16} color="#17191c" /></button>
+                      <button type="button" onClick={() => void deleteOne(contact)} aria-label={`Delete ${contact.name}`} title="Delete"
+                        style={{ width: 40, height: 40, borderRadius: 10, border: '1px solid #fee2e2', backgroundColor: '#fef2f2', cursor: 'pointer', display: 'grid', placeItems: 'center' }}><Trash2 size={16} color="#ef4444" /></button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
           <div className="cl-table-scroll" data-testid="contacts-scroll">
           <table className="cl-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
             <thead>
@@ -891,15 +963,11 @@ export default function Contacts() {
                     <td style={{ padding: '14px 16px', fontSize: '13px', color: '#94a3b8' }}>{/^\d{4}-\d{2}-\d{2}T/.test(String(contact.lastActivity ?? '')) ? new Date(contact.lastActivity).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : contact.lastActivity}</td>
                     <td style={{ padding: '14px 16px' }} onClick={e => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        <button onClick={() => setProfileContact(contact)} style={{ padding: '6px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: 'white', cursor: 'pointer', display: 'flex' }} title="View Profile"><Eye size={13} color="#17191c" /></button>
-                        <button onClick={() => setEditContact(contact)} style={{ padding: '6px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: 'white', cursor: 'pointer', display: 'flex' }}><Edit2 size={13} color="#17191c" /></button>
+                        <button onClick={() => setProfileContact(contact)} style={{ padding: '6px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: 'white', cursor: 'pointer', display: 'flex' }} title="View Profile" aria-label={`Open ${contact.name}`}><Eye size={13} color="#17191c" /></button>
+                        <button onClick={() => setEditContact(contact)} title="Edit" aria-label={`Edit ${contact.name}`} style={{ padding: '6px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: 'white', cursor: 'pointer', display: 'flex' }}><Edit2 size={13} color="#17191c" /></button>
                         <button title={can('delete', actor, contact) ? 'Delete this contact' : denyReason('delete', actor, contact)}
-                          onClick={() => {
-                            if (!can('delete', actor, contact)) { addNotification(denyReason('delete', actor, contact), 'error'); return; }
-                            deleteContact(contact.id);
-                            purgeContactFromLists(contact.id);
-                            setLists(loadLists());
-                          }}
+                          aria-label={`Delete ${contact.name}`}
+                          onClick={() => void deleteOne(contact)}
                           style={{ padding: '6px', borderRadius: '8px', border: '1px solid #fee2e2', backgroundColor: '#fef2f2', cursor: 'pointer', display: 'flex' }}><Trash2 size={13} color="#ef4444" /></button>
                       </div>
                     </td>
@@ -909,6 +977,7 @@ export default function Contacts() {
             </tbody>
           </table>
           </div>
+          )}
           {filtered.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '64px 24px' }}>
               <div style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: '#eceef1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>

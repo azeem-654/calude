@@ -636,9 +636,21 @@ html[data-theme="dark"] {
 html[data-theme="dark"] img,
 html[data-theme="dark"] video,
 html[data-theme="dark"] iframe,
+html[data-theme="dark"] canvas,
+html[data-theme="dark"] [style*="background-image: url("],
 html[data-theme="dark"] [data-noinvert] {
   filter: invert(1) hue-rotate(180deg);
 }
+/* Pictures drawn on a canvas (the Graphics Designer's designs, the video
+   player) and set as a background photo were shown as negatives (mobile audit
+   2026-12-03, #45: a night photo with lime words came out a white house with
+   black words). A picture inside one of those is already the right way round. */
+html[data-theme="dark"] [style*="background-image: url("] img,
+html[data-theme="dark"] [style*="background-image: url("] video,
+html[data-theme="dark"] [style*="background-image: url("] canvas,
+html[data-theme="dark"] [style*="background-image: url("] [style*="background-image: url("],
+html[data-theme="dark"] [data-noinvert] canvas,
+html[data-theme="dark"] [data-noinvert] [style*="background-image: url("] { filter: none; }
 /*
  * Dark is the app's own look (owner, 2026-11-14: "make this dark theme the
  * default"), and it is the dashboard's: warm black lit by ember from below.
@@ -857,8 +869,21 @@ html:not([data-theme="dark"]):not([data-hero-top="1"]) .app-header { box-shadow:
   opacity: 0;
   transition: opacity 0.14s ease;
 }
-.hover-lift:hover .card-actions {
+.hover-lift:hover .card-actions,
+.hover-lift:focus-within .card-actions {
   opacity: 1;
+}
+/* No hover on a touch screen, so the actions never showed (mobile audit
+   2026-12-03, #37): a ⋯ opens them there, at a finger's size. */
+.card-more { display: none; }
+@media (hover: none) {
+  .card-actions { display: none !important; }
+  .card-actions[data-open="1"] { display: flex !important; opacity: 1; gap: 2px !important; }
+  .card-actions[data-open="1"] button { min-width: 40px; min-height: 40px; justify-content: center; align-items: center; color: #475569 !important; }
+  .card-more {
+    display: grid; place-items: center; width: 40px; height: 40px; margin: -9px -8px -9px 0; border: 0; border-radius: 12px;
+    background: transparent; color: #64748b; cursor: pointer;
+  }
 }
 
 /* ── Template thumbnails: scroll the full page on hover ── */

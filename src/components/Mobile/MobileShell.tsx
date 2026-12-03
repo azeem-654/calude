@@ -22,7 +22,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bug, ChevronRight, Home, Inbox, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
+import { Bug, ChevronRight, Crosshair, Home, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
 import { NAV_GROUPS } from '../Layout/navModel';
 import { getSession, logout } from '../../services/auth';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../../services/theme';
@@ -55,6 +55,23 @@ export default function MobileShell() {
     html.classList.add('pc-mobile');
     return () => html.classList.remove('pc-mobile');
   }, []);
+  /* The bar steps aside while a dialog or panel is open (mobile audit
+     2026-12-03, #2/#5/#16–18): it sat above every dialog and covered Add
+     Contact's button on an iPhone SE and a contact's Email / Task / Note.
+     Lowering its z-index was rejected — screens put their own headers and
+     sticky bars above 100, and the bar would vanish under those instead. The
+     dialogs are written fifty different ways, so it looks rather than asks. */
+  useEffect(() => {
+    const html = document.documentElement;
+    let raf = 0;
+    const check = () => { raf = 0; html.classList.toggle('pm-covered', coveredByOverlay()); };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(check); };
+    const mo = new MutationObserver(queue);
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', queue);
+    queue();
+    return () => { mo.disconnect(); window.removeEventListener('resize', queue); cancelAnimationFrame(raf); html.classList.remove('pm-covered'); };
+  }, []);
   useEffect(() => watchSupport(setPulse), []);
 
   const waiting = pulse?.state === 'ready' ? pulse.conversations.count + pulse.live.count + pulse.tickets.count : 0;
@@ -85,17 +102,55 @@ export default function MobileShell() {
   );
 }
 
+/** Is a dialog, sheet or panel drawn over the screen? One the size of the
+    window (or reaching its bottom edge) that is fixed in place, found under
+    the middle of the screen — the screen's own fixed header and bars are not. */
+function coveredByOverlay(): boolean {
+  const w = window.innerWidth, h = window.innerHeight;
+  for (let el = document.elementFromPoint(w / 2, h / 2); el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.classList.contains('pm-tabs') || el.classList.contains('pm-sheet-back')) return false;
+    if (getComputedStyle(el).position !== 'fixed') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width >= w * 0.9 && (r.height >= h * 0.6 || r.bottom >= h - 4)) return true;
+  }
+  return false;
+}
+
+/* Never twice in Menu: the owner's support block already has these, and
+   "You" has Settings (mobile audit #26). */
+const OWNER_BLOCK = new Set(['/support', '/conversations']);
+
 function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () => void; go: (to: string) => void }) {
   const session = getSession();
   const isClient = session?.user.role === 'client';
   const isOwner = session?.user.accountId == null && session?.user.role === 'agency';
   const [theme, setTheme] = useState<ThemeChoice>(() => getThemeChoice());
 
-  /* The top bar's own filters, so the phone never offers a screen the desktop hides. */
+  /* The top bar's own filters, so the phone never offers a screen the desktop
+     hides. AI Prospecting is a lit button of its own on the desktop bar, not a
+     row in any group, so the phone puts it under AI Autopilot (audit #24).
+     Dashboard is Home on a phone; the row opens the full dashboard (#27). */
   const groups = useMemo(() => NAV_GROUPS.map(g => ({
     ...g,
-    items: g.items.filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isOwner)),
+    items: [
+      ...g.items
+        .filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isOwner))
+        .filter(i => i.path !== '/settings' && !(isOwner && OWNER_BLOCK.has(i.path)))
+        .map(i => (i.path === '/' ? { ...i, path: '/?full=1', label: 'Full dashboard', icon: LayoutDashboard } : i)),
+      ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: 'AI Prospecting', icon: Crosshair }] : []),
+    ],
   })).filter(g => g.items.length > 0), [isClient, isOwner]);
+
+  /* The help widget loads on its own after the page; the row waits for it
+     rather than missing for the whole visit (audit #25). */
+  const [chatReady, setChatReady] = useState(() => !!window.ProtectedCentralChat);
+  useEffect(() => {
+    if (chatReady) return;
+    const on = () => setChatReady(!!window.ProtectedCentralChat);
+    window.addEventListener('pc-widget-ready', on);
+    const t = window.setTimeout(on, 1500);
+    return () => { window.removeEventListener('pc-widget-ready', on); window.clearTimeout(t); };
+  }, [chatReady]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -106,7 +161,19 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
   }, [onClose]);
 
   const pick = (c: ThemeChoice) => { setThemeChoice(c); setTheme(c); };
-  const help = () => { onClose(); window.ProtectedCentralChat?.open('home'); };
+  /* With no help widget live there is no chat to open. Said so rather than
+     the row going missing: the owner is sent to make one, anyone else is
+     offered Report a problem, which reaches the same desk. */
+  const help = () => {
+    if (window.ProtectedCentralChat) { onClose(); window.ProtectedCentralChat.open('home'); return; }
+    if (isOwner) { go('/engagement?tab=widgets'); return; }
+    if (window.ProtectedCentralReport) { onClose(); window.ProtectedCentralReport.open(); }
+  };
+  const helpSub = chatReady
+    ? 'Ask us anything, or share your screen'
+    : isOwner
+      ? 'Not set up yet: make a help widget live in Customer Support → Widgets'
+      : 'Live chat is not available right now: report a problem and we will reply';
   const report = () => { onClose(); window.ProtectedCentralReport?.open(); };
 
   return (
@@ -142,13 +209,11 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
           </>
         )}
         <div className="pm-list">
-          {window.ProtectedCentralChat && (
-            <button type="button" className="pm-row" onClick={help}>
-              <span className="pm-row-ic"><LifeBuoy size={18} /></span>
-              <span>Help and live chat<span className="pm-row-sub">Ask us anything, or share your screen</span></span>
-              <ChevronRight size={18} className="pm-row-go" />
-            </button>
-          )}
+          <button type="button" className="pm-row" onClick={help} data-testid="menu-help">
+            <span className="pm-row-ic"><LifeBuoy size={18} /></span>
+            <span>Help and live chat<span className="pm-row-sub">{helpSub}</span></span>
+            <ChevronRight size={18} className="pm-row-go" />
+          </button>
           {window.ProtectedCentralReport && (
             <button type="button" className="pm-row" onClick={report}>
               <span className="pm-row-ic"><Bug size={18} /></span>
@@ -184,7 +249,7 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
 
         <div className="pm-sec">You</div>
         <div className="pm-list">
-          <button type="button" className="pm-row" aria-current={pathname.startsWith('/settings') ? 'page' : undefined} onClick={() => go('/settings')}>
+          <button type="button" className="pm-row" aria-current={pathname.startsWith('/settings') ? 'page' : undefined} onClick={() => go('/settings?tab=profile')}>
             <span className="pm-row-ic"><SettingsIcon size={18} /></span>
             <span style={{ minWidth: 0 }}>Settings<span className="pm-row-sub">{session?.user.email}</span></span>
             <ChevronRight size={18} className="pm-row-go" />

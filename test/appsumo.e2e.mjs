@@ -170,6 +170,11 @@ ok('…and it signed the old session out', (await sumo(RT, 'status')).status ===
 ok('the reset never reaches a customer\'s password', (await sumo(OT, 'reviewer_reset', { email: 'buyer@sumo.test' })).field === 'appsumo.reviewers');
 ok('at most five in all', (await sumo(OT, 'reviewers', { count: 4 })).field === 'appsumo.reviewers');
 ok('the summary lists them', (await sumo(OT, 'summary')).reviewers?.length === 2);
+/* A reviewer who deletes their own account leaves the owner's list (mobile audit 2026-12-03). */
+const R2L = await api('auth.php', { action: 'login', email: R2.email, password: R2.password });
+const gone = await api('security.php', { token: R2L.token, action: 'delete_account', confirm: 'DELETE', password: R2.password });
+const rvAfter = await sumo(OT, 'summary');
+ok('a deleted reviewer login drops off the list', gone.success && rvAfter.reviewers?.length === 1 && rvAfter.reviewers[0].email === R1.email, { gone, reviewers: rvAfter.reviewers });
 
 /* ── Licensing v2: AppSumo's Activate button ── */
 console.log('\nAppSumo Licensing (webhooks + OAuth)');
@@ -338,7 +343,8 @@ for (const width of [1280, 390]) {
   await p.waitForSelector('textarea[aria-label="The email to AppSumo"]', { timeout: 15000 });
   const mailText = await p.inputValue('textarea[aria-label="The email to AppSumo"]');
   const over3 = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  ok('390: one press makes a reviewer login and the email to AppSumo carries it', /appsumo-review-3@sumo\.test {2}\/ {2}password: \S{16,}/.test(mailText) && /Azeem Sattar/.test(mailText) && /support@protectedcentral\.com/.test(mailText) && over3 === 0 && !errs.length, { over3, errs, mail: mailText.slice(0, 900) });
+  /* review-2 deleted its own account above, so its number is free again. */
+  ok('390: one press makes a reviewer login and the email to AppSumo carries it', /appsumo-review-2@sumo\.test {2}\/ {2}password: \S{16,}/.test(mailText) && /Azeem Sattar/.test(mailText) && /support@protectedcentral\.com/.test(mailText) && over3 === 0 && !errs.length, { over3, errs, mail: mailText.slice(0, 900) });
   ok('390: …with no bracketed blanks left to fill', !/\[[A-Z ]{4,}\]/.test(mailText));
   ok('390: …and the Activate button’s set-up, connected, with both addresses', /Activate button/.test(t) && /appsumo-webhook\.php/.test(t) && /appsumo-oauth\.php/.test(t) && /APPSUMO_API_KEY — set/.test(t) && /Activated, Tier 3/.test(t), t.slice(-900));
   await ctx.close();

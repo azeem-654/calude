@@ -2,8 +2,10 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Search, Send, Mail, Inbox, Plus, RefreshCw, Sparkles, Zap, Settings2,
   AlertTriangle, Smile, Meh, Frown, Wifi, WifiOff, Reply,
-  Tag, CheckCircle2, Clock, Activity, MessageSquare, Edit2, Trash2, PenSquare, X,
+  Tag, CheckCircle2, Clock, Activity, MessageSquare, Edit2, Trash2, PenSquare, X, ArrowLeft,
 } from 'lucide-react';
+import { usePhone } from '../../services/phone';
+import { useBackClose } from '../../services/backClose';
 import Header from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
 import { sendEmail, loadEmailConfig } from '../../services/emailService';
@@ -321,6 +323,19 @@ export default function Conversations() {
     .slice()
     .sort((a, b) => (b.lastMessageTime || '').localeCompare(a.lastMessageTime || ''));
   const activeChat = conversations.find(c => c.id === chatId);
+  /* A phone shows one pane at a time — mailboxes and the list, then the open
+     message with a way back — instead of three squeezed side by side with the
+     reader off the right edge (mobile audit 2026-12-03, #33). Back closes it. */
+  const phone = usePhone();
+  const reading = activeMbId === CHAT_RAIL ? !!activeChat : !!selected;
+  const backToList = () => { if (activeMbId === CHAT_RAIL) setChatId(''); else setSelectedUid(''); };
+  useBackClose(phone && reading, backToList);
+  const backBtn = phone && (
+    <button type="button" onClick={backToList} className="ib-back"
+      style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 16px', margin: '10px 12px 0', alignSelf: 'flex-start', border: 'none', borderRadius: 999, background: '#f0f1f3', color: INK, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+      <ArrowLeft size={16} /> Back to the list
+    </button>
+  );
 
   /* ── Empty state: no mailboxes AND no chat history. Threads on their own are
         enough to show the inbox, otherwise a user's existing conversations sit
@@ -413,10 +428,11 @@ export default function Conversations() {
       {/* Three panes. They keep their widths while there is room and give
           them up in order once there is not — fixed 210 + 340 columns were
           pushing the reader, and the whole page, off the side of a phone. */}
-      <div style={{ display: 'flex', gap: 12, padding: '14px clamp(12px, 3vw, 28px) 28px', height: 'calc(100vh - 150px)', minWidth: 0 }}>
+      <div className="ib-panes" data-view={phone ? (reading ? 'read' : 'list') : undefined}
+        style={{ display: 'flex', gap: 12, padding: '14px clamp(12px, 3vw, 28px) 28px', height: 'calc(100vh - 150px)', minWidth: 0 }}>
 
         {/* ── Mailbox rail ── */}
-        <div style={{ flex: '0 1 210px', minWidth: 84, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="ib-rail" style={{ flex: '0 1 210px', minWidth: 84, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <button onClick={() => setActiveMbId('all')} style={railItem(activeMbId === 'all')}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <Inbox size={15} /> <span style={{ fontWeight: 600 }}>All inboxes</span>
@@ -462,7 +478,7 @@ export default function Conversations() {
              forced through the mail reader. ── */}
         {activeMbId === CHAT_RAIL ? (
           <>
-            <div style={{ flex: '0 1 340px', minWidth: 140, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="ib-list" style={{ flex: '0 1 340px', minWidth: 140, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <div style={{ padding: 12, borderBottom: '1px solid #f2f3f5' }}>
                 <div style={{ position: 'relative' }}>
                   <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: FAINT }} />
@@ -501,7 +517,8 @@ export default function Conversations() {
               </div>
             </div>
 
-            <div style={{ flex: 1, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+            <div className="ib-read" style={{ flex: 1, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+              {backBtn}
               {!activeChat ? (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: FAINT }}>
                   <MessageSquare size={44} style={{ opacity: 0.3, marginBottom: 14 }} />
@@ -539,7 +556,7 @@ export default function Conversations() {
         ) : (
         <>
         {/* ── Message list ── */}
-        <div style={{ flex: '0 1 340px', minWidth: 140, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="ib-list" style={{ flex: '0 1 340px', minWidth: 140, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: 12, borderBottom: '1px solid #f2f3f5' }}>
             <div style={{ position: 'relative', marginBottom: 8 }}>
               <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: FAINT }} />
@@ -593,7 +610,8 @@ export default function Conversations() {
         </div>
 
         {/* ── Reading + reply pane ── */}
-        <div style={{ flex: 1, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+        <div className="ib-read" style={{ flex: 1, background: '#fff', borderRadius: 18, boxShadow: '0 1px 2px rgba(23,25,28,0.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+          {backBtn}
           {!selected ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: FAINT }}>
               <MessageSquare size={44} style={{ opacity: 0.3, marginBottom: 14 }} />

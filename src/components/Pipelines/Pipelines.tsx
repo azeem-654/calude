@@ -5,7 +5,7 @@ import type { DragEvent } from 'react';
 import {
   Plus, Search, X, Check, Edit2, Trash2, User,
   LayoutGrid, List, MessageSquare, Send, Flag, ChevronDown,
-  ChevronLeft, ChevronRight, Trophy, ThumbsDown, MoreVertical,
+  ChevronLeft, ChevronRight, Trophy, ThumbsDown, MoreVertical, MoreHorizontal,
   Settings, Clock, SlidersHorizontal, TrendingUp,
   FileText, CheckSquare, Timer, Link2, GitBranch, CalendarDays,
   Sparkles, ChevronUp, Calendar, Brain, Zap, Gauge, CheckCircle2, Paperclip,
@@ -326,6 +326,9 @@ function DealCard({
 }: DealCardProps) {
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState('');
+  /* A touch screen has no hover, so the actions that appear on hover never
+     appeared at all (mobile audit 2026-12-03, #37): there a ⋯ shows them. */
+  const [actionsOpen, setActionsOpen] = useState(false);
   const p = (deal.priority ?? 'normal') as Priority;
   const pc = PRIORITY[p];
   const checklist = deal.checklist ?? [];
@@ -380,14 +383,20 @@ function DealCard({
           <span style={{ width: 12, height: 1, background: '#c7ccd3' }} />
           <span style={{ color: overdue && status === 'active' ? '#ef4444' : '#8a8f98', fontWeight: overdue && status === 'active' ? 700 : 500 }}>{fmtDay(deal.expectedClose) || '—'}</span>
         </div>
-        <div className="card-actions" style={{ display: 'flex', gap: 1, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+        <div className="card-actions" data-open={actionsOpen ? '1' : undefined} style={{ display: 'flex', gap: 1, flexShrink: 0 }}>
           {status === 'active' && <>
-            <button onClick={() => onMarkWon(deal)} title="Mark Won" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Trophy size={14} /></button>
-            <button onClick={() => onMarkLost(deal)} title="Mark Lost" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><ThumbsDown size={14} /></button>
+            <button onClick={() => onMarkWon(deal)} title="Mark Won" aria-label="Mark won" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Trophy size={14} /></button>
+            <button onClick={() => onMarkLost(deal)} title="Mark Lost" aria-label="Mark lost" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><ThumbsDown size={14} /></button>
           </>}
           {(isWon || isLost) && <button onClick={() => onEdit(deal)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: 6, color: '#475569', fontSize: 11, fontWeight: 700 }}>Reopen</button>}
-          <button onClick={() => onEdit(deal)} title="Edit" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Edit2 size={14} /></button>
-          <button onClick={() => onDelete(deal)} title="Delete" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Trash2 size={14} /></button>
+          <button onClick={() => onEdit(deal)} title="Edit" aria-label="Edit deal" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Edit2 size={14} /></button>
+          <button onClick={() => onDelete(deal)} title="Delete" aria-label="Delete deal" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, borderRadius: 6, color: '#a4abb5', display: 'flex' }}><Trash2 size={14} /></button>
+        </div>
+        <button type="button" className="card-more" aria-label={actionsOpen ? 'Hide deal actions' : 'Deal actions: won, lost, edit, delete'} aria-expanded={actionsOpen}
+          onClick={() => setActionsOpen(v => !v)}>
+          {actionsOpen ? <X size={16} /> : <MoreHorizontal size={18} />}
+        </button>
         </div>
       </div>
 
@@ -591,7 +600,7 @@ function ManageFieldsModal({ visible, rottingDays, onChange, onRottingChange, on
       <div style={{ backgroundColor: 'white', borderRadius: 16, width: 360, boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }} onClick={e => e.stopPropagation()}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Manage Card Fields</h3>
-          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8' }}><X size={18} /></button>
+          <button onClick={onClose} aria-label="Close" title="Close" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><X size={18} /></button>
         </div>
         <div style={{ padding: '16px 20px' }}>
           <p style={{ margin: '0 0 12px', fontSize: 12, color: '#64748b' }}>Choose which fields appear on deal cards:</p>
@@ -1048,7 +1057,7 @@ function BrainPanel({ stages, allDeals, onClose }: BrainPanelProps) {
             <Brain size={18} color="white" />
             <span style={{ fontSize: 16, fontWeight: 700, color: 'white' }}>Pipeline Brain</span>
           </div>
-          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.8)', display: 'flex' }}><X size={18} /></button>
+          <button onClick={onClose} aria-label="Close" title="Close" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.8)', display: 'flex', minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><X size={18} /></button>
         </div>
 
         {/* Suggestions */}
@@ -1506,7 +1515,7 @@ function PipelineManageModal({ pipelines, selectedId, onCreate, onRename, onDele
       <div style={{ backgroundColor: 'white', borderRadius: 16, width: '100%', maxWidth: 460, boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }} onClick={e => e.stopPropagation()}>
         <div style={{ padding: '18px 22px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0f172a' }}>Manage Pipelines</h2>
-          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex' }}><X size={20} /></button>
+          <button onClick={onClose} aria-label="Close" title="Close" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><X size={20} /></button>
         </div>
 
         <div style={{ padding: '18px 22px' }}>
@@ -1654,7 +1663,7 @@ function DealForm({ deal, stages, defaultStageId, contacts, onSave, onClose }: D
       <div style={{ backgroundColor: 'white', borderRadius: 16, width: '100%', maxWidth: 620, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }} onClick={e => e.stopPropagation()}>
         <div style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{deal ? 'Edit Deal' : 'New Deal'}</h2>
-          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex' }}><X size={20} /></button>
+          <button onClick={onClose} aria-label="Close" title="Close" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><X size={20} /></button>
         </div>
 
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1943,7 +1952,7 @@ function DealDetailPanel({ deal, stages, onClose, onEdit, onUpdateDeal, onMoveDe
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #f0f1f4', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#17191c', display: 'flex', padding: 2 }}><X size={20} /></button>
+            <button onClick={onClose} aria-label="Close" title="Close" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#17191c', display: 'flex', padding: 2, minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><X size={20} /></button>
             <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, color: '#8a8f98', fontWeight: 500, minWidth: 0 }}>
               <span style={{ color: '#17191c', fontWeight: 600 }}>Pipeline</span>
               <ChevronRight size={13} />
@@ -2683,7 +2692,7 @@ export default function Pipelines() {
         {/* Stats — four across when there is room, fewer when there is not. A
             fixed four-column grid was dragging the whole page sideways on a
             phone, which took the board and every panel on it with it. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', gap: 16, marginBottom: 24 }}>
+        <div className="dl-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', gap: 16, marginBottom: 24 }}>
           {[
             { label: 'Active Pipeline', value: fmt(totalValue), sub: `${activeDeals.length} active deals`, color: '#17191c' },
             { label: 'Weighted Value', value: fmt(weightedValue), sub: 'By probability', color: '#3b3f45' },

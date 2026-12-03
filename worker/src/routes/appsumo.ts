@@ -85,8 +85,24 @@ const REVIEWERS_KEY = 'appsumo_reviewers';
 const MAX_REVIEWERS = 5;
 interface Reviewer { email: string; createdAt: string; resetAt?: string }
 
+/**
+ * The reviewer logins that still exist. A reviewer account deleted since —
+ * by the reviewer's own Delete account, or by the owner — is dropped from the
+ * list and the list saved without it (mobile audit 2026-12-03: the AppSumo
+ * page still named a login that could no longer sign in, and it still counted
+ * towards the five).
+ */
 async function reviewersOf(env: Env): Promise<Reviewer[]> {
-  try { return JSON.parse((await metaGet(env.DB, REVIEWERS_KEY)) ?? '[]') as Reviewer[]; } catch { return []; }
+  let list: Reviewer[] = [];
+  try { list = JSON.parse((await metaGet(env.DB, REVIEWERS_KEY)) ?? '[]') as Reviewer[]; } catch { return []; }
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const live = new Set<string>();
+  for (const r of list) {
+    if (await env.DB.prepare('SELECT 1 AS x FROM crm_users WHERE email = ?').bind(String(r.email ?? '').toLowerCase()).first()) live.add(r.email);
+  }
+  const kept = list.filter(r => live.has(r.email));
+  if (kept.length !== list.length) await metaPut(env.DB, REVIEWERS_KEY, JSON.stringify(kept));
+  return kept;
 }
 
 /** 16 characters from the code alphabet, in groups, with a digit guaranteed — readable aloud, typed once. */

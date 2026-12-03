@@ -55,6 +55,7 @@ test-results/
 .wrangler-leaddir/
 .wrangler-sources/
 .wrangler-isolation/
+.wrangler-mobile/
 .wrangler-sitefunnel/
 
 # Agents' temporary working copies (git worktrees); never part of the project.

@@ -137,7 +137,7 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
   };
 
   return (
-    <div style={{ padding: '28px' }}>
+    <div className="mkt-pad" style={{ padding: '28px' }}>
       <AutopilotSequenceNote onOpen={onOpenSequences} />
       {/* Email provider setup nudge — non-blocking */}
       {!emailReady && !dismissedProviderBanner && (
@@ -151,7 +151,7 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
         </div>
       )}
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '24px' }}>
+      <div className="mkt-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '24px' }}>
         {[
           { label: 'Total Campaigns', value: campaigns.length, icon: Mail, color: '#17191c' },
           { label: 'Total Sent', value: totalSent.toLocaleString(), icon: Users, color: '#3b82f6' },
@@ -174,7 +174,7 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
       </div>
 
       {/* Toolbar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+      <div className="mkt-toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: '16px' }}>
         <div style={{ display: 'inline-flex', gap: '2px', padding: '3px', borderRadius: '10px', backgroundColor: '#f1f5f9', border: '1px solid #e6e9f0' }}>
           {['all', 'email', 'sms', 'sequence'].map(t => (
             <button key={t} onClick={() => setTypeFilter(t)}
@@ -422,11 +422,15 @@ export default function Marketing() {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+    /* A phone lets the page scroll as one and the tab row scroll sideways
+       (mobile.css): the fixed-height, overflow-hidden frame here clipped
+       Import a list, two stat cards and Create Campaign off a phone
+       (mobile audit 2026-12-03, #34). */
+    <div className="mkt-root" style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <Header title="Email campaigns" subtitle="Campaigns · Sequences · Automations" />
 
       {/* Tab bar */}
-      <div style={{ display: 'flex', gap: '4px', padding: '0 28px', borderBottom: '1px solid #e6e9f0', backgroundColor: 'white', flexShrink: 0 }}>
+      <div className="mkt-tabs" style={{ display: 'flex', gap: '4px', padding: '0 28px', borderBottom: '1px solid #e6e9f0', backgroundColor: 'white', flexShrink: 0 }}>
         {tabs.map(tab => {
           const isActive = activeTab === tab.id;
           return (
@@ -446,7 +450,7 @@ export default function Marketing() {
       </div>
 
       {/* Tab content */}
-      <div style={{ flex: 1, overflow: 'hidden', backgroundColor: '#f8fafc' }}>
+      <div className="mkt-body" style={{ flex: 1, overflow: 'hidden', backgroundColor: '#f8fafc' }}>
         {activeTab === 'campaigns' && (
           <div style={{ height: '100%', overflowY: 'auto' }}><CampaignsTab onOpenSequences={() => setActiveTab('sequences')} /></div>
         )}

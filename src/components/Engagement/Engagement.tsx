@@ -16,7 +16,7 @@
  * are workload; a conversation the assistant has already handed over and nobody
  * has picked up is a customer sitting in front of a chat window.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bug, UserRound, MessageSquare, Ticket as TicketIcon, FileText, BookOpen, Code2, Settings as SettingsIcon, LayoutDashboard, Loader, RefreshCw, Users, Mic, Inbox, CalendarCheck, Send, Monitor } from 'lucide-react';
 import { ProtronMark, type IconLike } from '../Protron/ProtronAvatar';
@@ -91,6 +91,15 @@ export default function Engagement() {
   const tabs = isOwner ? [TABS[0], OWNER_TAB, FIXES_TAB, ...TABS.slice(1)] : TABS;
   const tab: Tab = tabs.some(t => t.id === asked) ? (asked as Tab) : 'overview';
   const setTab = (id: Tab) => setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+  /* On a phone the tabs are one row that scrolls (mobile.css): fifteen of them
+     wrapped into five rows and pushed the screen 470px down (mobile audit #30).
+     The open one is brought into view, opened by a link or picked. */
+  const tabStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = tabStrip.current, on = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return;
+    strip.scrollLeft += on.getBoundingClientRect().left - strip.getBoundingClientRect().left - 12;
+  }, [tab]);
   const [counts, setCounts] = useState<EngageCounts | null>(null);
   const [recent, setRecent] = useState<{ kind: string; summary: string; createdAt: string }[]>([]);
   const [resolution, setResolution] = useState({ conversations: 0, escalated: 0 });
@@ -187,7 +196,7 @@ export default function Engagement() {
           <h1 style={{ fontSize: 'clamp(21px, 3vw, 27px)', fontWeight: 800, color: INK, margin: 0, letterSpacing: '-0.03em' }}>
             Customer Support
           </h1>
-          <p style={{ fontSize: 13.5, color: MUTED, margin: '5px 0 0', lineHeight: 1.6, maxWidth: '70ch' }}>
+          <p className="eg-intro" style={{ fontSize: 13.5, color: MUTED, margin: '5px 0 0', lineHeight: 1.6, maxWidth: '70ch' }}>
             Everything a customer of yours can use to reach you — a chat on your website, a form, a ticket,
             a booking — and everything you use to answer. It is the same system Protected Central uses for
             its own customers.
@@ -202,7 +211,7 @@ export default function Engagement() {
         </button>
       </div>
 
-      <div role="tablist" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
+      <div role="tablist" ref={tabStrip} className="eg-tabs" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
         {tabs.map(({ id, label, icon: Ic }) => {
           const on = tab === id;
           const badge = id === 'inbox' ? inboxBadge

@@ -741,7 +741,7 @@ function QuickCreate() {
     { label: 'Calendar', desc: 'Book a meeting', to: '/calendar', icon: CalIcon },
   ];
   return (
-    <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
+    <div ref={ref} className="nav-plus-wrap" style={{ position: 'relative', flexShrink: 0 }}>
       <button type="button" className="nav-plus" aria-label="Create something new" title="Create something new"
         aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
         <Plus size={18} strokeWidth={2.2} />

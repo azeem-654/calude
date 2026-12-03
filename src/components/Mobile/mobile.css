@@ -257,3 +257,94 @@ html[data-theme="dark"] .pm-status[data-tone="live"] { background: #3e1a1c; colo
 .pm-empty { text-align: center; padding: 28px 12px; color: var(--pm-muted); font-size: 14px; line-height: 1.5; }
 .pm-help-card { display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--pm-line); background: var(--pm-bg); margin-top: 16px; color: var(--pm-ink); text-decoration: none; }
 .pm-help-ic { width: 46px; height: 46px; border-radius: 14px; background: var(--pm-teal-soft); color: var(--pm-teal-ink); display: grid; place-items: center; flex-shrink: 0; }
+
+/* ── Mobile audit, 2026-12-03 (docs/audit/2026-12-03-mobile-audit-results.md) ──
+   Desktop screens still drawn at phone width, fixed where the audit found them
+   blocking, hiding or broken. Their styles are inline, hence the !important. */
+
+/* The bar steps aside while a dialog, sheet or panel is open (MobileShell sets
+   `pm-covered`): it sat over every one, Add Contact's button included (#18). */
+html.pm-covered .pm-tabs { display: none; }
+
+/* The header never pushes the bell and account off a 360px phone (#19): the
+   workspace's name went from "M" to "Main Workspace" there and the page
+   scrolled sideways by 65px. Its initial stays; the name is in its menu. */
+@media (max-width: 480px) { html.pc-mobile .app-header .ws-name { display: none !important; } }
+/* The + menu opens under the corner and inside the screen, not past its left
+   edge (#20). */
+html.pc-mobile .app-header .nav-corner { position: relative; }
+html.pc-mobile .app-header .nav-plus-wrap { position: static !important; }
+html.pc-mobile .nav-plus-menu { right: 0; top: calc(100% + 8px); }
+
+/* Menu is a phone-width sheet on a tablet too (#51). */
+.pm-sheet-back { justify-content: center; }
+.pm-sheet { max-width: 620px; }
+
+/* A contact: the lifecycle stages wrap instead of "Subs…", "Oppo…" (#5). */
+html.pc-mobile .lc-chips { flex-wrap: wrap; gap: 6px !important; }
+html.pc-mobile .lc-chips > button { flex: 1 0 auto !important; padding: 8px 10px !important; font-size: 12px !important; overflow: visible !important; }
+html.pc-mobile .cp-foot button { min-height: 40px; }
+html.pc-mobile .cp-tabs { scrollbar-width: none; }
+
+/* Contacts: the filters and tools fold behind "Filters & tools" (#11). */
+html.pc-mobile .cl-toolbar[data-tools="0"] .cl-tool,
+html.pc-mobile .cl-health[data-tools="0"] { display: none !important; }
+html.pc-mobile .cl-toolbar select,
+html.pc-mobile .cl-toolbar button,
+html.pc-mobile .cl-toolbar input { min-height: 40px; }
+
+/* Email campaigns scrolls as one page and its tabs scroll sideways (#34). */
+html.pc-mobile .mkt-root { height: auto !important; overflow: visible !important; }
+html.pc-mobile .mkt-tabs { overflow-x: auto; padding: 0 8px !important; scrollbar-width: none; }
+html.pc-mobile .mkt-body { overflow: visible !important; }
+html.pc-mobile .mkt-body > div { height: auto !important; }
+html.pc-mobile .mkt-pad { padding: 14px !important; }
+html.pc-mobile .mkt-stats { grid-template-columns: 1fr 1fr !important; gap: 8px !important; margin-bottom: 16px !important; }
+html.pc-mobile .mkt-stats > div { padding: 12px !important; gap: 10px !important; min-width: 0; }
+html.pc-mobile .mkt-toolbar > div:last-child { margin-left: auto; }
+
+/* Deals: four stat cards two by two, so the board starts on the first screen (#35). */
+html.pc-mobile .dl-stats { grid-template-columns: 1fr 1fr !important; gap: 8px !important; margin-bottom: 14px !important; }
+html.pc-mobile .dl-stats > div { padding: 12px 14px !important; min-width: 0; }
+html.pc-mobile .dl-stats > div > p:first-of-type { font-size: 18px !important; }
+
+/* Unified Inbox: one pane at a time — mailboxes and the list, then the
+   message (#33; Conversations.tsx sets data-view). */
+html.pc-mobile .ib-panes { flex-direction: column; height: auto !important; padding: 10px 12px 20px !important; }
+html.pc-mobile .ib-rail { flex-direction: row !important; flex: none !important; overflow-x: auto; min-width: 0 !important; scrollbar-width: none; }
+html.pc-mobile .ib-rail > * { flex: 0 0 auto; width: auto !important; }
+html.pc-mobile .ib-list { flex: none !important; min-height: 60vh; }
+html.pc-mobile .ib-read { flex: none !important; min-height: 70vh; }
+html.pc-mobile .ib-panes[data-view="list"] .ib-read,
+html.pc-mobile .ib-panes[data-view="read"] .ib-rail,
+html.pc-mobile .ib-panes[data-view="read"] .ib-list { display: none !important; }
+
+/* Contacts → Lists: names wrap rather than end in "…", and the list is part
+   of the page, so "Make a list" is never left under the bar (#13). */
+html.pc-mobile .cl-side-body { max-height: none; overflow: visible; }
+html.pc-mobile .cl-item .cl-name { white-space: normal; overflow-wrap: anywhere; }
+html.pc-mobile .cl-item { min-height: 40px; }
+/* Support: the way to the full desk says so; the search box fills its pill (#29). */
+.pm-round-white.pm-desk { width: auto; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; font: 600 14px 'General Sans', system-ui, sans-serif; }
+.pm-search input { align-self: stretch; height: auto; }
+
+/* Calendar: Quick Connects spans the phone (#41); Prev / Today / Next at a finger's size (#40). */
+html.pc-mobile .cal-qc { flex: 1 1 100% !important; }
+html.pc-mobile .cal-nav { min-width: 40px; min-height: 40px; }
+
+/* Customer Support: one row of tabs that scrolls, and the intro left to the desktop (#30). */
+html.pc-mobile .eg-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; position: relative; }
+html.pc-mobile .eg-tabs > button { flex: 0 0 auto; white-space: nowrap; min-height: 40px; }
+html.pc-mobile .eg-intro { display: none; }
+
+/* Tables wider than a phone say so (#46). Hidden everywhere else. */
+.pm-swipe-hint { display: none; }
+html.pc-mobile .pm-swipe-hint { display: block; margin: 0 0 6px; font-size: 12px; color: #64748b; }
+
+/* A screen's title block: centred as one (index.css centres a phone's
+   headings), so the title no longer sits indented over a left-aligned
+   subtitle (#12); its one action keeps the right-hand corner. */
+html.pc-mobile .pg-head { position: relative; justify-content: center !important; padding: 14px 14px 4px !important; }
+html.pc-mobile .pg-head > div:first-child { flex: 1; min-width: 0; text-align: center; padding: 0 46px; }
+html.pc-mobile .pg-head > div:first-child p { text-align: center; }
+html.pc-mobile .pg-head > :not(:first-child) { position: absolute; right: 14px; bottom: 4px; }

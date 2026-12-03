@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Activity, UserCircle2 } from 'lucide-react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Contact } from '../../types';
 import { teamFeed, ownerWorkload } from '../../services/contactPermissions';
 
@@ -39,6 +40,7 @@ export default function TeamFeed({ contacts, onClose, onOpenContact }: {
   onOpenContact: (c: Contact) => void;
 }) {
   const [owner, setOwner] = useState('');
+  useEscapeKey(true, onClose);   // ✕ closed it, Escape did not (mobile audit #14)
   const workload = useMemo(() => ownerWorkload(contacts), [contacts]);
   const feed = useMemo(() => teamFeed(contacts, 80, owner), [contacts, owner]);
 

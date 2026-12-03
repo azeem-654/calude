@@ -93,7 +93,7 @@ export function Toasts() {
 export default function Header({ title, subtitle, actions }: HeaderProps) {
   return (
     <>
-      <div style={{
+      <div className="pg-head" style={{
         padding: '18px 28px 4px',
         display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16,
       }}>

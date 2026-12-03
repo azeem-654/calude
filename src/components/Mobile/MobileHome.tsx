@@ -91,7 +91,8 @@ export default function MobileHome() {
           <div className="pm-card-foot">Due today <ChevronRight size={16} /></div>
         </Link>
         <Link to="/pipelines" className="pm-card pm-card-blush" data-testid="home-overdue">
-          <span className="pm-pill">{tasks.soon ? `${tasks.soon} due soon` : 'On track'}</span>
+          {/* "On track" beside 102 overdue read as a contradiction (mobile audit #22). */}
+          <span className="pm-pill">{tasks.overdue ? 'Needs catching up' : tasks.soon ? `${tasks.soon} due soon` : 'On track'}</span>
           <div className="pm-big">{tasks.overdue}</div>
           <div className="pm-card-foot">Overdue <ChevronRight size={16} /></div>
         </Link>
@@ -102,7 +103,8 @@ export default function MobileHome() {
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <span className="pm-pill">{!ready ? 'Checking…' : tickets ? `${tickets} open ticket${tickets === 1 ? '' : 's'}` : 'No open tickets'}</span>
           </div>
-          <div className="pm-big">{ready ? waiting : '–'}<small>{waiting === 1 ? 'person' : 'people'}</small></div>
+          {/* While it is still counting, it says so rather than "—people" (#23). */}
+          <div className="pm-big">{ready ? <>{waiting}<small>{waiting === 1 ? 'person' : 'people'}</small></> : <small style={{ margin: 0 }}>Counting…</small>}</div>
           <div className="pm-card-foot">Waiting for a reply in Support <ChevronRight size={16} /></div>
         </Link>
       ) : (

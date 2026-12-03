@@ -82,7 +82,7 @@ export function LifecycleBar({ current, suggested, onChange }: {
           </button>
         )}
       </div>
-      <div style={{ display: 'flex', gap: 3 }}>
+      <div className="lc-chips" style={{ display: 'flex', gap: 3 }}>
         {LIFECYCLE_STAGES.map((s, i) => {
           const meta = LIFECYCLE_META[s];
           const active = i <= idx;

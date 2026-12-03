@@ -303,6 +303,8 @@ export default function Signups() {
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
+            {/* Wider than a phone: say there is more to the side (mobile audit #46; shown by mobile.css only). */}
+            <p className="pm-swipe-hint" style={{ position: 'sticky', left: 0 }}>Swipe the table sideways to see every column →</p>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: MUTED, fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.04em' }}>

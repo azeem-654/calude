@@ -1,5 +1,5 @@
 import { askConfirm } from '../shared/ConfirmDialog';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X, Mail, Phone, Building2, Briefcase, Link2, MessageCircle, Globe, MapPin,
   Plus, Check, Trash2, Edit2, Send, Calendar, Tag, Clock, User, Activity,
@@ -18,6 +18,8 @@ import type { Contact, ContactActivity } from '../../types';
 import { sendEmail, loadEmailConfig } from '../../services/emailService';
 import { featureReady } from '../../services/features';
 import { sourceLabel, sourceOf } from '../../services/leadLists';
+import { usePhone } from '../../services/phone';
+import { useBackClose } from '../../services/backClose';
 
 const ACTIVITY_ICONS: Record<ContactActivity['type'], string> = {
   email_sent: '📧', email_opened: '👁', note: '📝', task_completed: '✅',
@@ -84,6 +86,32 @@ export default function ContactProfile({ contact, onClose }: Props) {
   const [newTag, setNewTag] = useState('');
 
   const sc = statusColors[contact.status] ?? { bg: '#f8fafc', color: '#64748b' };
+  /* On a phone the panel is one scrolling page (mobile audit 2026-12-03, #1–#3):
+     the fixed header — name, ring, stage chips, three stat cards, the tabs —
+     took 535 of 915 px and left the details 48 px on an iPhone SE, and the ✕
+     sat past the right edge. Phone Back closes it. */
+  const phone = usePhone();
+  useBackClose(true, onClose, phone);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = tabsRef.current;
+    if (!strip) return;
+    /* The picked tab can be off the side of a phone-wide strip (#6). */
+    const on = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (on) {
+      const r = on.getBoundingClientRect(), box = strip.getBoundingClientRect();
+      if (r.right > box.right) strip.scrollLeft += r.right - box.right + 24;
+      else if (r.left < box.left) strip.scrollLeft -= box.left - r.left + 24;
+    }
+    /* Picked from the footer (Email, Task, Note) far down the page: bring the
+       section's top up under the tabs rather than leaving the reader below it. */
+    const body = bodyRef.current, pane = strip.parentElement;
+    if (phone && body && pane) {
+      const gap = body.getBoundingClientRect().top - (pane.getBoundingClientRect().top + 65 + strip.offsetHeight);
+      if (gap < 0) pane.scrollTop += gap;
+    }
+  }, [tab, phone]);
   const activities = contact.activities ?? [];
   const notes = contact.notes ?? [];
   const tasks = contact.tasks ?? [];
@@ -213,46 +241,73 @@ export default function ContactProfile({ contact, onClose }: Props) {
     </div>
   );
 
+  const closeBtn = phone
+    ? (
+      <button type="button" onClick={onClose} aria-label="Close contact" data-testid="contact-close"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px 0 10px', border: 'none', background: '#f1f5f9', borderRadius: 999, cursor: 'pointer', color: '#17191c', fontSize: 14, fontWeight: 600 }}>
+        <X size={18} /> Close
+      </button>
+    )
+    : (
+      <button type="button" onClick={onClose} aria-label="Close contact" title="Close" data-testid="contact-close"
+        style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, cursor: 'pointer', color: '#64748b', padding: 7, display: 'flex' }}>
+        <X size={16} />
+      </button>
+    );
+  const editBtn = (
+    <button onClick={() => { if (editing) setEditing(false); else startEdit(); setTab('overview'); }}
+      style={{ display: 'flex', alignItems: 'center', gap: 5, padding: phone ? '0 16px' : '8px 14px', minHeight: phone ? 44 : undefined, border: editing ? 'none' : '1px solid #e2e8f0', borderRadius: phone ? 999 : 9, backgroundColor: editing ? '#17191c' : 'white', color: editing ? 'white' : '#374151', fontSize: phone ? 14 : 12, fontWeight: 600, cursor: 'pointer', boxShadow: editing ? '0 1px 2px rgba(23,25,28,0.3)' : '0 1px 2px rgba(16,24,40,0.04)' }}>
+      <Edit2 size={13} /> {editing ? 'Editing' : 'Edit'}
+    </button>
+  );
+  /* The bar a phone keeps at the top while the page scrolls under it. */
+  const BAR_H = 65;
+
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
-      <div style={{ marginLeft: 'auto', width: '100%', maxWidth: 860, height: '100%', backgroundColor: 'white', display: 'flex', flexDirection: 'column', borderRadius: '16px 0 0 16px', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)', overflow: 'hidden' }}
+      <div role="dialog" aria-modal="true" aria-label={contact.name} data-testid="contact-panel"
+        style={phone
+          ? { width: '100%', height: '100%', backgroundColor: 'white', display: 'block', overflowY: 'auto', overscrollBehavior: 'contain' }
+          : { marginLeft: 'auto', width: '100%', maxWidth: 860, height: '100%', backgroundColor: 'white', display: 'flex', flexDirection: 'column', borderRadius: '16px 0 0 16px', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)', overflow: 'hidden' }}
         onClick={e => e.stopPropagation()}>
 
+        {phone && (
+          <div style={{ position: 'sticky', top: 0, zIndex: 5, height: BAR_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', backgroundColor: 'white', borderBottom: '1px solid #e6e9f0' }}>
+            {closeBtn}
+            {editBtn}
+          </div>
+        )}
+
         {/* Profile Header */}
-        <div style={{ padding: '24px', borderBottom: '1px solid #e6e9f0', backgroundColor: 'white', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
-              <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#17191c', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 20, fontWeight: 700, flexShrink: 0, boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
+        <div style={{ padding: phone ? '16px' : '24px', borderBottom: '1px solid #e6e9f0', backgroundColor: 'white', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: phone ? 12 : 16, justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: phone ? 12 : 16, minWidth: 0, flex: 1 }}>
+              <div style={{ width: phone ? 44 : 56, height: phone ? 44 : 56, borderRadius: '50%', background: '#17191c', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: phone ? 16 : 20, fontWeight: 700, flexShrink: 0, boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
                 {contact.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
               </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                  <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>{contact.name}</h1>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: phone ? 8 : 10, marginBottom: 4 }}>
+                  <h1 style={{ margin: 0, fontSize: phone ? 19 : 20, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', overflowWrap: 'anywhere' }}>{contact.name}</h1>
                   <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 999, backgroundColor: sc.bg, color: sc.color }}>
                     {contact.status.charAt(0).toUpperCase() + contact.status.slice(1)}
                   </span>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-                  {contact.jobTitle && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Briefcase size={12} color="#94a3b8" />{contact.jobTitle}</span>}
-                  {contact.company && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Building2 size={12} color="#94a3b8" />{contact.company}</span>}
-                  {contact.email && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Mail size={12} color="#94a3b8" />{contact.email}</span>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', flexDirection: phone ? 'column' : 'row', gap: phone ? 4 : 14 }}>
+                  {contact.jobTitle && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflowWrap: 'anywhere' }}><Briefcase size={12} color="#94a3b8" style={{ flexShrink: 0 }} />{contact.jobTitle}</span>}
+                  {contact.company && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflowWrap: 'anywhere' }}><Building2 size={12} color="#94a3b8" style={{ flexShrink: 0 }} />{contact.company}</span>}
+                  {contact.email && <span style={{ fontSize: 13, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflowWrap: 'anywhere' }}><Mail size={12} color="#94a3b8" style={{ flexShrink: 0 }} />{contact.email}</span>}
                 </div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <HealthRing health={health} />
-              <button onClick={() => { if (editing) setEditing(false); else startEdit(); setTab('overview'); }}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '8px 14px', border: editing ? 'none' : '1px solid #e2e8f0', borderRadius: 9, backgroundColor: editing ? '#17191c' : 'white', color: editing ? 'white' : '#374151', fontSize: 12, fontWeight: 600, cursor: 'pointer', boxShadow: editing ? '0 1px 2px rgba(23,25,28,0.3)' : '0 1px 2px rgba(16,24,40,0.04)' }}>
-                <Edit2 size={13} /> {editing ? 'Editing' : 'Edit'}
-              </button>
-              <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, cursor: 'pointer', color: '#64748b', padding: 7, display: 'flex' }}>
-                <X size={16} />
-              </button>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexShrink: 0 }}>
+              <HealthRing health={health} size={phone ? 56 : undefined} />
+              {!phone && editBtn}
+              {!phone && closeBtn}
             </div>
           </div>
 
           {/* Lifecycle stage */}
-          <div style={{ marginTop: 18 }}>
+          <div style={{ marginTop: phone ? 14 : 18 }}>
             <LifecycleBar current={stage} suggested={suggestedStage} onChange={setStage} />
           </div>
 
@@ -267,8 +322,9 @@ export default function ContactProfile({ contact, onClose }: Props) {
           </div>
         </div>
 
-        {/* Tabs */}
-        <div style={{ display: 'flex', borderBottom: '1px solid #e6e9f0', backgroundColor: '#f8fafc', flexShrink: 0, overflowX: 'auto', padding: '0 12px' }}>
+        {/* Tabs — held under the bar on a phone, so switching is always one tap away */}
+        <div ref={tabsRef} role="tablist" aria-label="Contact sections" className="cp-tabs"
+          style={{ display: 'flex', borderBottom: '1px solid #e6e9f0', backgroundColor: '#f8fafc', flexShrink: 0, overflowX: 'auto', padding: phone ? '0 4px' : '0 12px', ...(phone ? { position: 'sticky', top: BAR_H, zIndex: 4 } : {}) }}>
           {([
             { id: 'overview', label: 'Overview', icon: <User size={14} /> },
             { id: 'activity', label: `Activity (${activities.length})`, icon: <Activity size={14} /> },
@@ -280,15 +336,15 @@ export default function ContactProfile({ contact, onClose }: Props) {
             /* AI Shorts are in the incubator (`video-studio`): the tab is on the testing site only. */
             ...(featureReady('video-studio') ? [{ id: 'videos', label: `AI Shorts (${contactClips.length})`, icon: <ExternalLink size={14} /> }] : []),
           ] as { id: typeof tab; label: string; icon: React.ReactNode }[]).map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '12px 16px', border: 'none', borderBottom: `2px solid ${tab === t.id ? '#17191c' : 'transparent'}`, backgroundColor: 'transparent', color: tab === t.id ? '#17191c' : '#64748b', fontSize: 13, fontWeight: tab === t.id ? 700 : 500, letterSpacing: '-0.01em', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: phone ? '13px 12px' : '12px 16px', border: 'none', borderBottom: `2px solid ${tab === t.id ? '#17191c' : 'transparent'}`, backgroundColor: 'transparent', color: tab === t.id ? '#17191c' : '#64748b', fontSize: 13, fontWeight: tab === t.id ? 700 : 500, letterSpacing: '-0.01em', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
               {t.icon} {t.label}
             </button>
           ))}
         </div>
 
         {/* Content */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '24px', backgroundColor: '#fff' }}>
+        <div ref={bodyRef} style={phone ? { padding: 16, backgroundColor: '#fff', minHeight: '50vh' } : { flex: 1, overflowY: 'auto', padding: '24px', backgroundColor: '#fff' }}>
 
           {/* ── Overview Tab ── */}
           {tab === 'overview' && (
@@ -297,7 +353,7 @@ export default function ContactProfile({ contact, onClose }: Props) {
             </div>
           )}
           {tab === 'overview' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: phone ? '1fr' : '1fr 1fr', gap: 24 }}>
               {/* Contact info */}
               <div>
                 <h3 style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em' }}>Contact Information</h3>
@@ -543,7 +599,9 @@ export default function ContactProfile({ contact, onClose }: Props) {
         </div>
 
         {/* Footer actions */}
-        <div style={{ padding: '12px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', flexShrink: 0 }}>
+        <div className="cp-foot" style={phone
+          ? { position: 'sticky', bottom: 0, zIndex: 5, padding: '10px 12px calc(10px + env(safe-area-inset-bottom, 0px))', borderTop: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, backgroundColor: '#f8fafc' }
+          : { padding: '12px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', flexShrink: 0 }}>
           <button onClick={async () => { if (await askConfirm({ title: `Delete ${contact.name}?`, message: 'The contact is deleted.', confirmLabel: 'Delete contact', danger: true })) { deleteContact(contact.id); onClose(); } }}
             style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', border: '1px solid #fecaca', borderRadius: 8, backgroundColor: '#fef2f2', color: '#dc2626', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
             <Trash2 size={13} /> Delete Contact

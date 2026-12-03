@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, LifeBuoy, Loader, MessagesSquare, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, LayoutGrid, LifeBuoy, Loader, MessagesSquare, Search } from 'lucide-react';
 import { listConversations, listTickets } from '../../services/engagement';
 import { refreshSupport, watchSupport, type SupportPulse } from '../../services/supportPulse';
 import './mobile.css';
@@ -124,8 +124,9 @@ export default function MobileSupport() {
             <span className="pm-sr">Search conversations and tickets</span>
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search people or messages…" enterKeyHint="search" />
           </label>
-          <Link to="/engagement" className="pm-round-white" aria-label="The full support desk: settings, widgets, forms and more">
-            <SlidersHorizontal size={20} />
+          {/* Words, not a sliders icon that read as a filter (mobile audit #29). */}
+          <Link to="/engagement" className="pm-round-white pm-desk" aria-label="The full support desk: settings, widgets, forms and more">
+            <LayoutGrid size={18} aria-hidden /><span aria-hidden>Desk</span>
           </Link>
         </div>
       </div>
