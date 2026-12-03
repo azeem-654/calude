@@ -99,23 +99,39 @@ were **not** tested (see "Not checked").
 | Menu starts with "Supporting your customers": Support, Problem fixes, Unified Inbox | **Passed** | Screen 02 |
 | Owner Home shows the dark "Waiting for a reply in Support" card | **Passed** | Screen 01 (shows "—" and "Checking…" for a moment, then 0 people) |
 | Owner-only screens present for owner | **Passed** | Sign-ups & trials, Lead library, Industry snapshots, Growth service, Content review, Medical billing all open. **"Platform services" is not in Menu** under that name |
-| Customer bottom bar is Home, Contacts, Deals, Menu | **Not checked yet** | See below |
-| Customer Menu has no Supporting block / Problem fixes / Signups / Moderation / Lead directory / Snapshots / Platform services | **Not checked yet** | |
-| Customer Home shows AI Autopilot card instead of Support | **Not checked yet** | |
-| Customer's own Customer Support reachable from Menu | **Not checked yet** | |
+| Customer bottom bar is Home, Contacts, Deals, Menu | **Passed** | `.pm-tabs`: Home, Contacts, Deals, Menu. No Support tab. Screen 35 |
+| Customer Menu has no Supporting block / Problem fixes / Signups / Moderation / Lead directory / Snapshots / Platform services | **Passed** | Menu starts with Report a problem, then Dashboard. None of the owner-only items, and no Medical billing. Screen 36 |
+| Customer Home shows AI Autopilot card instead of Support | **Passed** | Dark "AI Autopilot: Tell it the result you want…" card where the owner has the Support card. Screen 35 |
+| Customer's own Customer Support reachable from Menu | **Passed** | Menu → Customer Support opens `/engagement` with 13 tabs: **no Customers and no Problem fixes tab** (the owner has 15) |
+| Customer can't open owner-only screens by address | **Passed** | `/signups` and `/moderation` → "Not your screen"; `/growth` → "The growth service is run by the install owner…"; `/lead-directory` → Contacts; `/snapshots` → Home; `/engagement?tab=fixes` → Customer Support without the Problem fixes tab |
+| Anything owner-only visible to the customer | **None found** | |
+| Customer layout | Same as owner | Email campaigns clips the same way (Import a list, Avg open rate, Active, Create Campaign). The Contacts table and Deals board scroll sideways the same way. Home, Customer Support, Plan & billing and Agency & clients had no overflow |
 
-**Why the customer half is not done.** testing has sign-ups shut
-(`SELF_SERVE_SIGNUP: "off"`). `/signup` shows the trial form briefly, then
-turns into sign-in with *"This is the testing site and it has one account."* So
-there is no customer login to use. The owner wants this checked, and it doesn't
-need a live deploy. Signed in as owner on testing, the existing owner tool
+**How the customer was tested.** testing has sign-ups shut
+(`SELF_SERVE_SIGNUP: "off"`), so a customer login came from the owner's own tool,
 **AppSumo → "Logins for AppSumo's reviewers"** (`/api/appsumo.php`, action
-`reviewers`) makes a normal non-owner account with its own workspace and a
-password shown once, and sends no email. It can be removed afterwards by the
-owner (`delete_user`, which `manageable()` allows for the install owner). Signing
-in to an existing account works on testing; only creating one is shut. The
-local session will do this in a follow-up as soon as the owner is signed back in
-on testing, and will append the results here.
+`reviewers`, count 1). It made one non-owner account (role `agency`, its own
+workspace, the top AppSumo tier, given by hand), and no email was sent. It
+was deleted afterwards through the account's own **Delete account**
+(`/api/security.php` `delete_account`, which closes its workspaces). A login
+attempt after that is refused. The owner's AppSumo page may still list
+`appsumo-review-1` in its reviewer list (`meta.appsumo_reviewers`), because that
+list isn't trimmed when an account is deleted.
+
+**One thing to look at: the session cookie did not stick for the new account.**
+`login` answered 200 with a valid session, and `me` with that token in the body
+answered 200. But the next request with `"token":"cookie"` got 401, because no
+`pc_session` cookie came back from the browser. Signing in through the form
+therefore went straight back to the sign-in screen with "Your session ended —
+sign in again". Page cookies worked in the same tab (a script-set probe cookie
+was stored), and the owner's cookie session had worked minutes earlier. The
+audit carried on by putting the real token in the page's own
+`localStorage.crm_session`, the way the dev server does. Because of that,
+screens that read the cookie directly (Settings, Medical billing, Support's
+list) said "Sign in again" for the customer and weren't judged. This could be
+this browser (DevTools device mode plus the extension), but **try a fresh
+sign-in on a real phone** to rule out a bug where a new password sign-in never
+gets its cookie.
 
 ---
 
@@ -214,8 +230,8 @@ No red console errors were caught on any screen (errors were hooked in-page).
 
 ## 5. Not checked, and why
 
-- **The customer account half of §2.** testing allows one account; see §2 for
-  how it will be done next (owner tool on testing, then delete).
+- **Customer screens that need the cookie session** (Settings, Medical billing,
+  Support list): see the cookie note in §2.
 - **Opening a Support chat or ticket, replying.** None exist on testing, and
   Customer Support has no "new ticket" control to make a TEST one.
 - **Opening an Unified Inbox message.** No messages.
@@ -240,6 +256,7 @@ No red console errors were caught on any screen (errors were hooked in-page).
 | Contact "TEST mobile audit contact" (`test-mobile-audit@example.com`, long TEST company) | Contacts | Yes: contacts back to 65 |
 | Deal "TEST mobile audit deal" (pipeline "lawn mower", moved New lead → Contacted) | Deals | Yes, via its Delete deal dialog |
 | Sub-task "TEST mobile audit task" on that deal | Deal | Gone with the deal |
+| Customer test login `appsumo-review-1@…` (owner's AppSumo reviewer tool, owner asked for it) | testing database | Yes: its own Delete account; login refused afterwards. The reviewer list on the AppSumo page may still name it |
 
 Side effects left behind: two "Deal …" notifications in the owner's bell from
 creating/updating the TEST deal. Appearance was switched to Dark and back to
