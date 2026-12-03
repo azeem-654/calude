@@ -86,8 +86,11 @@ export default function StagingBanner({ at = 'top' }: { at?: 'top' | 'bottom' })
 
   if (!isStagingHost()) return null;
 
+  /* On a phone the sentence wrapped to three lines and took ~95px of every
+     screen (mobile audit 2026-12-03, #49). It stays, and stays loud; it says
+     the same thing in fewer words (`.stg-*` in index.css). */
   return (
-    <div role="status" style={{
+    <div role="status" className="stg-bar" style={{
       ...pin,
       display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
       padding: '7px clamp(14px, 3vw, 22px)',
@@ -100,11 +103,12 @@ export default function StagingBanner({ at = 'top' }: { at?: 'top' | 'bottom' })
       }}>
         TESTING
       </span>
-      <span style={{ fontWeight: 500 }}>
+      <span className="stg-long" style={{ fontWeight: 500 }}>
         This is the testing copy. Its data is separate and gets wiped — do not work in it.
       </span>
-      <a href="https://app.protectedcentral.com" style={{ color: '#fff', fontWeight: 800, textDecoration: 'underline' }}>
-        Go to the live app
+      <span className="stg-short" style={{ fontWeight: 500 }}>Data here gets wiped.</span>
+      <a href="https://app.protectedcentral.com" className="stg-link" style={{ color: '#fff', fontWeight: 800, textDecoration: 'underline' }}>
+        <span className="stg-long">Go to the live app</span><span className="stg-short">Live app</span>
       </a>
     </div>
   );

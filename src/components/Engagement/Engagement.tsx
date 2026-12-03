@@ -190,7 +190,7 @@ export default function Engagement() {
   );
 
   return (
-    <div style={{ padding: 'clamp(16px, 3vw, 28px)', maxWidth: 1400, margin: '0 auto' }}>
+    <div className="eg-root" style={{ padding: 'clamp(16px, 3vw, 28px)', maxWidth: 1400, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', marginBottom: 18 }}>
         <div style={{ flex: 1, minWidth: 240 }}>
           <h1 style={{ fontSize: 'clamp(21px, 3vw, 27px)', fontWeight: 800, color: INK, margin: 0, letterSpacing: '-0.03em' }}>

@@ -348,3 +348,38 @@ html.pc-mobile .pg-head { position: relative; justify-content: center !important
 html.pc-mobile .pg-head > div:first-child { flex: 1; min-width: 0; text-align: center; padding: 0 46px; }
 html.pc-mobile .pg-head > div:first-child p { text-align: center; }
 html.pc-mobile .pg-head > :not(:first-child) { position: absolute; right: 14px; bottom: 4px; }
+
+/* ── The audit's polish rows (2026-12-03) ── */
+
+/* Small helpers screens opt into by class: a title that wraps rather than
+   ending in "…" (#42, #44), and an icon button a finger can hit (#42). */
+html.pc-mobile .pm-wrap { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+html.pc-mobile .pm-tap { min-width: 40px !important; min-height: 40px !important; }
+
+/* A row that scrolls sideways fades at its right edge, so it reads as "more
+   this way" (#43, #44). The padding lets the last item scroll clear of the
+   fade. Video Studio's tabs, the template categories. */
+html.pc-mobile .pm-fade,
+html.pc-mobile .vs-tabs {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  padding-right: 28px !important;
+}
+html.pc-mobile .vs-tab { min-height: 40px; }
+
+/* Customer Support: "New", "Copy", "Edit" were 31px tall (#32). */
+html.pc-mobile .eg-root button { min-height: 40px; }
+
+/* Deals: one stage at a time, snapping, with the stage names above to jump
+   between them (#36). Hidden on a desktop, where the board fits. */
+.dl-stage-nav { display: none; }
+html.pc-mobile .dl-stage-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding-right: 28px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+html.pc-mobile .dl-stage-nav::-webkit-scrollbar { display: none; }
+html.pc-mobile .dl-stage-nav > button { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #e2e8f0; background: #fff; color: #475569; font: 600 13px/1 inherit; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+html.pc-mobile .dl-stage-nav > button > span { font-size: 11.5px; color: #94a3b8; }
+html.pc-mobile .dl-stage-nav > button[aria-selected="true"] { background: #17191c; border-color: #17191c; color: #fff; }
+html.pc-mobile .dl-stage-nav > button[aria-selected="true"] > span { color: rgba(255,255,255,.7); }
+html.pc-mobile .dl-board { scroll-snap-type: x mandatory; scrollbar-width: none; }
+html.pc-mobile .dl-board > * { scroll-snap-align: start; }
+html.pc-mobile .dl-col { flex: 0 0 min(86vw, 340px) !important; min-width: 0 !important; max-width: none !important; }

@@ -77,6 +77,13 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
     return rows.sort((a, b) => score(b) - score(a));
   }, [cat, format, style, goal, industry, ind, q]);
 
+  /* Drawn a page at a time: every template at once made this screen 25,814px
+     tall on a phone (mobile audit 2026-12-03, #44), and each card is a live
+     canvas. A filter or search starts the count again. */
+  const step = document.documentElement.classList.contains('pc-mobile') ? 8 : 24;
+  const [more, setMore] = useState<{ of: TemplateSpec[]; n: number }>({ of: list, n: step });
+  const shown = more.of === list ? more.n : step;
+
   const docFor = (t: TemplateSpec, f?: FormatId) => newDoc(t, biz ?? { name: '', industry: '', description: '', services: [], website: '', phone: '', email: '', address: '', logo: '', colors: { primary: '#3e63dd' } }, { format: f ?? (format !== 'any' ? format : t.formats[0]) });
   const cardW = compact ? 220 : 260;
   const gaps = biz ? profileGaps(biz) : [];
@@ -101,7 +108,7 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
         <p className="dz-note">Your business profile has no {gaps.join(', ')} yet — designs leave those out or show a placeholder, never a made-up one. Add them under AI Autopilot → the business’s profile.</p>
       )}
 
-      <div className="dz-cats" role="tablist" aria-label="Category">
+      <div className="dz-cats pm-fade" role="tablist" aria-label="Category">
         <button type="button" role="tab" aria-selected={cat === 'all'} className="dz-chip" onClick={() => setCat('all')}>All templates</button>
         {CATEGORIES.filter(c => TEMPLATES.some(t => t.categories.includes(c.id))).map(c => (
           <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} className="dz-chip" onClick={() => setCat(c.id)}>{c.label}</button>
@@ -131,7 +138,7 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
         <div className="dz-empty">No template matches all of those filters. <button type="button" className="dz-link" onClick={() => { setCat('all'); setFormat('any'); setStyle('all'); setGoal('all'); setIndustry('auto'); setQ(''); }}>Clear the filters</button></div>
       ) : (
         <div className="dz-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${cardW - 40}px), 1fr))` }}>
-          {list.map(t => {
+          {list.slice(0, shown).map(t => {
             const d = docFor(t);
             return (
               <article key={t.id} className="dz-card" data-template={t.id}>
@@ -140,13 +147,20 @@ export default function TemplateGallery({ onCreate, compact = false }: { onCreat
                   <span className="dz-card-hover"><Eye size={15} /> Preview</span>
                 </button>
                 <div className="dz-card-body">
-                  <div className="dz-card-title"><b>{t.name}</b>{t.industries.includes(ind) && ind !== 'any' && <span className="dz-tag good">For you</span>}</div>
+                  <div className="dz-card-title"><b className="pm-wrap">{t.name}</b>{t.industries.includes(ind) && ind !== 'any' && <span className="dz-tag good">For you</span>}</div>
                   <span className="dz-card-meta">{STYLE_LABEL[t.style]} · {t.pages ? 'Carousel' : formatOf(d.format).label}</span>
                   <button type="button" className="dz-btn primary sm" onClick={() => setUsing({ t, format: d.format })} data-testid={`use-${t.id}`}><Wand2 size={13} /> Use template</button>
                 </div>
               </article>
             );
           })}
+        </div>
+      )}
+      {businesses && list.length > shown && (
+        <div className="dz-more">
+          <button type="button" className="dz-btn" onClick={() => setMore({ of: list, n: shown + step })} data-testid="templates-more">
+            Show {Math.min(step, list.length - shown)} more <span className="dz-card-meta">({list.length - shown} not shown)</span>
+          </button>
         </div>
       )}
 

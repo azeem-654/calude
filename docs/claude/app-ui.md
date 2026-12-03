@@ -64,6 +64,15 @@ Support in teal.
   Menu: Help and live chat is always listed (it says when no help widget is
   live), AI Prospecting sits under AI Autopilot, Dashboard opens
   `/?full=1`, Settings opens Profile, and nothing is listed twice.
+  Polish rows: Deals on a phone shows one stage at a time with a row of stage
+  names above (`dl-stage-nav`, snapping `dl-board`); the deal panel's dead
+  Share / More became Delete; the template gallery draws 8 (phone) or 24
+  cards at a time with "Show more"; Live help says when it could not check
+  instead of staying on "Loading…"; the testing banner is one line on a
+  phone. Helpers for desktop screens: `pm-wrap` (title wraps), `pm-tap`
+  (40px target), `pm-fade` (sideways row fades at its edge).
+  Not done: first-paint speed of Video Studio, Jobs & revenue and Medical
+  billing (#43, #47) — that is bundle work, not layout.
 - Measured (slow 4G, CPU ×4, 390px): Home ready in 4.6 s, 512 KB, vs 789 KB
   for the full dashboard.
 

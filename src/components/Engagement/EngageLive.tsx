@@ -105,6 +105,10 @@ export default function EngageLive({ onChange }: { onChange?: () => void }) {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [info, setInfo] = useState({ enabled: true, relay: false, meetReady: false, screen: true, voice: false });
   const [loaded, setLoaded] = useState(false);
+  /* A failed check used to leave "Loading…" up for good (mobile audit
+     2026-12-03, #31), or — on a refusal — say "Nobody is waiting" without
+     having looked. Either way it now says it could not check. */
+  const [loadErr, setLoadErr] = useState('');
   const [joining, setJoining] = useState('');
   const [call, setCall] = useState<Call | null>(null);
   const [callState, setCallState] = useState('');
@@ -133,10 +137,15 @@ export default function EngageLive({ onChange }: { onChange?: () => void }) {
   }, [call, tracks]);
 
   const load = useCallback(async () => {
-    const r = await liveSessions();
-    if (r.success) {
-      setSessions((r.sessions ?? []) as LiveSession[]);
-      setInfo({ enabled: !!r.enabled, relay: !!r.relay, meetReady: !!r.meetReady, screen: !!r.screen, voice: !!r.voice });
+    try {
+      const r = await liveSessions();
+      if (r.success) {
+        setSessions((r.sessions ?? []) as LiveSession[]);
+        setInfo({ enabled: !!r.enabled, relay: !!r.relay, meetReady: !!r.meetReady, screen: !!r.screen, voice: !!r.voice });
+        setLoadErr('');
+      } else setLoadErr(r.error || r.message || 'The server would not say who is waiting.');
+    } catch {
+      setLoadErr('Could not reach the server.');
     }
     setLoaded(true);
   }, []);
@@ -555,7 +564,9 @@ export default function EngageLive({ onChange }: { onChange?: () => void }) {
         )}
 
         {!loaded ? (
-          <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>Loading…</p>
+          <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>Checking who is waiting…</p>
+        ) : loadErr && sharing.length === 0 ? (
+          <p role="status" style={{ fontSize: 13, color: '#b42318', margin: 0 }}>{loadErr} Trying again every few seconds.</p>
         ) : sharing.length === 0 ? (
           <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>{ringing.length ? 'Nobody is waiting to share a screen.' : 'Nobody is waiting.'}</p>
         ) : (

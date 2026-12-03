@@ -303,6 +303,74 @@ console.log('\nDeal card on touch');
   await ctx.close();
 }
 
+/* ── 6. The audit's polish rows ── */
+console.log('\nPolish rows');
+{
+  const { ctx, page } = await signIn(CUST, { width: 390, height: 844 }, true);
+  const small = (sel) => page.evaluate(s => [...document.querySelectorAll(s)].filter(b => { const r = b.getBoundingClientRect(); return r.width && r.height && r.height < 39.5; }).map(b => `${(b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 30)} ${Math.round(b.getBoundingClientRect().height)}`), sel);
+
+  // Header: every control in the corner a finger can hit (#21).
+  await go(page, '/');
+  const hdr = await small('.app-header .nav-corner button, .app-header .nav-corner a, .app-header .nav-logo');
+  ok('header corner controls are at least 40px tall', hdr.length === 0, hdr);
+
+  // Deals: a stage switcher on a phone, and the deal panel's buttons work (#36, #39).
+  await go(page, '/pipelines');
+  const chips = page.locator('.dl-stage-nav > button');
+  const n = await chips.count();
+  ok('Deals shows a row of stages on a phone', n >= 2, n);
+  if (n >= 3) {
+    await chips.nth(2).click(); await page.waitForTimeout(700);
+    ok('…and a stage scrolls the board to it', await chips.nth(2).getAttribute('aria-selected') === 'true' && await page.locator('.dl-board').evaluate(b => b.scrollLeft > 0));
+  }
+  const colW = await page.locator('.dl-col').first().evaluate(c => c.getBoundingClientRect().width).catch(() => 0);
+  ok('one stage fills most of the phone', colW > 300, colW);
+  await chips.nth(0).click().catch(() => {}); await page.waitForTimeout(500);
+  const card = page.getByText('TEST touch deal').first();
+  if (await card.count()) {
+    await card.click(); await page.waitForTimeout(500);
+    ok('deal panel: no Share / More that did nothing', await page.getByTitle('Share', { exact: true }).count() === 0 && await page.getByTitle('More', { exact: true }).count() === 0);
+    const del = page.getByRole('button', { name: 'Delete deal' }).last();
+    ok('deal panel: Delete is there and finger-sized', await del.isVisible() && (await del.boundingBox()).height >= 40);
+    await page.getByRole('button', { name: 'Close' }).first().click().catch(() => {});
+  } else ok('a deal to open', false, 'TEST touch deal not on the board');
+  const pgOver = await overflow(page);
+  ok('Deals: no sideways page scroll', pgOver <= 0, pgOver);
+
+  // Customer Support: Live help says what it found, buttons finger-sized (#31, #32).
+  await go(page, '/engagement?tab=live');
+  await page.waitForTimeout(1500);
+  ok('Live help is not left on "Loading…"', !(await page.getByText('Loading…', { exact: true }).count()));
+  for (const tab of ['forms', 'widgets']) {
+    await go(page, `/engagement?tab=${tab}`);
+    const sm = await small('.eg-root button');
+    ok(`Customer Support ${tab}: buttons at least 40px`, sm.length === 0, sm);
+  }
+
+  // Graphics: a page of templates, then "Show more"; titles not cut (#44).
+  await go(page, '/social-creator');
+  await page.waitForTimeout(1500);
+  const cards = await page.locator('.dz-card').count();
+  ok('Graphics: eight templates to start on a phone', cards > 0 && cards <= 8, cards);
+  const moreBtn = page.getByTestId('templates-more');
+  if (await moreBtn.count()) {
+    await moreBtn.click(); await page.waitForTimeout(800);
+    ok('…"Show more" adds the next ones', await page.locator('.dz-card').count() > cards);
+  }
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  ok('Graphics page no longer ~25,000px tall', h < 15000, h);
+  ok('template categories fade at the edge', await page.locator('.dz-cats').evaluate(e => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage).then(m => !!m && m !== 'none'));
+
+  // Video Studio's tab row says it scrolls (#43).
+  await go(page, '/video-studio');
+  await page.waitForTimeout(2500);
+  const vs = page.locator('.vs-tabs').first();
+  if (await vs.count()) ok('Video Studio tabs fade at the edge', await vs.evaluate(e => (getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage) !== 'none'));
+  else ok('Video Studio tabs rendered', false);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/video-studio-390.png` });
+  await ctx.close();
+}
+
 ok('no page errors', errs.length === 0, errs);
 await br.close();
 stop();

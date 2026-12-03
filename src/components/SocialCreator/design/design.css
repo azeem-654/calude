@@ -37,6 +37,8 @@
 .dz-card-art:hover .dz-card-hover, .dz-card-art:focus-visible .dz-card-hover { opacity: 1; }
 .dz-card-body { display: grid; gap: 6px; padding: 12px 14px 14px; }
 .dz-card-title { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.dz-more { display: flex; justify-content: center; margin: 16px 0 4px; }
+.dz-more .dz-btn { min-height: 44px; padding: 10px 18px; gap: 8px; }
 .dz-card-meta { color: var(--dz-muted); font-size: 12px; }
 .dz-tag { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; }
 .dz-tag.good { background: #ecfdf3; color: #067647; }

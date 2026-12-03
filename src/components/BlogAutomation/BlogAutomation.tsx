@@ -211,7 +211,7 @@ export default function BlogAutomation() {
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3 style={{
+                      <h3 className="pm-wrap" style={{
                         margin: 0, fontSize: 16, fontWeight: 800, color: INK, letterSpacing: '-0.02em',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>{p.name}</h3>
@@ -224,7 +224,7 @@ export default function BlogAutomation() {
                     <button
                       onClick={() => remove(p)}
                       aria-label={`Delete ${p.name}`}
-                      className="press"
+                      className="press pm-tap"
                       style={{
                         width: 28, height: 28, borderRadius: 999, border: `1px solid ${LINE}`,
                         backgroundColor: '#fff', color: '#c2410c', cursor: 'pointer',

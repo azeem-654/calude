@@ -9,7 +9,7 @@ import {
   Settings, Clock, SlidersHorizontal, TrendingUp,
   FileText, CheckSquare, Timer, Link2, GitBranch, CalendarDays,
   Sparkles, ChevronUp, Calendar, Brain, Zap, Gauge, CheckCircle2, Paperclip,
-  Tag, Users, Circle, AlertCircle, Share2, Table2,
+  Tag, Users, Circle, AlertCircle, Table2,
 } from 'lucide-react';
 import Header from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
@@ -1823,11 +1823,12 @@ interface DealDetailPanelProps {
   stages: Stage[];
   onClose: () => void;
   onEdit: (deal: Deal) => void;
+  onDelete: (deal: Deal) => void;
   onUpdateDeal: (dealId: string, updates: Partial<Deal>) => void;
   onMoveDealToStage: (dealId: string, fromStageId: string, toStageId: string) => void;
 }
 
-function DealDetailPanel({ deal, stages, onClose, onEdit, onUpdateDeal, onMoveDealToStage }: DealDetailPanelProps) {
+function DealDetailPanel({ deal, stages, onClose, onEdit, onDelete, onUpdateDeal, onMoveDealToStage }: DealDetailPanelProps) {
   useEscape(onClose);
   const [section, setSection] = useState<'subtasks' | 'checklist' | null>(null);
   const [newActivity, setNewActivity] = useState('');
@@ -1961,9 +1962,10 @@ function DealDetailPanel({ deal, stages, onClose, onEdit, onUpdateDeal, onMoveDe
           </div>
           <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
             {(status === 'won' || status === 'lost') && <button onClick={reactivate} style={{ fontSize: 12, color: '#374151', background: 'none', border: '1px solid #e2e8f0', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontWeight: 600 }}>Reactivate</button>}
-            <button onClick={() => onEdit(deal)} title="Edit" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', padding: 7, borderRadius: 8 }}><Edit2 size={17} /></button>
-            <button title="Share" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', padding: 7, borderRadius: 8 }}><Share2 size={17} /></button>
-            <button title="More" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', padding: 7, borderRadius: 8 }}><MoreVertical size={17} /></button>
+            {/* Share and More were here and did nothing when pressed (found with
+                the mobile audit's #39); Delete is what people looked for. */}
+            <button onClick={() => onEdit(deal)} title="Edit" aria-label="Edit deal" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 40, minHeight: 40, borderRadius: 8 }}><Edit2 size={17} /></button>
+            <button onClick={() => onDelete(deal)} title="Delete" aria-label="Delete deal" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 40, minHeight: 40, borderRadius: 8 }}><Trash2 size={17} /></button>
           </div>
         </div>
 
@@ -2161,6 +2163,11 @@ export default function Pipelines() {
   const [formDefaultStage, setFormDefaultStage] = useState('');
 
   const [detailDealId, setDetailDealId] = useState<string | null>(null);
+  /* Phones: the board shows one stage at a time, with a row of stage names
+     above it to jump between them (mobile audit 2026-12-03, #36: 280px
+     columns left 1.3 stages on screen and nothing said there were more). */
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [boardAt, setBoardAt] = useState(0);
 
   const [dragOverStage, setDragOverStage] = useState('');
   /**
@@ -2824,13 +2831,30 @@ export default function Pipelines() {
         </div>
 
         {/* ── Board View ──────────────────────────────────────────────────────── */}
-        {view === 'board' && (
-          <div style={{ display: 'flex', gap: 14, overflowX: 'auto', paddingBottom: 16, alignItems: 'flex-start' }}>
+        {view === 'board' && <>
+          <div className="dl-stage-nav" role="tablist" aria-label="Stages">
+            {selected.stages.map((stage, i) => (
+              <button key={stage.id} type="button" role="tab" aria-selected={boardAt === i}
+                onClick={() => {
+                  const col = boardRef.current?.children[i] as HTMLElement | undefined;
+                  boardRef.current?.scrollTo({ left: col ? col.offsetLeft - boardRef.current.offsetLeft : 0, behavior: 'smooth' });
+                }}>
+                {stage.name} <span>{applyFilter(stage.deals).length}</span>
+              </button>
+            ))}
+          </div>
+          <div ref={boardRef} className="dl-board" style={{ display: 'flex', gap: 14, overflowX: 'auto', paddingBottom: 16, alignItems: 'flex-start' }}
+            onScroll={e => {
+              const el = e.currentTarget, first = el.children[0] as HTMLElement | undefined;
+              if (!first) return;
+              const at = Math.round(el.scrollLeft / (first.offsetWidth + 14));
+              if (at !== boardAt) setBoardAt(Math.min(at, selected.stages.length - 1));
+            }}>
             {selected.stages.map((stage, stageIdx) => {
               const deals = applyFilter(stage.deals);
               const isOver = dragOverStage === stage.id;
               return (
-                <div key={stage.id}
+                <div key={stage.id} className="dl-col"
                   style={{ minWidth: 280, maxWidth: 290, flex: '0 0 280px', backgroundColor: '#f4f6fa', borderRadius: 18, padding: '10px 10px 12px' }}
                   onDragOver={e => handleDragOver(e, stage.id, deals.length)}
                   onDrop={e => handleDrop(e, stage.id)}
@@ -2914,7 +2938,7 @@ export default function Pipelines() {
               )}
             </div>
           </div>
-        )}
+        </>}
 
         {/* ── List View (ClickUp-style grouped by stage) ───────────────────── */}
         {view === 'list' && (
@@ -3105,6 +3129,7 @@ export default function Pipelines() {
           stages={selected.stages}
           onClose={() => setDetailDealId(null)}
           onEdit={deal => { openEditDeal(deal); setDetailDealId(null); }}
+          onDelete={deal => void deleteDeal(deal)}
           onUpdateDeal={updateDeal}
           onMoveDealToStage={moveDeal}
         />

@@ -97,7 +97,7 @@ export default function AutopilotDrafts({ onChanged }: { onChanged?: () => void 
                   }}
                 >
                   {open ? <ChevronDown size={14} color={MUTED} /> : <ChevronRight size={14} color={MUTED} />}
-                  <span style={{
+                  <span className="pm-wrap" style={{
                     fontSize: 14, fontWeight: 700, letterSpacing: '-0.015em',
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>{p.title}</span>
@@ -106,10 +106,10 @@ export default function AutopilotDrafts({ onChanged }: { onChanged?: () => void 
                   {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''}
                   {p.body ? ` · ${p.body.split(/\s+/).filter(Boolean).length} words` : ''}
                 </span>
-                <button onClick={() => copy(p)} className="press" aria-label={`Copy ${p.title}`} style={iconBtn()}>
+                <button onClick={() => copy(p)} className="press pm-tap" aria-label={`Copy ${p.title}`} style={iconBtn()}>
                   <Copy size={13} />
                 </button>
-                <button onClick={() => remove(p)} className="press" aria-label={`Delete ${p.title}`} style={{ ...iconBtn(), color: '#c2410c' }}>
+                <button onClick={() => remove(p)} className="press pm-tap" aria-label={`Delete ${p.title}`} style={{ ...iconBtn(), color: '#c2410c' }}>
                   <Trash2 size={13} />
                 </button>
               </div>
