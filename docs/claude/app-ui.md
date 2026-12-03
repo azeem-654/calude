@@ -12,7 +12,7 @@ shows on `:focus-visible` too (UX-1).
 
 ## The phone layout (`src/components/Mobile`, 2026-12-03)
 
-At phone width (`services/phone.ts`, ≤760px — the same in a phone's browser and
+At phone and small-tablet width (`services/phone.ts`, ≤820px — the same in a phone's browser and
 in the Android app, which loads this site) `App.tsx` loads `MobileShell`, and
 `/` shows `MobileHome` (`?full=1` gives the desktop dashboard), `/support`
 shows `MobileSupport` (on a computer `/support` goes to the desk's inbox). All

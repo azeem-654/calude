@@ -72,8 +72,11 @@ html.pc-mobile body { font-family: 'General Sans', system-ui, -apple-system, 'Se
 /* A flat ground: the ember gradient and its dot grid repaint on every scroll. */
 html.pc-mobile[data-theme="dark"] .app-ember { background: #0c0c0c; }
 html.pc-mobile[data-theme="dark"] .app-ember::after { display: none; }
-/* Room for the bottom bar, and the phone's own gesture strip under it. */
-html.pc-mobile .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+/* Room for the bottom bar, and the phone's own gesture strip under it. The
+   icon rail (hidden by index.css only below 761px) gives way to the bar on a
+   small tablet too. */
+html.pc-mobile .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; padding-left: 0 !important; }
+html.pc-mobile .icon-rail { display: none !important; }
 
 /* The header becomes one row: mark, workspace, the few buttons that matter.
    The module menu moves into the bottom bar's Menu. */
