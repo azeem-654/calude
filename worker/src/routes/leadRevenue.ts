@@ -122,10 +122,11 @@ interface Ctx { user: SessionUser; accountId: string; owner: boolean; contractor
 
 /** Whether the owner may act on `accountId` as the service: a workspace that exists and somebody owns. */
 async function knownWorkspace(env: Env, accountId: string): Promise<{ known: boolean; ownerEmail: string | null }> {
-  const w = await env.DB.prepare('SELECT owner_email FROM crm_workspaces WHERE account_id = ?').bind(accountId).first<{ owner_email: string }>();
-  if (w) return { known: true, ownerEmail: w.owner_email };
-  const u = await env.DB.prepare('SELECT email FROM crm_users WHERE account_id = ? LIMIT 1').bind(accountId).first<{ email: string }>();
-  return { known: !!u, ownerEmail: null };
+  /* One trip to the database, not two in a row (mobile audit 2026-12-03, #47). */
+  const r = await env.DB.prepare('SELECT (SELECT owner_email FROM crm_workspaces WHERE account_id = ?1) AS owner_email, EXISTS (SELECT 1 FROM crm_workspaces WHERE account_id = ?1) AS w, EXISTS (SELECT 1 FROM crm_users WHERE account_id = ?1) AS u')
+    .bind(accountId).first<{ owner_email: string | null; w: number; u: number }>();
+  if (r?.w) return { known: true, ownerEmail: r.owner_email };
+  return { known: !!r?.u, ownerEmail: null };
 }
 
 async function context(env: Env, user: SessionUser, accountId: string): Promise<Ctx | Response> {
@@ -232,16 +233,17 @@ export async function handleLeadRevenue(req: Request, env: Env): Promise<Respons
   if (action === 'overview') {
     const days = [30, 90, 365].includes(Number(d.days)) ? Number(d.days) : 0;
     const since = days ? new Date(Date.now() - days * 86_400_000).toISOString() : '0000';
-    const [leads, pays, ags, sts, qs, aps, dnc, calls] = await Promise.all([
-      env.DB.prepare('SELECT * FROM crm_rev_leads WHERE account_id = ? ORDER BY first_touch_at DESC LIMIT 1000').bind(c.accountId).all<LeadRow>(),
-      env.DB.prepare('SELECT * FROM crm_rev_payments WHERE account_id = ? ORDER BY received_on DESC, recorded_at DESC LIMIT 5000').bind(c.accountId).all<PayRow>(),
-      env.DB.prepare('SELECT * FROM crm_growth_agreements WHERE account_id = ? ORDER BY created_at DESC').bind(c.accountId).all<AgreementRow>(),
-      env.DB.prepare("SELECT * FROM crm_rev_statements WHERE account_id = ? AND status != 'void' ORDER BY period_end DESC, computed_at DESC").bind(c.accountId).all<StatementRow>(),
-      env.DB.prepare('SELECT * FROM crm_rev_queries WHERE account_id = ? ORDER BY at').bind(c.accountId).all(),
-      env.DB.prepare('SELECT * FROM crm_rev_approvals WHERE account_id = ? ORDER BY requested_at DESC').bind(c.accountId).all(),
-      env.DB.prepare('SELECT phone, reason, added_by, added_at FROM crm_rev_dnc WHERE account_id = ? ORDER BY added_at DESC').bind(c.accountId).all(),
-      env.DB.prepare('SELECT * FROM crm_rev_calls WHERE account_id = ? ORDER BY called_at DESC LIMIT 100').bind(c.accountId).all(),
-    ]);
+    /* One batch, one trip to the database, rather than eight requests. */
+    const [leads, pays, ags, sts, qs, aps, dnc, calls] = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM crm_rev_leads WHERE account_id = ? ORDER BY first_touch_at DESC LIMIT 1000').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rev_payments WHERE account_id = ? ORDER BY received_on DESC, recorded_at DESC LIMIT 5000').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_growth_agreements WHERE account_id = ? ORDER BY created_at DESC').bind(c.accountId),
+      env.DB.prepare("SELECT * FROM crm_rev_statements WHERE account_id = ? AND status != 'void' ORDER BY period_end DESC, computed_at DESC").bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rev_queries WHERE account_id = ? ORDER BY at').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rev_approvals WHERE account_id = ? ORDER BY requested_at DESC').bind(c.accountId),
+      env.DB.prepare('SELECT phone, reason, added_by, added_at FROM crm_rev_dnc WHERE account_id = ? ORDER BY added_at DESC').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rev_calls WHERE account_id = ? ORDER BY called_at DESC LIMIT 100').bind(c.accountId),
+    ]) as [D1Result<LeadRow>, D1Result<PayRow>, D1Result<AgreementRow>, D1Result<StatementRow>, D1Result, D1Result, D1Result, D1Result<Record<string, unknown>>];
     const active = ags.results.find(a => a.status === 'active') ?? null;
     /* A customer sees only a signed agreement; a draft is the owner's until it is put to them. */
     const agreements = ags.results.filter(a => c.owner || a.status !== 'draft').map(agreementView);

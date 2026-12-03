@@ -33,11 +33,7 @@ import {
   listVideoProjects, videoCapabilities, clock, STATUS_LABEL, TEMPLATES,
   type Capability, type ProjectSummary, type Usage, type Template,
 } from '../../services/videoStudio';
-import NewVideoProject from './NewVideoProject';
 import { GoalGrid, GoalOptions, defaultResult, type GoalKey, type WizardResult } from './WelcomeWizard';
-import VideoEditor from './VideoEditor';
-import { MediaLibrary, ExportsList, ReadyToPublish, PicturesOnly } from './VideoLibrary';
-import BrandKit from './BrandKit';
 import StudioHome from './StudioHome';
 import { featureReady } from '../../services/features';
 import './videoStudio.css';
@@ -50,6 +46,17 @@ import './videoStudio.css';
    project, Quick Shorts, Repurpose) says it is coming soon. */
 const EDITING = featureReady('video-studio');
 
+/* Only what the first screen draws is in this file's chunk. The editor (player,
+   timeline, recorder), the upload form and the other tabs load when opened:
+   all of it up front was ~620KB before anything showed, 6.1s on a phone over
+   mobile data (mobile audit 2026-12-03, #43). */
+const VideoEditor = lazy(() => import('./VideoEditor'));
+const NewVideoProject = lazy(() => import('./NewVideoProject'));
+const BrandKit = lazy(() => import('./BrandKit'));
+const MediaLibrary = lazy(() => import('./VideoLibrary').then(m => ({ default: m.MediaLibrary })));
+const ExportsList = lazy(() => import('./VideoLibrary').then(m => ({ default: m.ExportsList })));
+const ReadyToPublish = lazy(() => import('./VideoLibrary').then(m => ({ default: m.ReadyToPublish })));
+const PicturesOnly = lazy(() => import('./VideoLibrary').then(m => ({ default: m.PicturesOnly })));
 const QuickShorts = lazy(() => import('../VideoShorts/VideoShorts'));
 const Repurposing = lazy(() => import('../SocialAutomation/SocialAutomation'));
 
@@ -153,7 +160,8 @@ export default function VideoStudio() {
 
   const missing = useMemo(() => caps.filter(c => ['storage', 'engine', 'transcription'].includes(c.key) && c.status !== 'working'), [caps]);
 
-  if (id && EDITING) return <div className="vs vs-editing"><VideoEditor id={id} /></div>;
+  const opening = <p style={{ padding: 30, display: 'flex', gap: 8, alignItems: 'center', color: '#6b7280' }}><Loader size={16} className="spin" /> Opening…</p>;
+  if (id && EDITING) return <div className="vs vs-editing"><Suspense fallback={opening}><VideoEditor id={id} /></Suspense></div>;
 
   const go = (t: Tab) => { setTab(t); setPlan(null); setGoal(null); setTemplate(null); setParams(t === 'projects' ? {} : { tab: t }, { replace: true }); };
   const startNew = (t: Template | null = null) => { setTemplate(t); setPlan(null); setGoal(null); setParams({ new: '1', ...(params.get('project') ? { project: params.get('project')! } : {}) }); };
@@ -163,7 +171,7 @@ export default function VideoStudio() {
   const transcription = caps.find(c => c.key === 'transcription') ?? null;
   const embedded = EDITING && !creating && (tab === 'quick-shorts' || tab === 'repurpose');
 
-  const fallback = <p style={{ padding: 30, display: 'flex', gap: 8, alignItems: 'center', color: '#6b7280' }}><Loader size={16} className="spin" /> Opening…</p>;
+  const fallback = opening;
   return (
     <>
     <div className="vs" data-testid="video-studio">
@@ -189,7 +197,7 @@ export default function VideoStudio() {
 
       {creating ? (
         template || plan ? (
-          <NewVideoProject
+          <Suspense fallback={fallback}><NewVideoProject
             key={goal ?? template?.key ?? 'new'}
             template={plan?.template ?? template}
             want={plan?.want}
@@ -198,7 +206,7 @@ export default function VideoStudio() {
             options={goal ? <GoalOptions goal={goal} onChange={setPlan} /> : undefined}
             onCancel={() => { setPlan(null); setGoal(null); setTemplate(null); }}
             onCreated={pid => navigate(`/video-studio/${pid}`)}
-          />
+          /></Suspense>
         ) : (
           <div className="vs-col" style={{ gap: 12 }}>
             <GoalGrid onTab={t => go(t)} onPick={pickGoal} />
@@ -224,11 +232,13 @@ export default function VideoStudio() {
           )}
           {tab === 'quick-shorts' && <div className="vs-note" data-testid="vs-quick-note"><Link2 size={15} /> <span><b>Quick Shorts</b> makes a Short from a topic, a link or a script — no recording needed. To cut Shorts from a recording you made, start a <button type="button" className="vs-btn ghost sm" onClick={() => startNew()}>new video project</button>.</span></div>}
           {tab === 'repurpose' && <div className="vs-note" data-testid="vs-repurpose-note"><Rocket size={15} /> <span><b>Repurpose</b> turns one video idea into a campaign across channels. To write posts, an article and emails from a recording, open its project and use <b>Reuse</b>, or choose “Repurpose into posts, emails and a blog” when you start one.</span></div>}
+          <Suspense fallback={fallback}>
           {tab === 'media' && !EDITING && <PicturesOnly />}
           {tab === 'media' && EDITING && <MediaLibrary record={params.get('record') === '1'} onRecord={o => setParams(o ? { tab: 'media', record: '1' } : { tab: 'media' }, { replace: true })} />}
           {tab === 'brand' && <BrandKit />}
           {tab === 'exports' && <ExportsList />}
           {tab === 'publish' && <ReadyToPublish />}
+          </Suspense>
           {tab === 'templates' && <Templates onUse={t => startNew(t)} />}
         </>
       )}

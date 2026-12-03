@@ -97,11 +97,14 @@ const payerView = (p: PayerRow) => ({ id: p.id, name: p.name, code: p.payer_code
 
 interface Ctx { user: SessionUser; accountId: string; biller: boolean; owner: boolean; mine: boolean; role: 'biller' | 'practice'; settings: Settings }
 
+/* One question, not two in a row: every query here is a trip to the database,
+   and a far one costs ~200ms each (Medical billing took ~4s to open on a phone,
+   mobile audit 2026-12-03, #47). */
 async function knownWorkspace(env: Env, accountId: string): Promise<{ known: boolean; ownerEmail: string | null }> {
-  const w = await env.DB.prepare('SELECT owner_email FROM crm_workspaces WHERE account_id = ?').bind(accountId).first<{ owner_email: string }>();
-  if (w) return { known: true, ownerEmail: w.owner_email };
-  const u = await env.DB.prepare('SELECT email FROM crm_users WHERE account_id = ? LIMIT 1').bind(accountId).first<{ email: string }>();
-  return { known: !!u, ownerEmail: null };
+  const r = await env.DB.prepare('SELECT (SELECT owner_email FROM crm_workspaces WHERE account_id = ?1) AS owner_email, EXISTS (SELECT 1 FROM crm_workspaces WHERE account_id = ?1) AS w, EXISTS (SELECT 1 FROM crm_users WHERE account_id = ?1) AS u')
+    .bind(accountId).first<{ owner_email: string | null; w: number; u: number }>();
+  if (r?.w) return { known: true, ownerEmail: r.owner_email };
+  return { known: !!r?.u, ownerEmail: null };
 }
 
 async function settingsFor(env: Env, accountId: string): Promise<Settings> {
@@ -118,20 +121,25 @@ async function context(env: Env, user: SessionUser, raw: unknown): Promise<Ctx |
   let accountId = clip(raw, 120);
   if (!accountId || !/^[\w.:@-]{1,120}$/.test(accountId)) return fail('Name the workspace.', 400);
   let owner = isOwner(user), mine = false, biller = false;
+  /* The settings are read alongside the access check, not after it; they
+     are returned only once the check has passed. */
+  let settings: Settings;
   if (accountId.startsWith('__')) {
     if (accountId !== RESERVED_AGENCY || user.role !== 'agency') return fail('That workspace is not yours.', 403, { code: 'not_yours' });
     accountId = storageWorkspace(user, accountId);
     mine = true; biller = owner;
+    settings = await settingsFor(env, accountId);
   } else if (owner) {
-    const k = await knownWorkspace(env, accountId);
+    const [k, st] = await Promise.all([knownWorkspace(env, accountId), settingsFor(env, accountId)]);
     mine = k.ownerEmail === user.email;
     if (!k.known && !mine) return fail('There is no such workspace.', 404, { code: 'not_found' });
     biller = true;
+    settings = st;
   } else {
-    const a = await workspaceAccess(env.DB, user, accountId);
+    const [a, st] = await Promise.all([workspaceAccess(env.DB, user, accountId), settingsFor(env, accountId)]);
     if (!a.ok) return fail(a.message ?? 'That workspace is not yours.', 403, { code: a.code ?? 'not_yours' });
+    settings = st;
   }
-  const settings = await settingsFor(env, accountId);
   /* Real patient data: a password alone is not enough to open it. */
   if (settings.data_mode === 'live' && !(await has2fa(env, user.email))) {
     return fail('This workspace holds real patient data. Turn on 2-step sign-in (Settings → Security & Privacy) to open it.', 403, { code: 'needs_2fa' });
@@ -377,20 +385,30 @@ export async function handleRcm(req: Request, env: Env): Promise<Response> {
   if (ssn && action !== 'remit_preview' && action !== 'remit_import') return fail(ssn, 200);
 
   if (action === 'overview') {
-    const [claims, lines, denials, appeals, payers, practices, providers, remits, auths, notes, blockers] = await Promise.all([
-      env.DB.prepare('SELECT * FROM crm_rcm_claims WHERE account_id = ? ORDER BY service_from DESC, created_at DESC LIMIT 2000').bind(c.accountId).all<ClaimRow>(),
-      env.DB.prepare('SELECT * FROM crm_rcm_lines WHERE account_id = ? ORDER BY claim_id, line_no').bind(c.accountId).all<LineRow>(),
-      env.DB.prepare('SELECT * FROM crm_rcm_denials WHERE account_id = ? ORDER BY denied_on DESC').bind(c.accountId).all<DenialRow>(),
-      env.DB.prepare('SELECT * FROM crm_rcm_appeals WHERE account_id = ? ORDER BY created_at DESC').bind(c.accountId).all(),
-      env.DB.prepare('SELECT * FROM crm_rcm_payers WHERE account_id = ? ORDER BY name').bind(c.accountId).all<PayerRow>(),
-      env.DB.prepare('SELECT id, name, npi, specialty, synthetic FROM crm_rcm_practices WHERE account_id = ? ORDER BY created_at').bind(c.accountId).all(),
-      env.DB.prepare('SELECT id, practice_id AS practiceId, name, npi, specialty, active, synthetic FROM crm_rcm_providers WHERE account_id = ? ORDER BY name').bind(c.accountId).all(),
-      env.DB.prepare('SELECT * FROM crm_rcm_remits WHERE account_id = ? ORDER BY imported_at DESC LIMIT 200').bind(c.accountId).all(),
-      env.DB.prepare('SELECT * FROM crm_rcm_auths WHERE account_id = ? ORDER BY COALESCE(due_on, valid_to, created_at)').bind(c.accountId).all(),
+    /* One batch is one trip to the database: eleven reads and the access log
+       together, where the log used to be a read and a write after them. */
+    const opened = env.DB.prepare(`INSERT INTO crm_rcm_events (account_id, claim_id, kind, detail, by_email, by_role, at)
+      SELECT ?1, NULL, 'opened', '{}', ?2, ?3, ?4
+       WHERE NOT EXISTS (SELECT 1 FROM crm_rcm_events WHERE account_id = ?1 AND by_email = ?2 AND kind = 'opened' AND at > ?5)`)
+      .bind(c.accountId, c.user.email, c.role, nowIso(), new Date(Date.now() - 600_000).toISOString());
+    const batch = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM crm_rcm_claims WHERE account_id = ? ORDER BY service_from DESC, created_at DESC LIMIT 2000').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_lines WHERE account_id = ? ORDER BY claim_id, line_no').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_denials WHERE account_id = ? ORDER BY denied_on DESC').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_appeals WHERE account_id = ? ORDER BY created_at DESC').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_payers WHERE account_id = ? ORDER BY name').bind(c.accountId),
+      env.DB.prepare('SELECT id, name, npi, specialty, synthetic FROM crm_rcm_practices WHERE account_id = ? ORDER BY created_at').bind(c.accountId),
+      env.DB.prepare('SELECT id, practice_id AS practiceId, name, npi, specialty, active, synthetic FROM crm_rcm_providers WHERE account_id = ? ORDER BY name').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_remits WHERE account_id = ? ORDER BY imported_at DESC LIMIT 200').bind(c.accountId),
+      env.DB.prepare('SELECT * FROM crm_rcm_auths WHERE account_id = ? ORDER BY COALESCE(due_on, valid_to, created_at)').bind(c.accountId),
       /* The practice never receives an internal note: filtered here, not on the screen. */
-      env.DB.prepare(`SELECT * FROM crm_rcm_notes WHERE account_id = ? ${c.biller ? '' : "AND visibility = 'practice'"} ORDER BY at DESC LIMIT 500`).bind(c.accountId).all(),
-      c.owner ? env.DB.prepare('SELECT key FROM crm_rcm_blockers').all<{ key: string }>() : Promise.resolve({ results: [] as { key: string }[] }),
+      env.DB.prepare(`SELECT * FROM crm_rcm_notes WHERE account_id = ? ${c.biller ? '' : "AND visibility = 'practice'"} ORDER BY at DESC LIMIT 500`).bind(c.accountId),
+      c.owner ? env.DB.prepare('SELECT key FROM crm_rcm_blockers') : env.DB.prepare('SELECT key FROM crm_rcm_blockers WHERE 0'),
+      opened,
     ]);
+    const [claims, lines, denials, appeals, payers, practices, providers, remits, auths, notes, blockers] = batch as [
+      D1Result<ClaimRow>, D1Result<LineRow>, D1Result<DenialRow>, D1Result, D1Result<PayerRow>, D1Result, D1Result, D1Result, D1Result, D1Result, D1Result<{ key: string }>,
+    ];
     const linesBy = new Map<string, LineRow[]>();
     for (const l of lines.results) linesBy.set(l.claim_id, [...(linesBy.get(l.claim_id) ?? []), l]);
     const pv = payers.results.map(payerView);
@@ -406,10 +424,8 @@ export async function handleRcm(req: Request, env: Env): Promise<Response> {
       Object.fromEntries(pv.filter(p => p.timelyFilingDays).map(p => [p.id, p.timelyFilingDays!])),
       c.settings.timely_filing_days, t,
     );
-    /* An overview opened is a view of patient data: logged, once per person per ten minutes so reloads do not bury the log. */
-    const recent = await env.DB.prepare("SELECT 1 FROM crm_rcm_events WHERE account_id = ? AND by_email = ? AND kind = 'opened' AND at > ? LIMIT 1")
-      .bind(c.accountId, c.user.email, new Date(Date.now() - 600_000).toISOString()).first();
-    if (!recent) await event(env, c, null, 'opened', {}).run();
+    /* An overview opened is a view of patient data: logged (`opened`, in the
+       batch above), once per person per ten minutes so reloads do not bury the log. */
     return json({
       success: true,
       as: { biller: c.biller, owner: c.owner, practice: !c.biller, mine: c.mine },
