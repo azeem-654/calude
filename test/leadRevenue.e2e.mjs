@@ -279,6 +279,11 @@ for (const width of [1280, 390]) {
   const text = await page.getByTestId('ledger').innerText();
   ok(`contractor @${width}: the agreement says its three fees and that ad budget is separate`, /\$300 setup · \$87\/month · 5% performance fee/.test(text) && /advertising budget/.test(text), text.slice(0, 400));
   ok(`contractor @${width}: the leads are listed, the quote not shown as money`, /Dana Homeowner/.test(text) && /Quoted \(not money\)/.test(text));
+  /* At phone width the welcome notice (with its reply box) and the bottom bar
+     cover most of the lower screen. A person reads the welcome and closes it,
+     then scrolls the row up; so does this. */
+  for (const x of await page.getByRole('button', { name: 'Close this message' }).all()) await x.click().catch(() => {});
+  await page.locator(`[data-lead="${L1.id}"] > button`).evaluate(e => e.scrollIntoView({ block: 'center' }));
   await page.locator(`[data-lead="${L1.id}"] > button`).click();
   await page.waitForSelector('[data-testid="lead-history"]');
   ok(`contractor @${width}: a lead opens with its history`, /Confirmed complete/.test(await page.getByTestId('lead-history').innerText()));

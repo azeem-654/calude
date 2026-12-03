@@ -71,8 +71,13 @@ Support in teal.
   instead of staying on "Loading…"; the testing banner is one line on a
   phone. Helpers for desktop screens: `pm-wrap` (title wraps), `pm-tap`
   (40px target), `pm-fade` (sideways row fades at its edge).
-  Not done: first-paint speed of Video Studio, Jobs & revenue and Medical
-  billing (#43, #47) — that is bundle work, not layout.
+  Load speed (#43, #47): Video Studio's first screen is its own 29KB chunk;
+  the editor, upload form and other tabs are `lazy` (the first screen went
+  from ~620KB to ~230KB). Medical billing and Jobs & revenue were slow
+  through database trips in a row, not size: their workspace check is one
+  query, settings are read beside the access check, and each overview is
+  one `DB.batch` (Medical billing's access log is in the same batch, as an
+  insert-if-not-recent). Keep new reads in those batches.
 - Measured (slow 4G, CPU ×4, 390px): Home ready in 4.6 s, 512 KB, vs 789 KB
   for the full dashboard.
 
