@@ -17,13 +17,45 @@
  * signed-in shell (TopNav) as it mounts and unmounts.
  */
 export type Theme = 'light' | 'dark';
+/** What the person picked: a theme, or "match the phone" (owner, 2026-12-03: light and dark both, in the phone app). */
+export type ThemeChoice = Theme | 'system';
 const KEY = 'crm_theme';
 
 /** What the app shows when nobody has chosen. */
 const APP_DEFAULT: Theme = 'dark';
 
+const systemDark = () => { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } };
+
+function stored(): ThemeChoice | null {
+  try { const t = window.localStorage.getItem(KEY); return t === 'dark' || t === 'light' || t === 'system' ? t : null; } catch { return null; }
+}
+
 function chosen(): Theme | null {
-  try { const t = window.localStorage.getItem(KEY); return t === 'dark' || t === 'light' ? t : null; } catch { return null; }
+  const t = stored();
+  return t === 'system' ? (systemDark() ? 'dark' : 'light') : t;
+}
+
+/** The choice as made, for a picker that offers "Match phone". */
+export function getThemeChoice(): ThemeChoice {
+  return stored() ?? APP_DEFAULT;
+}
+
+/** Pick a theme or "system"; "system" follows the phone, live, while it is the choice. */
+export function setThemeChoice(c: ThemeChoice) {
+  try { window.localStorage.setItem(KEY, c); } catch { /* ignore */ }
+  applyTheme(getTheme());
+}
+
+let following = false;
+/* Once: a phone switching to dark at sunset takes the app with it. */
+function followSystem() {
+  if (following) return;
+  following = true;
+  try {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (stored() === 'system') applyTheme(getTheme());
+    });
+  } catch { /* old browser: applies on the next load */ }
 }
 
 /** The signed-in app's theme: the choice, or the default. */
@@ -59,6 +91,7 @@ function signedIn(): boolean {
  * not flash light first.
  */
 export function initTheme() {
+  followSystem();
   const c = chosen();
   if (c) { applyTheme(c); return; }
   applyTheme(signedIn() && !PUBLIC_PATH.test(location.pathname) ? APP_DEFAULT : 'light');

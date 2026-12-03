@@ -6,6 +6,7 @@
  * are scanning for.
  */
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Loader, Send, Lock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { chatFileUrl, getTicket, replyToTicket, setTicket, type Ticket } from '../../services/engagement';
@@ -29,7 +30,9 @@ const TONE: Record<string, string> = {
 
 export default function EngageTickets({ tickets, onChange }: { tickets: Ticket[]; onChange: () => void }) {
   const { addNotification } = useApp();
-  const [openId, setOpenId] = useState('');
+  /* `?t=<id>` opens one straight away: the phone's Support list links to a ticket, not to the list. */
+  const [params] = useSearchParams();
+  const [openId, setOpenId] = useState(() => params.get('t') ?? '');
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [messages, setMessages] = useState<{ role: string; author: string; body: string; internal: number; createdAt: string }[]>([]);
   const [pictures, setPictures] = useState<string[]>([]);

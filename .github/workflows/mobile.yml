@@ -1,5 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Build the phone apps — Protected Central and PC Support — for Android and iPhone
+# Build the phone app — Protected Central — for Android and iPhone
+#
+# One app (owner, 2026-12-03): the business and its customer support in the
+# same app; the separate PC Support app (mobile/support) is no longer built.
 #
 # Run it from Actions → "Build phone apps" → Run workflow. It never publishes
 # anything to a store by itself except, when the Apple keys are set, an upload
@@ -25,10 +28,15 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: 'Which apps'
+        description: 'Which app (one app now: PC Support is retired)'
         type: choice
-        options: [both, customer, support]
-        default: both
+        options: [customer]
+        default: customer
+      server:
+        description: 'Which site the app opens: live, or testing (a preview to install before Google Play — never upload it)'
+        type: choice
+        options: [live, testing]
+        default: live
       platforms:
         description: 'Which platforms'
         type: choice
@@ -60,7 +68,6 @@ jobs:
       - id: p
         run: |
           case "${{ inputs.apps }}" in
-            both) echo 'apps=["customer","support"]' >> "$GITHUB_OUTPUT" ;;
             *)    echo "apps=[\"${{ inputs.apps }}\"]" >> "$GITHUB_OUTPUT" ;;
           esac
 
@@ -106,10 +113,10 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: mobile/build.sh "${{ matrix.app }}" release "${{ inputs.version_code }}" "${{ inputs.version_name }}"
+        run: mobile/build.sh "${{ matrix.app }}" release "${{ inputs.version_code }}" "${{ inputs.version_name }}" "${{ inputs.server }}"
       - uses: actions/upload-artifact@v5
         with:
-          name: android-${{ matrix.app }}-${{ inputs.version_name }}-${{ inputs.version_code }}
+          name: android-${{ matrix.app }}-${{ inputs.server }}-${{ inputs.version_name }}-${{ inputs.version_code }}
           path: |
             mobile/${{ matrix.app }}/android/app/build/outputs/bundle/release/*.aab
             mobile/${{ matrix.app }}/android/app/build/outputs/apk/release/*.apk

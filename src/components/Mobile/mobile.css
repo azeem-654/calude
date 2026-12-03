@@ -1,0 +1,256 @@
+/*
+ * The phone layout (owner, 2026-12-03): the app and app.protectedcentral.com
+ * on a phone, in the look of the references the owner chose — General Sans,
+ * cream #f6f7ed, blush #f7eded, ink #1f1f1f, grey #f4f4f4, big soft cards, a
+ * floating bottom bar — and teal for the support side. Light and dark both.
+ *
+ * Everything here is scoped to `html.pc-mobile`, which MobileShell sets only
+ * at phone width in the signed-in app, so the desktop is untouched.
+ *
+ * Dark mode in this app is one CSS inversion of the whole page (index.css).
+ * The phone's own pieces opt out of it (`data-noinvert`) and carry real dark
+ * colours instead, written below — inverted cream is a muddy blue, and the
+ * filter is the costliest thing a cheap phone repaints.
+ *
+ * General Sans: Indian Type Foundry, Fontshare's Free Font License (free for
+ * commercial use, including self-hosting in web pages and apps). Three
+ * weights, ~23 KB each, served from here so no third party is asked.
+ */
+@font-face { font-family: 'General Sans'; src: url('./fonts/GeneralSans-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'General Sans'; src: url('./fonts/GeneralSans-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'General Sans'; src: url('./fonts/GeneralSans-600.woff2') format('woff2'); font-weight: 600 800; font-style: normal; font-display: swap; }
+
+.pm {
+  --pm-bg: #ffffff;
+  --pm-soft: #f4f4f4;
+  --pm-cream: #f6f7ed;
+  --pm-blush: #f7eded;
+  --pm-ink: #1f1f1f;
+  --pm-muted: #6f6f6a;
+  --pm-line: #e8e8e3;
+  --pm-red: #c2353b;
+  --pm-red-soft: #e9b4b6;
+  --pm-amber: #e2b55a;
+  --pm-dark: #1f1f1f;
+  --pm-on-dark: #ffffff;
+  --pm-chip-dark: #343434;
+  --pm-teal: #0e5a54;
+  --pm-teal-2: #1b7a70;
+  --pm-teal-soft: #e4f1ee;
+  --pm-teal-ink: #0b4440;
+  --pm-shadow: 0 10px 30px -18px rgba(31, 31, 31, .35);
+  font-family: 'General Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--pm-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-theme="dark"] .pm {
+  --pm-bg: #121212;
+  --pm-soft: #1d1d1d;
+  --pm-cream: #22231c;
+  --pm-blush: #2b1f20;
+  --pm-ink: #f2f2ee;
+  --pm-muted: #a3a39c;
+  --pm-line: #2d2d2b;
+  --pm-red: #ff8a8f;
+  --pm-red-soft: #5a2a2d;
+  --pm-dark: #f6f7ed;
+  --pm-on-dark: #1f1f1f;
+  --pm-chip-dark: #e4e5da;
+  --pm-teal: #12463f;
+  --pm-teal-2: #2fa596;
+  --pm-teal-soft: #14302c;
+  --pm-teal-ink: #8fe0d3;
+  --pm-shadow: 0 10px 30px -18px rgba(0, 0, 0, .8);
+}
+/* An image inside a piece kept out of the inversion was being turned back twice. */
+html[data-theme="dark"] [data-noinvert] .pm img,
+html[data-theme="dark"] .pm[data-noinvert] img { filter: none; }
+
+/* ── The page under the phone layout ───────────────────────────────────── */
+
+html.pc-mobile body { font-family: 'General Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+/* A flat ground: the ember gradient and its dot grid repaint on every scroll. */
+html.pc-mobile[data-theme="dark"] .app-ember { background: #0c0c0c; }
+html.pc-mobile[data-theme="dark"] .app-ember::after { display: none; }
+/* Room for the bottom bar, and the phone's own gesture strip under it. */
+html.pc-mobile .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+
+/* The header becomes one row: mark, workspace, the few buttons that matter.
+   The module menu moves into the bottom bar's Menu. */
+html.pc-mobile .app-header { flex-wrap: nowrap !important; padding: 8px 12px !important; gap: 8px !important; min-height: 56px; }
+html.pc-mobile .app-header .nav-pills,
+html.pc-mobile .app-header .nav-opt,
+html.pc-mobile .app-header .nav-corner-div { display: none !important; }
+html.pc-mobile .app-header .nav-logo svg,
+html.pc-mobile .app-header .nav-logo img { max-height: 30px; }
+html.pc-mobile .app-header .nav-corner { margin-left: auto !important; flex-shrink: 0; }
+html.pc-mobile .app-header .ws-name { max-width: 34vw; }
+
+/* The floating buttons all live in Menu on a phone: three circles in the
+   bottom corners sat on top of whatever the screen was showing. */
+html.pc-mobile .pc-launch-app,
+html.pc-mobile [data-pc-help-placeholder],
+html.pc-mobile .pc-report-btn,
+html.pc-mobile .pt-launch { display: none !important; }
+html.pc-mobile .pc-report-toast { bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
+html.pc-mobile .toast-stack { bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
+
+/* ── The bottom bar ────────────────────────────────────────────────────── */
+
+.pm-tabs {
+  position: fixed; z-index: 2147482000; left: 50%; transform: translateX(-50%);
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 6px; padding: 7px;
+  background: #1f1f1f; border-radius: 999px; box-shadow: 0 16px 34px -14px rgba(0, 0, 0, .55);
+}
+html[data-theme="dark"] .pm-tabs { background: #262626; box-shadow: 0 0 0 1px #333, 0 16px 34px -14px rgba(0, 0, 0, .9); }
+.pm-tab {
+  position: relative; width: 54px; height: 54px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: transparent; color: #f4f4f4; cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.pm-tab[aria-current="page"] { background: #ffffff; color: #1f1f1f; }
+.pm-tab:focus-visible { outline: 2px solid #9fd9cf; outline-offset: 2px; }
+.pm-tab-dot {
+  position: absolute; top: 9px; right: 9px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 999px; background: #e5484d; color: #fff; font: 700 10px/16px 'General Sans', system-ui, sans-serif; text-align: center;
+}
+.pm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── The Menu sheet ────────────────────────────────────────────────────── */
+
+.pm-sheet-back {
+  position: fixed; inset: 0; z-index: 2147482100; background: rgba(15, 15, 15, .38);
+  display: flex; align-items: flex-end; animation: pm-fade .16s ease-out;
+}
+.pm-sheet {
+  width: 100%; max-height: 86vh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--pm-bg); border-radius: 26px 26px 0 0; padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box; animation: pm-up .2s ease-out;
+}
+.pm-grab { width: 42px; height: 5px; border-radius: 9px; background: var(--pm-line); margin: 2px auto 12px; }
+.pm-sheet h2 { font-size: 22px; font-weight: 600; margin: 4px 4px 12px; letter-spacing: -.01em; }
+.pm-sec { font-size: 12px; font-weight: 500; color: var(--pm-muted); margin: 18px 6px 8px; text-transform: none; }
+.pm-list { background: var(--pm-soft); border-radius: 18px; overflow: hidden; }
+.pm-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 10px 14px; box-sizing: border-box;
+  border: 0; background: transparent; color: var(--pm-ink); font: 500 15px/1.25 'General Sans', system-ui, sans-serif; text-align: left; cursor: pointer;
+}
+.pm-row + .pm-row { border-top: 1px solid var(--pm-line); }
+.pm-row-ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--pm-bg); color: var(--pm-ink); flex-shrink: 0; }
+.pm-row-sub { display: block; font-size: 12px; font-weight: 400; color: var(--pm-muted); margin-top: 2px; }
+.pm-row-go { margin-left: auto; color: var(--pm-muted); flex-shrink: 0; }
+.pm-row[aria-current="page"] .pm-row-ic { background: var(--pm-ink); color: var(--pm-bg); }
+.pm-seg { display: flex; gap: 6px; background: var(--pm-soft); padding: 5px; border-radius: 999px; }
+.pm-seg button {
+  flex: 1; height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--pm-ink);
+  font: 500 14px 'General Sans', system-ui, sans-serif; cursor: pointer;
+}
+.pm-seg button[aria-pressed="true"] { background: var(--pm-ink); color: var(--pm-bg); }
+.pm-row-danger { color: var(--pm-red); }
+
+@keyframes pm-up { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes pm-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pm-sheet, .pm-sheet-back { animation: none; } .pm-tab { transition: none; } }
+
+/* ── Screens ───────────────────────────────────────────────────────────── */
+
+.pm-screen { padding: 6px 16px 8px; max-width: 560px; margin: 0 auto; box-sizing: border-box; background: var(--pm-bg); min-height: calc(100vh - 160px); border-radius: 0; }
+html[data-theme="dark"] .pm-screen { background: transparent; }
+.pm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 2px 16px; }
+.pm-title { font-size: 28px; line-height: 1.1; font-weight: 500; letter-spacing: -.02em; margin: 0; }
+.pm-sub { font-size: 18px; font-weight: 500; margin: 20px 2px 10px; }
+.pm-hint { font-size: 13px; color: var(--pm-muted); margin: 0; line-height: 1.45; }
+.pm-icon-btn {
+  width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--pm-soft); color: var(--pm-ink); cursor: pointer; flex-shrink: 0;
+}
+
+.pm-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pm-card {
+  position: relative; display: block; border-radius: 24px; padding: 14px; background: var(--pm-cream);
+  color: var(--pm-ink); text-decoration: none; border: 0; text-align: left; font: inherit; cursor: pointer; width: 100%; box-sizing: border-box;
+  min-width: 0;
+}
+.pm-card-blush { background: var(--pm-blush); color: var(--pm-red); }
+.pm-card-dark { background: var(--pm-dark); color: var(--pm-on-dark); }
+.pm-card-plain { background: var(--pm-bg); box-shadow: inset 0 0 0 1px var(--pm-line); }
+.pm-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px;
+  background: rgba(31, 31, 31, .07); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+}
+.pm-card-blush .pm-pill { background: var(--pm-red-soft); color: #fff; }
+html[data-theme="dark"] .pm-card-blush .pm-pill { color: var(--pm-red); }
+.pm-card-dark .pm-pill { background: var(--pm-chip-dark); color: var(--pm-on-dark); }
+html[data-theme="dark"] .pm-pill { background: rgba(255, 255, 255, .08); }
+html[data-theme="dark"] .pm-card-dark .pm-pill { background: rgba(31, 31, 31, .1); }
+.pm-big { font-size: 46px; line-height: 1; font-weight: 400; letter-spacing: -.03em; margin: 18px 0 6px; }
+.pm-big small { font-size: 18px; letter-spacing: 0; margin: 0 4px 0 2px; }
+.pm-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 500; }
+.pm-wide { margin-top: 10px; }
+
+.pm-bars { display: flex; align-items: flex-end; gap: 8px; height: 92px; margin: 12px 0 4px; padding-left: 22px; position: relative; }
+.pm-bars-axis { position: absolute; left: 0; top: 0; bottom: 18px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10.5px; color: var(--pm-muted); }
+.pm-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; height: 100%; justify-content: flex-end; }
+.pm-bar i { display: block; width: 62%; max-width: 22px; border-radius: 6px 6px 3px 3px; background: var(--pm-ink); min-height: 3px; }
+.pm-bar span { font-size: 11px; color: var(--pm-muted); }
+.pm-bar[data-today="1"] span { color: var(--pm-ink); font-weight: 600; }
+
+.pm-ticks { height: 14px; margin: 10px 0 4px; background: repeating-linear-gradient(90deg, var(--pm-ink) 0 1.5px, transparent 1.5px 6px); border-radius: 2px; opacity: .85; position: relative; }
+.pm-ticks > b { position: absolute; inset: 0 auto 0 0; background: inherit; }
+.pm-ticks[data-of] { background: repeating-linear-gradient(90deg, var(--pm-line) 0 1.5px, transparent 1.5px 6px); opacity: 1; }
+.pm-ticks[data-of] > b { background: repeating-linear-gradient(90deg, var(--pm-ink) 0 1.5px, transparent 1.5px 6px); }
+
+.pm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.pm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 18px;
+  border-radius: 999px; border: 0; background: var(--pm-ink); color: var(--pm-bg); font: 500 15px 'General Sans', system-ui, sans-serif;
+  text-decoration: none; cursor: pointer; box-sizing: border-box;
+}
+.pm-btn-ghost { background: transparent; color: var(--pm-ink); box-shadow: inset 0 0 0 1.5px var(--pm-ink); }
+.pm-btn-teal { background: var(--pm-teal); color: #fff; }
+.pm-btn-teal-ghost { background: transparent; color: var(--pm-teal-ink); box-shadow: inset 0 0 0 1.5px var(--pm-teal-2); }
+
+/* ── Support (teal) ────────────────────────────────────────────────────── */
+
+.pm-support-top {
+  margin: -6px -16px 0; padding: 14px 16px 22px; color: #fff;
+  background: linear-gradient(180deg, #0b4f4a 0%, #13756b 100%); border-radius: 0 0 26px 26px;
+}
+html[data-theme="dark"] .pm-support-top { background: linear-gradient(180deg, #0a2f2c 0%, #0f4a44 100%); }
+.pm-support-top .pm-title { color: #fff; font-size: 24px; text-align: center; }
+.pm-support-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.pm-search {
+  flex: 1; display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 16px; border-radius: 999px;
+  background: rgba(255, 255, 255, .22); color: #fff; min-width: 0;
+}
+.pm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #fff; font: 400 15px 'General Sans', system-ui, sans-serif; }
+.pm-search input::placeholder { color: rgba(255, 255, 255, .78); }
+.pm-round-white { width: 50px; height: 50px; border-radius: 50%; border: 0; background: #fff; color: var(--pm-teal); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; text-decoration: none; }
+.pm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pm-chip {
+  height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--pm-line); background: var(--pm-bg); color: var(--pm-ink);
+  font: 500 13.5px 'General Sans', system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.pm-chip[aria-pressed="true"] { background: var(--pm-teal); border-color: var(--pm-teal); color: #fff; }
+.pm-chip b { font-weight: 600; }
+.pm-item {
+  display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 18px; background: var(--pm-bg);
+  box-shadow: inset 0 0 0 1px var(--pm-line); color: var(--pm-ink); text-decoration: none; margin-top: 10px;
+}
+.pm-avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--pm-teal-soft); color: var(--pm-teal-ink); font-weight: 600; font-size: 15px; }
+.pm-item-main { flex: 1; min-width: 0; }
+.pm-item-top { display: flex; align-items: baseline; gap: 8px; }
+.pm-item-name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.pm-item-time { font-size: 12px; color: var(--pm-muted); flex-shrink: 0; }
+.pm-item-text { font-size: 13.5px; color: var(--pm-muted); margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+.pm-status { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; margin-top: 8px; }
+.pm-status[data-tone="wait"] { background: #fbecc6; color: #6b4e0a; }
+.pm-status[data-tone="live"] { background: #fde0e1; color: #9b1c22; }
+.pm-status[data-tone="ok"] { background: var(--pm-teal-soft); color: var(--pm-teal-ink); }
+.pm-status[data-tone="idle"] { background: var(--pm-soft); color: var(--pm-muted); }
+html[data-theme="dark"] .pm-status[data-tone="wait"] { background: #3b3115; color: #f3d27f; }
+html[data-theme="dark"] .pm-status[data-tone="live"] { background: #3e1a1c; color: #ff9da1; }
+.pm-empty { text-align: center; padding: 28px 12px; color: var(--pm-muted); font-size: 14px; line-height: 1.5; }
+.pm-help-card { display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--pm-line); background: var(--pm-bg); margin-top: 16px; color: var(--pm-ink); text-decoration: none; }
+.pm-help-ic { width: 46px; height: 46px; border-radius: 14px; background: var(--pm-teal-soft); color: var(--pm-teal-ink); display: grid; place-items: center; flex-shrink: 0; }

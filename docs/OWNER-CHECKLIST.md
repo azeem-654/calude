@@ -1330,6 +1330,16 @@ now. To get it on your phone from Play with no warnings, paste
 **`docs/audit/LOCAL-SESSION-PLAY-BRIEF.md`** into a local session (internal
 testing, each save waits for your yes).
 
+**2026-12-03 — one app, decided (owner).** Only **Protected Central** goes on
+the stores; it now has a phone layout (bottom bar: Home, **Support**, Contacts,
+Menu; light, dark and "match phone") and Support is where you answer customers.
+**PC Support is retired**: *Build phone apps* no longer offers it. Yours: in
+Play Console leave PC Support unpublished in internal testing (or delete the
+draft) and finish only Protected Central. **Before the next upload:** after
+the phone layout is live, run *Build phone apps* with **server: testing** and
+install that .apk to try it on your phone (never upload that one), then
+**server: live**, version code **3**, for Play.
+
 **2026-11-30 — both apps are in Google Play Internal testing** (local session).
 Play account "Evergreen Apps CA" is a *personal* account, so going public needs
 a closed test with 12+ testers for 14 days first. A **new** upload key was made

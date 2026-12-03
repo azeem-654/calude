@@ -22,6 +22,7 @@ import ErrorBoundary from './components/shared/ErrorBoundary';
 import DueWorkRunner from './components/shared/DueWorkRunner';
 import ProspectSync from './components/shared/ProspectSync';
 import NativeBridge from './components/shared/NativeBridge';
+import { usePhone } from './services/phone';
 import { isInstallOwner } from './services/moderation';
 import { pendingAppsumo } from './components/AppSumo/pending';
 import { STRATEGY_CALL_PATH } from '../worker/src/lib/strategyCall';
@@ -77,6 +78,24 @@ function ScreenLoading({ full }: { full?: boolean }) {
 }
 
 const Dashboard = screen(() => import('./components/Dashboard/Dashboard'));
+/* The phone layout (components/Mobile): fetched only at phone width, so a
+   desktop never downloads it and a phone never downloads the desktop
+   dashboard just to open the app. */
+const MobileShell = screen(() => import('./components/Mobile/MobileShell'));
+const MobileHome = screen(() => import('./components/Mobile/MobileHome'));
+const MobileSupport = screen(() => import('./components/Mobile/MobileSupport'));
+
+/** Home: the phone's own on a phone (the full dashboard is ?full=1), the dashboard elsewhere. */
+function HomeScreen() {
+  const phone = usePhone();
+  const location = useLocation();
+  return phone && !new URLSearchParams(location.search).has('full') ? <MobileHome /> : <Dashboard />;
+}
+
+/** Support: the phone's list on a phone; on a computer the full desk already is the list. */
+function SupportScreen() {
+  return usePhone() ? <MobileSupport /> : <Navigate to="/engagement?tab=inbox" replace />;
+}
 const Contacts = screen(() => import('./components/Contacts/Contacts'));
 const AiProspecting = screen(() => import('./components/Prospecting/AiProspecting'));
 const LeadDirectory = screen(() => import('./components/Prospecting/LeadDirectory'));
@@ -201,6 +220,7 @@ function AppSumoHandoff({ isClient }: { isClient: boolean }) {
 
 function AppLayout({ isClient }: { isClient: boolean }) {
   const location = useLocation();
+  const phone = usePhone();
   const isBooking = location.pathname.startsWith('/book');
   const isShop = location.pathname.startsWith('/shop');
   /* A reseller's client, opening a report link. Never a login form — they have
@@ -298,6 +318,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
       <StandingBanner />
       <TrialBar />
       <IconRail />
+      {phone && <Suspense fallback={null}><MobileShell /></Suspense>}
       <SitePlanHandoff isClient={isClient} />
       <AppSumoHandoff isClient={isClient} />
       <DueWorkRunner />
@@ -330,7 +351,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
             put while it loads. */}
         <Suspense fallback={<ScreenLoading />}>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={<HomeScreen />} />
+          <Route path="/support" element={<SupportScreen />} />
           <Route path="/contacts" element={<Contacts />} />
           <Route path="/prospecting" element={<AiProspecting />} />
           {/* Lead lists are the lists inside Contacts now; an old link or

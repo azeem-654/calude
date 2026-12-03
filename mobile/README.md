@@ -1,4 +1,11 @@
-# mobile/ — the two phone apps
+# mobile/ — the phone app
+
+**One app since 2026-12-03 (owner):** `customer/` (Protected Central) is the
+one that is built and published; it has the phone layout
+(`src/components/Mobile`) with Support in its bottom bar. `support/` (PC
+Support) is retired — kept so installed test copies still make sense, no longer
+offered by *Build phone apps*. `build.sh … testing` (or the workflow's
+**server: testing**) makes a preview that opens testing.protectedcentral.com.
 
 Capacitor 8 shells around **app.protectedcentral.com** (`server.url` in each
 `capacitor.config.json`): `customer/` is **Protected Central**, `support/` is

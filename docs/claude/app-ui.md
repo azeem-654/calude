@@ -10,6 +10,36 @@ names need** — one bundle hid that `PricingParts.tsx` used `site.css` without
 importing it. Rail buttons carry `aria-label` = their tooltip, and the tooltip
 shows on `:focus-visible` too (UX-1).
 
+## The phone layout (`src/components/Mobile`, 2026-12-03)
+
+At phone width (`services/phone.ts`, ≤760px — the same in a phone's browser and
+in the Android app, which loads this site) `App.tsx` loads `MobileShell`, and
+`/` shows `MobileHome` (`?full=1` gives the desktop dashboard), `/support`
+shows `MobileSupport` (on a computer `/support` goes to the desk's inbox). All
+three are their own downloads, fetched only on a phone. The look is the
+owner's references: General Sans (self-hosted, `Mobile/fonts`, Fontshare free
+licence), cream `#f6f7ed`, blush `#f7eded`, ink `#1f1f1f`, grey `#f4f4f4`;
+Support in teal.
+- `MobileShell` sets `html.pc-mobile`; `mobile.css` then folds the header into
+  one row (module pills and the theme/inbox buttons hidden), hides the
+  floating help launcher, its placeholder, the report button and Protron, and
+  pads `.app-main` for the bottom bar. The bar: Home, Support (with the
+  waiting count from `supportPulse`), Contacts, Menu. Menu = help & live chat,
+  Report a problem, every module (TopNav's filters), Appearance
+  Light/Dark/Match phone (`theme.ts` `setThemeChoice('system')` follows
+  `prefers-color-scheme` live), Settings, Sign out.
+- Phone pieces carry `data-noinvert` and real dark colours under
+  `html[data-theme="dark"] .pm` rather than the page-wide inversion.
+- `MobileHome`: tasks due today / overdue (`dealTasks`), people waiting in
+  Support, new contacts per day this week, open deals and win rate — all from
+  the workspace's own records, zero when empty. `MobileSupport`: chats and
+  tickets in one list (engagement `conversations` + `tickets`), filters, search,
+  each opening the desk (`?tab=inbox&c=` / `?tab=tickets&t=`).
+- Other screens are still the desktop screens at phone width (no sideways
+  scroll); redesigning them one by one is the next step.
+- Measured (slow 4G, CPU ×4, 390px): Home ready in 4.6 s, 512 KB, vs 789 KB
+  for the full dashboard.
+
 ## The top bar
 
 `Layout/TopNav.tsx`: the shield (`LogoMark`, no name beside it — a
