@@ -28,6 +28,13 @@ Support in teal.
   Report a problem, every module (TopNav's filters), Appearance
   Light/Dark/Match phone (`theme.ts` `setThemeChoice('system')` follows
   `prefers-color-scheme` live), Settings, Sign out.
+- **Owner and customers differ** (owner, 2026-12-03; `Mobile/who.ts`): the
+  install owner's bar is Home, Support, Contacts, Menu, Menu opens on
+  "Supporting your customers" (Support, Problem fixes, Unified Inbox), and Home
+  leads with the Support waiting card. Everyone else: Home, Contacts, Deals,
+  Menu; Home shows the AI Autopilot card unless they run a support desk
+  (`supportPulse.hasData`). Audit brief for every screen at phone size:
+  `docs/audit/LOCAL-SESSION-MOBILE-AUDIT-BRIEF.md`.
 - Phone pieces carry `data-noinvert` and real dark colours under
   `html[data-theme="dark"] .pm` rather than the page-wide inversion.
 - `MobileHome`: tasks due today / overdue (`dealTasks`), people waiting in

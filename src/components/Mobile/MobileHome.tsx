@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Rocket, Search, Sparkles } from 'lucide-react';
+import { isOwnerSession } from './who';
 import { useApp } from '../../context/AppContext';
 import { getSession } from '../../services/auth';
 import { pendingTasks, taskSummary } from '../../services/dealTasks';
@@ -69,6 +70,9 @@ export default function MobileHome() {
   const waiting = ready ? pulse.conversations.count + pulse.live.count : 0;
   const tickets = ready ? pulse.tickets.count : 0;
   const winRate = deals.closed ? Math.round((deals.won / deals.closed) * 100) : null;
+  /* The owner's day starts with who is waiting; a customer's only once they
+     run a support desk of their own (a widget, a chat or a ticket). */
+  const showSupport = isOwnerSession() || (ready && pulse.hasData);
 
   return (
     <div className="pm pm-screen" data-noinvert="" data-testid="mobile-home">
@@ -93,13 +97,21 @@ export default function MobileHome() {
         </Link>
       </div>
 
-      <Link to="/support" className="pm-card pm-card-dark pm-wide" data-testid="home-support">
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <span className="pm-pill">{!ready ? 'Checking…' : tickets ? `${tickets} open ticket${tickets === 1 ? '' : 's'}` : 'No open tickets'}</span>
-        </div>
-        <div className="pm-big">{ready ? waiting : '–'}<small>{waiting === 1 ? 'person' : 'people'}</small></div>
-        <div className="pm-card-foot">Waiting for a reply in Support <ChevronRight size={16} /></div>
-      </Link>
+      {showSupport ? (
+        <Link to={isOwnerSession() ? '/support' : '/engagement?tab=inbox'} className="pm-card pm-card-dark pm-wide" data-testid="home-support">
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <span className="pm-pill">{!ready ? 'Checking…' : tickets ? `${tickets} open ticket${tickets === 1 ? '' : 's'}` : 'No open tickets'}</span>
+          </div>
+          <div className="pm-big">{ready ? waiting : '–'}<small>{waiting === 1 ? 'person' : 'people'}</small></div>
+          <div className="pm-card-foot">Waiting for a reply in Support <ChevronRight size={16} /></div>
+        </Link>
+      ) : (
+        <Link to="/autopilot" className="pm-card pm-card-dark pm-wide" data-testid="home-autopilot">
+          <span className="pm-pill">AI Autopilot</span>
+          <div style={{ fontSize: 22, lineHeight: 1.25, fontWeight: 500, margin: '18px 0 8px' }}>Tell it the result you want — it finds customers, follows up and books the work.</div>
+          <div className="pm-card-foot">Open AI Autopilot <ChevronRight size={16} /></div>
+        </Link>
+      )}
 
       <Link to="/contacts" className="pm-card pm-wide" data-testid="home-week">
         <div className="pm-card-foot" style={{ fontWeight: 500 }}>

@@ -5,6 +5,13 @@
  * and the screens beside it, as their own download only then, so a desktop
  * never pays for it and a cheap phone never downloads the desktop dashboard.
  *
+ * The owner and everyone else get different bars (owner, 2026-12-03: "it's
+ * the owner account only which is prioritizing the support section"). The
+ * install owner answers the platform's customers from the phone, so Support
+ * is a tab with its waiting count, and Menu opens on the support desk and
+ * Problem fixes. A customer runs their business: Deals instead of Support,
+ * and their own support desk stays one tap away in Menu.
+ *
  * It does three things:
  *  - sets `html.pc-mobile`, under which mobile.css folds the header into one
  *    row and moves the floating help, report and assistant buttons away;
@@ -15,18 +22,21 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bug, ChevronRight, Home, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, Users, X } from 'lucide-react';
+import { Bug, ChevronRight, Home, Inbox, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
 import { NAV_GROUPS } from '../Layout/navModel';
 import { getSession, logout } from '../../services/auth';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../../services/theme';
 import { watchSupport, type SupportPulse } from '../../services/supportPulse';
+import { isOwnerSession } from './who';
 import './mobile.css';
 
-const TABS = [
-  { id: 'home', label: 'Home', to: '/', icon: Home, match: (p: string) => p === '/' },
-  { id: 'support', label: 'Support', to: '/support', icon: MessageCircle, match: (p: string) => p === '/support' || p.startsWith('/engagement') || p.startsWith('/conversations') },
-  { id: 'contacts', label: 'Contacts', to: '/contacts', icon: Users, match: (p: string) => p.startsWith('/contacts') },
-] as const;
+interface Tab { id: string; label: string; to: string; icon: typeof Home; match: (p: string) => boolean }
+const HOME: Tab = { id: 'home', label: 'Home', to: '/', icon: Home, match: p => p === '/' };
+const SUPPORT: Tab = { id: 'support', label: 'Support', to: '/support', icon: MessageCircle, match: p => p === '/support' || p.startsWith('/engagement') || p.startsWith('/conversations') };
+const CONTACTS: Tab = { id: 'contacts', label: 'Contacts', to: '/contacts', icon: Users, match: p => p.startsWith('/contacts') };
+const DEALS: Tab = { id: 'deals', label: 'Deals', to: '/pipelines', icon: TrendingUp, match: p => p.startsWith('/pipelines') };
+const OWNER_TABS = [HOME, SUPPORT, CONTACTS];
+const CUSTOMER_TABS = [HOME, CONTACTS, DEALS];
 
 export default function MobileShell() {
   const { pathname } = useLocation();
@@ -37,6 +47,8 @@ export default function MobileShell() {
   const menu = menuAt === pathname;
   const setMenu = (open: boolean) => setMenuAt(open ? pathname : null);
   const [pulse, setPulse] = useState<SupportPulse | null>(null);
+  const owner = isOwnerSession();
+  const TABS = owner ? OWNER_TABS : CUSTOMER_TABS;
 
   useEffect(() => {
     const html = document.documentElement;
@@ -50,7 +62,7 @@ export default function MobileShell() {
 
   return (
     <>
-      <nav className="pm-tabs" aria-label="Main" data-noinvert="" data-no-shot="">
+      <nav className="pm-tabs" aria-label="Main" data-noinvert="" data-no-shot="" data-who={owner ? 'owner' : 'customer'}>
         {TABS.map(t => {
           const on = t.match(pathname);
           return (
@@ -106,6 +118,29 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
           <button type="button" className="pm-icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </div>
 
+        {isOwner && (
+          <>
+            <div className="pm-sec" style={{ marginTop: 4 }}>Supporting your customers</div>
+            <div className="pm-list" data-testid="menu-owner-support">
+              <button type="button" className="pm-row" aria-current={pathname === '/support' ? 'page' : undefined} onClick={() => go('/support')}>
+                <span className="pm-row-ic"><MessageCircle size={18} /></span>
+                <span>Support<span className="pm-row-sub">Chats, live help and tickets, newest first</span></span>
+                <ChevronRight size={18} className="pm-row-go" />
+              </button>
+              <button type="button" className="pm-row" onClick={() => go('/engagement?tab=fixes')}>
+                <span className="pm-row-ic"><Wrench size={18} /></span>
+                <span>Problem fixes<span className="pm-row-sub">Reported bugs and requests, and what Claude Code did</span></span>
+                <ChevronRight size={18} className="pm-row-go" />
+              </button>
+              <button type="button" className="pm-row" aria-current={pathname === '/conversations' ? 'page' : undefined} onClick={() => go('/conversations')}>
+                <span className="pm-row-ic"><Inbox size={18} /></span>
+                <span>Unified Inbox<span className="pm-row-sub">Every mailbox, SMS and chat</span></span>
+                <ChevronRight size={18} className="pm-row-go" />
+              </button>
+            </div>
+            <div className="pm-sec">Help</div>
+          </>
+        )}
         <div className="pm-list">
           {window.ProtectedCentralChat && (
             <button type="button" className="pm-row" onClick={help}>
