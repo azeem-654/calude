@@ -41,6 +41,11 @@ const SECRET = 'engine-test-secret-7f3a';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const out = [];
 let failures = 0;
+/* The editor streams its video, so the network never goes quiet for long:
+   waiting for "networkidle" after a reload timed out there. Wait for the
+   studio itself to be drawn instead (its editor is a chunk of its own). */
+const studioReady = pg => pg.waitForSelector('[data-testid="vs-timeline"], [data-testid="video-studio"]', { timeout: 30_000 }).then(() => pg.waitForTimeout(1500));
+const reloadStudio = async pg => { await pg.reload({ waitUntil: 'load' }); await studioReady(pg); };
 const ok = (n, p, d = '') => { if (!p) failures++; out.push(`${p ? 'PASS' : 'FAIL'}  ${n}${p ? '' : ` — ${String(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 500)}`}`); console.log(out[out.length - 1]); };
 
 const state = path.resolve('.wrangler-video');
@@ -349,7 +354,7 @@ const quiz = S.extras?.quiz?.questions ?? [];
 ok('…and a quiz written from what the recording says, each question with the moment it is answered', quiz.length === 5 && quiz.every(q => q.options.length === 4 && q.t > 0) && !quiz.some(q => /planet/i.test(q.q)), quiz.map(q => q.q));
 
 /* ── 5 · The transcript ── */
-await page.reload({ waitUntil: 'networkidle' });
+await reloadStudio(page);
 ok('the editor opens on the transcript — the main way to edit — beside the player, inspector, assistant and timeline', (await page.getByTestId('vs-transcript').count()) === 1 && (await page.getByTestId('vs-preview').count()) === 1 && (await page.getByTestId('vs-assistant').count()) === 1 && (await page.getByTestId('vs-timeline').count()) === 1);
 await openPanel(page, 'media');
 ok('…the media list holds the long video and every Short', (await page.locator('[data-media]').count()) >= 5, await page.getByTestId('vs-media').innerText());
@@ -413,7 +418,7 @@ ok('…the timeline shows the picture as a filmstrip, the words, the Shorts and 
     .map(w => ({ op: 'cut.add', s: Math.round((w.s - 0.04) * 100) / 100, e: Math.round((w.e + 0.04) * 100) / 100, reason: 'Many cuts (test)' }));
   const many = await v('edit', { projectId: PID, baseVersion: base0.docVersion, ops: extra, note: 'many cuts' });
   ok('(twenty more cuts in the first minute and a half)', many.success && extra.length >= 15, { n: extra.length, many: many.error });
-  await pv.goto(`${B}/video-studio/${PID}`, { waitUntil: 'networkidle' });
+  await pv.goto(`${B}/video-studio/${PID}`, { waitUntil: 'load' }); await studioReady(pv);
   await pv.getByTestId('vs-play').waitFor({ timeout: 15_000 });
   await pv.waitForTimeout(1500);
   /* What a viewer would notice: the element on screen waiting for data, or
@@ -504,7 +509,7 @@ ok('…the timeline shows the picture as a filmstrip, the words, the Shorts and 
   await pctx.close();
   ok('(the proxy is put back as it was)', await putProxy(fs.readFileSync(proxyFile), 'video/mp4'));
   await v('goto_version', { projectId: PID, version: base0.docVersion });
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
 }
 if (process.env.STOP_AFTER === 'player') { await br.close(); console.log(`\n${out.filter(l => l.startsWith('PASS')).length} passed, ${failures} failed`); stop(); process.exit(failures ? 1 : 0); }
 await openPanel(page, 'transcript');
@@ -607,7 +612,7 @@ await page.getByTestId('vs-search').fill('');
   ok('…and a save that fails is rolled back on screen with a message', gone && back && /Saving is switched off for this test\. It has been undone on screen/.test(await page.getByTestId('vs-assistant').innerText()), { gone, back });
   await page.unroute(videoApi);
   await v('edit', { projectId: PID, baseVersion: d6.docVersion, ops: [{ op: 'cut.set', id: chipId, state: 'proposed' }, { op: 'cut.set', id: c2, state: 'proposed' }], note: 'test: back to proposed' });
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await openPanel(page, 'transcript');
   await page.getByTestId('vs-transcript').waitFor({ timeout: 20_000 });
 }
@@ -642,7 +647,7 @@ await page.getByTestId('vs-search').fill('');
   await page.waitForTimeout(800);
   ok('…"Quick Short" makes a Short from the selection, framed automatically (never a bare centre crop), and opens it', !!added && added.framing?.strategy === 'auto' && (await page.getByTestId('vs-composition').innerText()).includes(`Short ${S1.doc.clips.length}`), { added, label: await page.getByTestId('vs-composition').innerText() });
   if (added) await v('edit', { projectId: PID, baseVersion: S1.docVersion, ops: [{ op: 'clip.remove', id: added.id }], note: 'test: remove the new composition' });
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await page.getByTestId('vs-timeline').waitFor({ timeout: 20_000 });
 
   /* ── The Shorts wizard ── */
@@ -704,7 +709,7 @@ await page.getByTestId('vs-search').fill('');
     await page.keyboard.press('Escape');
     await page.setViewportSize(vp);
     if (made) { const W2 = await v('get', { projectId: PID }); await v('edit', { projectId: PID, baseVersion: W2.docVersion, ops: [{ op: 'clip.remove', id: made.id }], note: 'test: remove the wizard Short' }); }
-    await page.reload({ waitUntil: 'networkidle' });
+    await reloadStudio(page);
     await page.getByTestId('vs-timeline').waitFor({ timeout: 20_000 });
   }
 
@@ -771,7 +776,7 @@ await page.getByTestId('vs-search').fill('');
   for (let i = 0; i < 30; i++) { B5 = await at(); if (B5.docVersion > B4.docVersion) break; await sleep(300); }
   ok('"Remove this section" cuts that phrase from the video', B5.doc.cuts.some(c => c.by === 'you' && /^Removed “/.test(c.reason) && c.state === 'approved'));
   await v('goto_version', { projectId: PID, version: B0.docVersion });
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await page.getByTestId('vs-transcript').waitFor({ timeout: 20_000 });
 }
 
@@ -840,11 +845,11 @@ await page.getByTestId('vs-search').fill('');
   ok('ticked platforms each get their own post — separate text per platform, X within 280 characters', Object.values(postsNow).every(Boolean) && new Set(Object.values(postsNow)).size >= 2 && postsNow.x.length <= 280, postsNow);
   await page.locator('[data-pub="summary"] textarea').fill('My own summary, typed by hand.');
   await page.waitForTimeout(1600);
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await page.locator('#vs-publish').scrollIntoViewIfNeeded();
   ok('…and everything written is kept with the video: there after a reload', /Written from the video/.test(await page.locator('[data-pub="title"] textarea').inputValue()) && (await page.locator('[data-pub="summary"] textarea').inputValue()) === 'My own summary, typed by hand.' && !!(await page.locator('[data-post="x"] textarea').inputValue()));
   await v('goto_version', { projectId: PID, version: V0 });
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await page.getByTestId('vs-transcript').waitFor({ timeout: 20_000 });
 }
 
@@ -1066,7 +1071,7 @@ ok('…and renders again', reOut.version > outBefore.version && !reOut.stale, re
 
 /* ── Design a thumbnail, on screen ── */
 {
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   const row = page.getByTestId('vs-board-row').filter({ has: page.locator('[data-act="duplicate"]') }).first();
   const oid = await row.getAttribute('data-output');
   await row.locator('[data-act="design-thumb"]').click();
@@ -1212,7 +1217,7 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
 
 /* ── Reuse: posts, an article and emails; the quiz on screen ── */
 {
-  await page.reload({ waitUntil: 'networkidle' });
+  await reloadStudio(page);
   await openPanel(page, 'reuse');
   await page.getByTestId('vs-reuse').waitFor({ timeout: 10_000 });
   ok('the quiz is on the Reuse tab, downloadable', (await page.getByTestId('vs-quiz').locator(':scope > li').count()) === 5 && (await page.locator('[data-act="quiz-csv"]').count()) === 1);
