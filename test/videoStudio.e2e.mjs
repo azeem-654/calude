@@ -1132,7 +1132,7 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
 
 /* ── The assistant, undo and redo ── */
 {
-  await page.goto(`${B}/video-studio/${PID}?tab=assistant`, { waitUntil: 'networkidle' });
+  await page.goto(`${B}/video-studio/${PID}?tab=assistant`, { waitUntil: 'load' }); await studioReady(page);
   await page.getByTestId('vs-command').fill('Make captions smaller');
   await page.getByTestId('vs-command').press('Enter');
   await page.waitForTimeout(2000);
@@ -1312,7 +1312,7 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
 /* ── 18 · Reopen ── */
 {
   const p2 = await ctx.newPage();
-  await p2.goto(`${B}/video-studio/${PID}?tab=shorts`, { waitUntil: 'networkidle' });
+  await p2.goto(`${B}/video-studio/${PID}?tab=shorts`, { waitUntil: 'load' }); await studioReady(p2);
   await p2.getByTestId('vs-shorts').waitFor({ timeout: 15_000 });
   const re = await v('get', { projectId: PID });
   ok('18 · reopening keeps every edit: the moved Short, the approved cut, the caption size, the sound and the music', Math.abs(re.doc.clips.find(c => c.id === target.id).s - edited.s) < 0.01 && re.doc.cuts.find(c => c.id === propId)?.state === 'approved' && re.doc.captions.short.size < 1 && re.doc.audio.denoise === 'light' && re.doc.music?.source === 'upload');
