@@ -137,6 +137,17 @@
     "staging": {
       "name": "crmpro-staging",
 
+      /* Smart Placement, on the testing site only, to measure before live
+         (owner's call, 2026-12-03). Screens like Medical billing make several
+         database trips in a row, each a crossing to wherever D1 lives; run
+         near the database, those crossings are short and only the one reply
+         travels. Cloudflare places the Worker only where its own measurements
+         say it is faster, and needs steady traffic to decide.
+         Here it also moves the static files: `run_worker_first` below sends
+         every request through the Worker. Live does not, so its pages would
+         not pay that; compare the screens' data, not the first page load. */
+      "placement": { "mode": "smart" },
+
       "d1_databases": [
         {
           "binding": "DB",

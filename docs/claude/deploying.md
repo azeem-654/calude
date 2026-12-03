@@ -34,6 +34,13 @@ ask for that. Promotion to `main` is the step that waits for them.
 | `staging` | `staging.yml`, on push | `crmpro-staging` | `crmpro-staging` | testing.protectedcentral.com |
 | `main` | `deploy.yml`, on push | `crmpro` | `crmpro` | app.protectedcentral.com, protectedcentral.com |
 
+**Smart Placement is on for `crmpro-staging` only** (`env.staging.placement`
+in `wrangler.jsonc`, 2026-12-03), to see whether running the Worker near D1
+makes the data-heavy screens faster before live gets it. On staging it also
+moves the static files (`run_worker_first`), so compare how fast screens get
+their data, not the first page load. Moving it to live is the owner's call:
+add the same `placement` at the top level.
+
 Both typecheck, build, apply D1 migrations and then deploy — migrations first,
 so a Worker can never reach a database that lacks a column it expects. Staging
 also runs `test:moderation`, `test:prospects`, `test:domains`, `test:hosts`, `test:intake`, `test:design` and `test:autopilot` (among others); the live deploy does not,
