@@ -1171,7 +1171,10 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
   await page.waitForTimeout(4000);
   const d = await v('get', { projectId: PID });
   const said = await page.getByTestId('vs-assistant').innerText();
-  ok('"remove the background noise … and also add music to all the videos" does both', d.doc.audio.denoise === 'strong' && d.doc.music?.applyTo === 'all' && !/can't|cannot|not able/i.test(said.split('\n').slice(-4).join(' ')), { audio: d.doc.audio, music: d.doc.music?.title, said: said.slice(-300) });
+  /* "completely" asks for AI voice isolation, `max` (commands.ts, 2026-11: RNNoise
+     at strong left 35–40% of a loud room). This check expected `strong` from
+     before that level existed. */
+  ok('"remove the background noise completely … and also add music to all the videos" does both', d.doc.audio.denoise === 'max' && d.doc.music?.applyTo === 'all' && !/can't|cannot|not able/i.test(said.split('\n').slice(-4).join(' ')), { audio: d.doc.audio, music: d.doc.music?.title, said: said.slice(-300) });
   ok('…and every video says it needs rendering again', d.outputs.every(o => o.stale), d.outputs.map(o => o.stale));
   ok('…by searching the library for that mood', openverse.state.searches.some(q => /upbeat/.test(q)), openverse.state.searches);
 }
@@ -1180,9 +1183,14 @@ ok('15 · the Shorts and the long video are in the Content Library, with statuse
 {
   await openPanel(page, 'audio');
   /* The command's version reaches the page with the next poll. */
-  let audio = '';
-  for (let i = 0; i < 20 && !/Strong/.test(audio); i++) { audio = await page.getByTestId('vs-audio-panel').innerText().catch(() => ''); if (!/Strong/.test(audio)) await sleep(500); }
-  ok('the Audio panel shows the noise level chosen, voice clarity and loudness — and says they are heard in the render', /Strong/.test(audio) && /Voice clarity/.test(audio) && /Even loudness/.test(audio) && /applied when the videos render/.test(audio), audio.slice(0, 400));
+  const maxOn = () => page.locator('[data-denoise="max"]').getAttribute('aria-checked').catch(() => null);
+  for (let i = 0; i < 20 && (await maxOn()) !== 'true'; i++) await sleep(500);
+  const audio = await page.getByTestId('vs-audio-panel').innerText().catch(() => '');
+  /* Since the live preview (2026-11) the panel says where each setting is
+     heard — in the player now, or in the made video — not "applied when the
+     videos render", which this check looked for before. */
+  const where = await page.getByTestId('vs-live-sound').innerText().catch(() => '');
+  ok('the Audio panel shows the noise level chosen, voice clarity and loudness — and says where they are heard', (await maxOn()) === 'true' && /Maximum \(AI\)/.test(audio) && /Voice clarity/.test(audio) && /Even loudness/.test(audio) && /in the player|made video/.test(where), { max: await maxOn(), where, audio: audio.slice(0, 300).replace(/\n/g, ' | ') });
   ok('…with Audio effects as rows: Studio Sound, and "Lower audio of other layers" (the music is ducked under speech)', /Studio Sound/.test(audio) && /Lower audio of other layers/.test(audio) && (await page.locator('[data-effect="duck"] [role="switch"]').getAttribute('aria-checked')) === 'true', audio.slice(0, 400));
   await page.locator('[data-denoise="light"]').click();
   /* Saved within a few seconds (a local wrangler restart just before can hold the save up); a click that never saves still fails. */
