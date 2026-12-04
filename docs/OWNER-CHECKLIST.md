@@ -1340,12 +1340,13 @@ the phone layout is live, run *Build phone apps* with **server: testing** and
 install that .apk to try it on your phone (never upload that one), then
 **server: live**, version code **3**, for Play.
 
-**2026-12-04 — next update, and an "easy to understand?" audit.** The app
-shows whatever is live, so the phone layout reaches your phone when you
-promote testing to live; build 3 for Play keeps the shell current (and is
-needed for push alerts). Paste **`docs/audit/LOCAL-SESSION-PLAY-UPDATE-BRIEF.md`**
-into a local session: it previews the layout on your phone, asks you before
-the promote, then uploads build 3 to Internal testing. Afterwards paste
+**2026-12-04 — testing promoted to live (you asked), then build 3 and an
+"easy to understand?" audit.** Everything on testing is live except the
+incubator (`docs/INCUBATOR.md`, still switched off on live). The app shows
+whatever is live, so your phone already has the phone layout; build 3 for
+Play keeps the shell current (and is needed for push alerts). Paste
+**`docs/audit/LOCAL-SESSION-PLAY-UPDATE-BRIEF.md`** into a local session: it
+checks live matches testing, then uploads build 3 to Internal testing. Afterwards paste
 **`docs/audit/LOCAL-SESSION-SIMPLICITY-AUDIT-BRIEF.md`** into a fresh one: a
 first-time customer's run on live, after the AppSumo refund that said the app
 is hard to understand. Have the customer's exact refund words ready.
