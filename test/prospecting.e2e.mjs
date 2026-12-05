@@ -199,12 +199,10 @@ let listId = '';
 {
   const { ctx, page } = await signIn(1280);
 
-  /* The nav: under Customers. */
-  /* Hover, not click: a mouse opens the panel on pointerenter, and a click after it would close it again. */
-  await page.locator('[data-nav-group="customers"]').hover();
-  const menu = page.getByRole('menu', { name: 'Customers' });
-  const item = menu.getByRole('menuitem', { name: /Prospecting/ });
-  ok('AI Prospecting is in the nav, under Customers', await item.isVisible() && /AI Prospecting/.test(await item.innerText()), await menu.innerText().catch(() => ''));
+  /* The nav: a pill of its own on the top bar, beside AI Autopilot (it left
+     the Customers menu for the bar; test:isolation checks the pill is lit). */
+  const item = page.locator('header').getByRole('link', { name: /AI Prospecting/ }).first();
+  ok('AI Prospecting is on the top bar', await item.isVisible(), await page.locator('header').innerText().catch(() => ''));
   await item.click();
   await page.waitForURL(/\/prospecting$/);
   const h1 = page.getByRole('heading', { level: 1, name: 'AI Prospecting' });
