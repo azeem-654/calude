@@ -729,3 +729,188 @@ The owner's rules were checked against each proposal:
 
 **The owner's own sign-in:** the owner's account was signed out of this Chrome
 for the test. Sign in again at app.protectedcentral.com.
+
+---
+
+## Follow-up checks (2026-12-05)
+
+Run by a second local session, following
+`docs/audit/LOCAL-SESSION-SIMPLICITY-FOLLOWUP-BRIEF.md`. The owner chose all five
+parts. Part 1 ran in full. Part 2 was blocked by the Play app itself. The owner
+stopped the run before parts 3–5, after the TEST sign-up code had been sent.
+Nothing in the app was changed. Screenshots are `47`–`91` in
+`docs/audit/simplicity-2026-12/`.
+
+### Part 1 — exactly 1280 px and 390 px, dark and light
+
+**What ran:**
+- **Code:** live's own code, `origin/main` at **58526b83**, built locally.
+- **Server:** the real Worker (`wrangler dev --local`) with a freshly migrated
+  local D1.
+- **Browser:** headless Chromium 1255 (Playwright).
+- **Account:** a throwaway local account named "TEST", in the local D1 only.
+- **Screens:** the 10 screens from the brief, at **1280×800** and **390×844**,
+  in **dark** and **light**. Each screen was given 5 s to load, then measured
+  and captured.
+- **Data:** every list was empty. A Contacts table full of rows was not tested.
+
+**Is staging ahead of live for these screens?** Yes, by one commit.
+`git log origin/main..origin/staging -- src/components` shows only **`cac2f545`
+"Phone fixes: no 'No connection' while online (Android shell), top bar fits
+360px"**. It matters for Part 2.
+
+| Check | 1280 dark | 1280 light | 390 dark | 390 light |
+|---|---|---|---|---|
+| Screenshots | `47`–`56` | `59`–`68` | `71`–`80` | `81`–`90` |
+| Sideways overflow (`scrollWidth − clientWidth`) | 0 on all 10 | 0 on all 10 | 0 on all 10 | 0 on all 10 |
+| Elements past the right edge (outside a scroller) | 0 | 0 | 0 | 0 |
+| Text running out of its own box | 0 | 0 | 0 | 0 |
+| `pageerror` | 0 | 0 | 0 | 0 |
+| Console errors | 0 | 0 | 0 | 0 |
+| Widget form inputs (`58`, `70`) | **almost invisible**: dark field, no visible border, on a dark card | clear borders, readable | — | — |
+| Customers menu (`57`, `69`) | **still see-through**: "Good evening" shows through the menu | solid white, fine | — | — |
+| Left rail | fits beside the content (rail ends at x≈64, content starts at x≈90). 9 icons, still Contacts = "+", Inbox = phone, Reports = triangle | same | not shown | not shown |
+| Phone bottom bar covers a button (finding `46`) | — | — | **No**, once scrolled to the bottom of all 10 screens | **No** |
+
+**What the screenshots show:**
+
+- **Light mode works.** Every screen themes, and nothing is unreadable. The one
+  dark block left in light mode is the dashboard's "Your business, on AI
+  Autopilot" film card, which looks intentional (`59`).
+- **Faint grey text in both themes.** Small grey labels measure about
+  **2.2–3.0 : 1** contrast, below the 4.5 : 1 guideline for body text. The same
+  labels fail in both themes:
+  - the stat labels on Email campaigns ("TOTAL CAMPAIGNS", "TOTAL SENT", "AVG
+    OPEN RATE", "ACTIVE")
+  - "0 total contacts · 0 showing" and the email-health line on Contacts
+  - the grey subtitles under page titles ("Campaigns · Sequences ·
+    Automations", "Account · Email & SMS · Integrations")
+  - the warm-up units on Settings → Email & SMS ("emails/day", "reaches
+    50/day in 10 days")
+  - the film's chapter labels on the dashboard
+
+  The script also reported ratios near 1 : 1 on glass and gradient cards. Those
+  were checked by eye and are the script misreading the background, not real
+  problems.
+- **The welcome card covers content.** The "Welcome — your 7-day trial has
+  started" card sits over the page until it is closed:
+  - at 1280 it covers the right-hand Autopilot feature cards on the dashboard
+    (`47`)
+  - **at 390 it covers Create Campaign** (`73`) and the dashboard's "New
+    customers this week" tile (`81`)
+
+  So finding `46` has moved. The bottom bar no longer covers buttons, but on the
+  first visit this card does.
+- **The dashboard is still about 4,890 px tall at 1280**, about six screens.
+  It was 4,869 px in the first run.
+- **Settings → Email & SMS** looks the same in both themes: the paste box, then
+  the warm-up and port forms. Its 11 small number and time fields have very
+  faint outlines in both themes.
+
+### Part 2 — the Play app on the owner's phone
+
+**Not completed. The installed Play app is not usable as it is.** The owner
+reported this from the phone. No screenshots were taken.
+
+| Check | Result |
+|---|---|
+| First screen | Opens, but the owner could not tell which account was signed in (see below). |
+| Popups / banners in the first 10 s | **"No internet connection" appears about once a minute while the phone is online.** |
+| Tapping things | **Almost every tap leads to a "check your internet connection" message.** |
+| Account menu / Sign out | **The profile (account) button is pushed off the right edge of the top bar**, outside the phone's frame. So Sign out cannot be reached from there, and the owner could not see who was signed in. |
+| Jobs 1, 4, 6, 7, 9, 10 | Not run: the app could not be used. |
+
+**Both problems are already fixed on `staging`, but not in the Play build.**
+Commit `cac2f545` (2026-12-05) does two things:
+- **The banner:** it replaces the Android shell's error handling with
+  `ShellWebViewClient`. Capacitor's `errorPath` showed "No connection" for
+  *every* failed page load and every 4xx/5xx. Now it appears only for a real
+  network loss, other failures retry once, and the page shows the error code.
+- **The top bar:** it moves the cloud, deal-task, appointment and support
+  badges from the phone top bar into Menu → At a glance. That leaves New,
+  Notifications and Account in the corner, so Account fits at 360 px.
+
+Its own note says it **needs Android build 4**. Until that build is in Play, every
+Play user sees what the owner saw.
+
+### Parts 3 and 4 — sending email, the AppSumo tier
+
+**Not run. The owner stopped the run** after the TEST sign-up code was sent. No
+mailbox was connected, nothing was sent, and no AppSumo code was used.
+
+Seen on the way, on live:
+- **New since the first run: sign-up now has "Sign up with Google"** above the
+  email box. It loads about a second after the page, and pushes the email box
+  down as it appears, so a quick first click lands in the wrong place.
+- **The "code sent" message is still orange with a warning triangle, and "The
+  code sent to …" still overlaps the code boxes** (`91`, E6 item 6).
+
+### Part 5 — the delete flow's own findings
+
+The TEST account was never created, so this was **checked in live's code
+(58526b83), not in the browser**. `staging` has no changes to either file.
+
+| Finding | Still true on live? | Where |
+|---|---|---|
+| Delete is under Security & Privacy, not Profile | **Yes** | `src/components/Settings/SecurityCenter.tsx` ("Delete your account") |
+| Chrome autofills a saved email into "Type DELETE" | **Very likely.** The box has no `autoComplete="off"` and no `name`, so nothing stops autofill. | `SecurityCenter.tsx:410` |
+| "Current password" shown on a code-only account | **Yes.** The change-password panel always asks for the current password. It never reads `passwordSet`, which the delete box already uses. | `src/components/Settings/SecurityPanel.tsx:83` |
+
+### Changes to the ranking in Part E
+
+- **New, above E1: ship Android build 4 (from `staging`) to Play.** Today a
+  customer who installs the phone app sees "No internet connection" every
+  minute and cannot reach Sign out. That is worse than any of the "confusing"
+  findings, because the app looks broken, not just busy.
+- **E6 item 10** ("one help popup at a time") now also covers the **welcome
+  card**. It must not cover Create Campaign or dashboard tiles on the phone; let
+  it sit above the bottom bar's space, or show it once as a toast.
+- **E6 items 12 and 14** are confirmed as **dark-mode-only**. Light mode is
+  fine; fix the dark-theme menu background and input borders.
+- **Add to E6: faint grey labels.** Raise the muted grey text to at least
+  4.5 : 1 in both themes.
+- Nothing else in the ranking changes.
+
+### For the cloud session: what to fix
+
+Ready to paste. Most important first:
+
+1. **Release Android build 4 from `staging`** (`cac2f545`) to the Play
+   testing track, then promote it.
+   - Done looks like: the Play app shows no "No connection" banner while online.
+   - Tapping a screen opens it, with no connection message.
+   - The Account button is fully visible at 360–390 px, and Sign out works.
+   - Then the owner re-runs Part 2 of the follow-up brief.
+2. **Phone: the welcome card** ("Welcome — your 7-day trial has started")
+   covers Create Campaign and the dashboard tiles at 390 px. Keep it clear of
+   page buttons, or show it as a one-time toast.
+3. **Dark mode: the Customers dropdown** is see-through. Give it a solid
+   background.
+4. **Dark mode: the chat widget form's inputs** (Customer Support → Widgets →
+   New) have no visible border. Use the same border as in light mode.
+5. **Faint grey labels** (stat labels, page subtitles, Contacts counts, warm-up
+   units) are 2.2–3.0 : 1. Raise them to at least 4.5 : 1 in both themes.
+6. **The "Type DELETE" box** (`SecurityCenter.tsx:410`): add
+   `autoComplete="off"` and a non-email `name`.
+7. **The change-password panel** (`SecurityPanel.tsx`): when
+   `passwordSet` is false, show "Set a password" with no "Current password"
+   field.
+8. **Sign-up:**
+   - "We sent a six-digit code…" should be a green success message, not an
+     orange warning.
+   - "The code sent to …" must not overlap the code boxes.
+   - Reserve the space for "Sign up with Google" so the email box does not jump
+     when it loads.
+
+### Records made in this follow-up
+
+| Record | Where | State |
+|---|---|---|
+| A sign-in code requested for `aiautomationapp+audit2-1205@gmail.com` on live `/signup` | Owner's Gmail (one code email) | **Code never entered**, so no account should exist. To confirm: the owner signs back in and checks Sign-ups & trials for `audit2-1205`. |
+| Local account `test-audit@test.dev` ("TEST") | A scratch local D1 on this PC only | Never on live. It goes when the scratch folder is cleared. |
+
+- **Emails sent:** one sign-in code to the owner's own alias. No SMS. Nothing to
+  any contact.
+- **Deleted:** nothing, because no live record was made.
+- **The owner's own sign-in:** the owner's account was signed out of this
+  Chrome, with the owner's yes. Sign in again at app.protectedcentral.com.
