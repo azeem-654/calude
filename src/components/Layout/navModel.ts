@@ -15,7 +15,6 @@
  * The labels are the ones a customer would use. "Scheduling" and "Calendar"
  * side by side told nobody which was which; "Booking pages" and "Calendar" do.
  */
-import { getSession } from '../../services/auth';
 import { loadSubAccounts } from '../../services/tenancy';
 import { featureReady } from '../../services/features';
 import { canJoinAffiliate } from '../../services/nativeApp';
@@ -71,9 +70,11 @@ export interface NavItem {
 
 /** Whether the agency screens belong in this account's menus: the install
     owner always; anybody else once they run a workspace besides their own. */
-export function runsClients(isOwner: boolean): boolean {
+export function runsClients(isOwner: boolean, ownAccountId: string | null | undefined): boolean {
   if (isOwner) return true;
-  const own = getSession()?.user.accountId ?? '';
+  /* The caller passes its own id: this file is loaded by Protron's action
+     registry and its tests, which must not pull the session module in. */
+  const own = ownAccountId ?? '';
   try { return loadSubAccounts().some(a => a.id && a.id !== own); } catch { return false; }
 }
 

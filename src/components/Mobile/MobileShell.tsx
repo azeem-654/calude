@@ -141,7 +141,7 @@ function MenuSheet({ pathname, pulse, onClose, go }: { pathname: string; pulse: 
     items: [
       ...g.items
         .filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isOwner))
-        .filter(i => !(i.forAgencies && !runsClients(isOwner)))
+        .filter(i => !(i.forAgencies && !runsClients(isOwner, getSession()?.user.accountId)))
         .filter(i => i.path !== '/settings' && !(isOwner && OWNER_BLOCK.has(i.path)))
         .map(i => (i.path === '/' ? { ...i, path: '/?full=1', label: 'Full dashboard', icon: LayoutDashboard } : i)),
       ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: 'AI Prospecting', icon: Crosshair }] : []),

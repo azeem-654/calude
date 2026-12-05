@@ -17,12 +17,10 @@
  * Settings has finished that step, and a step whose data is later deleted goes
  * back to outstanding rather than staying ticked because a flag says so.
  */
-import { runsClients } from '../components/Layout/navModel';
-import { isInstallOwner } from './moderation';
 import { loadOnboarding } from './onboarding';
 import { isEmailConfigured } from './emailService';
 import { loadSettings } from './deliverability';
-import { activeBranding, activeAccount } from './tenancy';
+import { activeBranding, activeAccount, loadSubAccounts } from './tenancy';
 
 export type StepState = 'done' | 'todo' | 'partial';
 
@@ -171,7 +169,9 @@ export function setupSteps(facts: SetupFacts | null = null): SetupStep[] {
     },
     /* Branding is what an agency's clients see; a single business has no
        clients logging in, so the step is not theirs (audit E6-2). */
-    ...(!runsClients(isInstallOwner()) ? [] : [{
+    /* Read from the workspace list alone (more than their own one): this
+       file is loaded by tests and tools that have no session to ask. */
+    ...(loadSubAccounts().length <= 1 ? [] : [{
       id: 'brand',
       title: 'Put your name on it',
       why: 'The product name, logo and colour your clients see when they log in.',

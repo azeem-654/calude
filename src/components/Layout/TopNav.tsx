@@ -227,7 +227,7 @@ export default function TopNav() {
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   /* The agency screens, in the menus only for somebody who runs clients (navModel runsClients). */
-  const agencyWork = runsClients(isInstallOwner);
+  const agencyWork = runsClients(isInstallOwner, session?.user.accountId);
   const userCard = (
     <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
       <UserFace size={32} />

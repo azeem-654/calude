@@ -17,6 +17,7 @@ import {
   METERS, fetchAllowances, fill, formatLimit, isUnlimited, meterOf, onAllowances, type AllowanceView, type MeterId, type MeterReading,
 } from '../../services/allowances';
 import { featureReady } from '../../services/features';
+import { getSession } from '../../services/auth';
 import { runsClients } from '../Layout/navModel';
 import { isInstallOwner } from '../../services/moderation';
 
@@ -75,7 +76,7 @@ export default function UsageCard() {
   /* Video is in the incubator (`video-studio`): its meters are shown only where it is switched on. */
   /* A single business is not shown the allowances for running other
      businesses (audit E6-2); they are on its plan all the same. */
-  const agency = runsClients(isInstallOwner());
+  const agency = runsClients(isInstallOwner(), getSession()?.user.accountId);
   const groups = [...new Set(METERS.map(m => m.group))].filter(g => g !== 'Video' || featureReady('video-studio'));
 
   return (
