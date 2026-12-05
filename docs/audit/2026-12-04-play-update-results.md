@@ -1,0 +1,97 @@
+# Play update: local results (build 3, push alerts)
+
+Local session on the owner's Windows PC, 2026-12-05. Brief: `docs/audit/LOCAL-SESSION-PLAY-UPDATE-BRIEF.md`, on `staging` at `58526b8`. Work was done in the owner's Chrome: GitHub, Firebase, Cloudflare and Play Console, signed in as the owner.
+
+No secret values are in this file. Secret names only.
+
+**Not promoted again.** Nothing was pushed to `main` or `staging`. No code was changed.
+
+## Where it stands
+
+| Step | Status |
+|---|---|
+| 1. Pull | **Passed.** `staging` fast-forwarded to `58526b8`. The 2026-11-30 Play results were read from `origin/local/results`. |
+| 2. Live is testing, minus the incubator | **Passed.** See below. |
+| 3. New layout in the app on the phone | **Waiting on the owner.** It needs the owner's Android phone; nothing has been reported yet. |
+| 4. Push alerts | **Done**, with the owner's yes. Firebase project, GitHub secret and both Cloudflare secrets. See below. |
+| 5. Build 3 | **Passed.** Build phone apps #4: `main`, server live, android, `1.1` / code `3`. Signed, push flag on. |
+| 6. Upload to Internal testing | **Passed.** Release `1.1 (3)` is "Available to internal testers". It was released Dec 5, 11:31 AM. |
+| 7. Update on the phone, push test | **Waiting on the owner.** See "Still to check on the phone". |
+| 8. Left before the public Play Store | Listed below. Not started. |
+
+## Step 2: live matches testing, with the incubator off
+
+- **Commits:** `git rev-list --count origin/main..origin/staging` = **0**. `main` and `staging` are both `58526b8`.
+- **Deploy run:** GitHub Actions **Deploy to Cloudflare #418** on `main` succeeded. Its commit `58526b8` is `main`'s head.
+- **Checked in a desktop browser** at app.protectedcentral.com, 1536 wide, signed in as the owner (Azeem):
+  - **Floating Protron:** none. The only bottom-fixed buttons are "Report a bug or request a feature" and "Start Live Chat". The dashboard's own "Chat with Protron" box is part of AI Autopilot, not the floating panel.
+  - **`/video-studio`:** Media Library only. Screenshot: `play-update-2026-12/live-video-studio-media-library-only.jpg`.
+  - **Menus:** Customers, Sales, Marketing, Content and Workspace show no Reviews, Reputation, Jobs & revenue, Online shop or Medical billing.
+  - **"Shorts":** the only one on the dashboard is a business workspace *named* "Shorts" in the workspace switcher. It is not the feature.
+- **Brief vs code (no change needed).** The brief says "no floating Protron". In `src/services/features.ts`, plain `protron` is *not* in `REHEARSING`; it was released to live on 2026-11-13. Only `protron-live`, `protron-hands` and `protron-acts` are held back. Live showed no floating button anyway. If the floating support Protron is meant to appear on live, the cloud session may want to check why it didn't render for the owner.
+
+## Step 4: push alerts
+
+The owner chose to set them up before build 3. Every save got the owner's yes. The owner pasted all key material; this session never typed or read it.
+
+| What | Where | State |
+|---|---|---|
+| Firebase project | "Protected Central", ID `protected-central`, Spark (free). Gemini off, Google Analytics off. | Created |
+| Android app | `com.protectedcentral.app`, nickname "Protected Central" | Registered. PC Support was not added; it was retired 2026-12-03. |
+| `GOOGLE_SERVICES_JSON` | GitHub repo secret | Set |
+| `FCM_SERVICE_ACCOUNT` | Cloudflare Worker secret on **crmpro** and **crmpro-staging** | Set, type **Secret**, "Value encrypted" on both |
+
+- **No existing project.** No earlier Firebase project fitted. The account had 8 projects; `ghl-clone` and `ghl-clonee` have no apps, and none mentions protectedcentral.
+- **Live accepts the key.** Platform services on live (`/api/platform.php` `status`) reports `push-android: unchecked — FCM_SERVICE_ACCOUNT is set on this Worker`. That means the value parsed as a service-account key. iPhone push is still off; there is no Apple key yet.
+- **Incident, fixed the same session.** `FCM_SERVICE_ACCOUNT` was first saved on both Workers as a plain-text **Variable**, not a Secret. Cloudflare then showed "Update your Wrangler configuration…" with the value under `vars`.
+  - Two problems followed. The key was readable in the dashboard. And `wrangler.jsonc` has its own `vars`, so the next GitHub deploy would have dropped it.
+  - The owner deleted the Variable on both Workers and re-added it as a **Secret**, using the **same key** (owner's choice).
+  - **Residual risk:** the plain-text copy is still in each Worker's earlier version history, visible to anyone with access to the Cloudflare account.
+  - If that matters later: generate a new key in Firebase, save it as the Secret on both Workers, then delete the old key in Google Cloud → IAM → Service accounts → `firebase-adminsdk-…` → Keys.
+  - Nothing was added to `wrangler.jsonc`.
+
+## Steps 5 and 6: build 3 and the upload
+
+- **The run:** Build phone apps **#4**, on `main` at `58526b8`. Inputs: app customer, server **live**, platforms **android**, version name `1.1`, version code `3`. Green in 2m 10s.
+  - Note: the Run workflow form defaulted to branch `claude/gohighlevel-app-testing-5sNjJ`; it was switched to `main` by hand.
+- **Push flag:** the log has "Push alerts: on". The `.aab`'s `capacitor.config.json` user agent ends `(customer; android; push)`.
+- **Signed:** the upload-key step gave no warning. Gradle produced `app-release.apk`, not `-unsigned`. The `.aab` carries `META-INF/UPLOAD.SF` / `UPLOAD.RSA`.
+- **Server:** the `.aab` opens `https://app.protectedcentral.com`, not testing.
+- **Artifact:** `android-customer-live-1.1-3` (zip about 13.9 MB). The `.aab` is 7.1 MB.
+- **Play Console:** Protected Central → Internal testing → Create new release.
+  - Upload accepted as **3 (1.1)**; code 3 was free.
+  - Release name `1.1 (3)`. Notes (en-US): "Phone layout: Home, Support, Contacts, Menu; light and dark; faster screens."
+  - Play gave 2 warnings, no errors: no deobfuscation file, and no native debug symbols. Both are routine for this shell.
+  - Supported devices unchanged: 12,694 phones, 6,934 tablets.
+  - Saved and published. Screenshot: `play-update-2026-12/play-internal-testing-1.1-3.jpg`.
+- **PC Support:** not touched. It still has its 2026-11-30 internal-testing release, as before.
+- **Owner's instruction during the session:** after build 3 was green, the owner told this session to do the remaining steps on its own. That covered the download, the Play upload and Save and publish.
+
+## Still to check on the phone (owner)
+
+1. **Update the app.** Play → Protected Central → **Update**. It can take up to an hour after 11:31 AM; the 2026-11-30 opt-in link still works. Testers still see the temporary name "com.protectedcentral.app (unreviewed)" until the app is reviewed.
+2. **Walk the new layout (step 3):**
+   - The bottom bar reads Home / Support / Contacts / Menu.
+   - Menu → Appearance offers light, dark and match phone.
+   - Open a contact, then press the phone's Back: it should close the contact, not the app.
+   - Deals shows one stage at a time, with stage names above.
+   - Support opens the desk.
+   - If it looks like the old desktop page, close the app fully and reopen it.
+3. **Push test:**
+   - In the app, Settings → Platform services should show Android phone alerts as set.
+   - Close the app, then start a chat from the website widget. The phone should ring or buzz.
+4. **Note** whether Play showed any warning during the update.
+
+None of these is checked yet. The screenshots named in this file are kept on the owner's PC, in the `calude` checkout under `docs/audit/play-update-2026-12/`. They were not pushed: the owner asked for only this file on `local/results`.
+
+## Step 8: what is left before the public Play Store
+
+Nothing here was done.
+
+1. **App access:** the review account `review@protectedcentral.com` (it receives mail since 2026-11-30). The owner signs it up, then enters it under *App access* for the app.
+2. **Store set-up:** Target audience (18+), then submit Data safety (saved as a draft), then check the content rating.
+3. **Closed test:** 12+ testers for 14 days. This is the personal developer account rule.
+4. **Trader status:** declare by February 2027. Play Console shows the banner.
+5. **Earlier suggestions** from 2026-11-30, still open for the cloud session:
+   - Block and report in chats.
+   - A public account-deletion page.
