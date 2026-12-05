@@ -709,9 +709,9 @@ The owner's rules were checked against each proposal:
   page.
 - Afterwards the app's session check answered **401** and the tab returned to
   the sign-in page.
-- **Not checked from the owner side.** The owner's Sign-ups & trials list needs
-  the owner's own sign-in. Please look there once to confirm
-  `aiautomationapp+audit1205` is gone, and remove it there if it still shows.
+- **Checked from the owner side** after the owner signed back in. Sign-ups &
+  trials shows "New this week 0 · On trial 0", and `audit1205` appears nowhere
+  on the page. No screenshot was taken, because the page lists other customers.
 - The scratch CSV (`TEST-audit-contacts.csv`) was only in the session's temp
   folder.
 
