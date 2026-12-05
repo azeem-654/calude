@@ -100,7 +100,9 @@ export const GROUP_TITLE: Record<QuestionGroup, string> = {
   sending: 'Who it sends from',
   catalogue: 'Your products',
   store: 'Your store',
-  booking: 'Appointments',
+  /* It asks how people book *and* how they are contacted; "Appointments"
+     over "How should it contact people?" read as a mistake (audit E6-15). */
+  booking: 'Bookings and follow-up',
   handoff: 'What happens to the result',
   custom: 'A few details',
   brand: 'Your logo and feel',

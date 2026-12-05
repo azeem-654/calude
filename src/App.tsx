@@ -511,8 +511,10 @@ function SyncGate({ children }: { children: React.ReactNode }) {
         <LogoMark size={32} />
         <span style={{ fontSize: 22, fontWeight: 800, color: '#17191c', letterSpacing: '-0.03em' }}>{brand.appName}</span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#8a8f98', fontSize: 13, fontWeight: 500 }}>
-        <Loader size={15} className="spin" /> Loading your workspace…
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#64748b', fontSize: 13, fontWeight: 500 }}>
+        {/* A page for the public (a booking page, a shop, a form) is not the
+            visitor's workspace, and saying so confused them (audit E6-13). */}
+        <Loader size={15} className="spin" /> {/^\/(book|shop|f|p)(\/|$)/.test(window.location.pathname.replace(import.meta.env.BASE_URL.replace(/\/$/, ''), '')) ? 'Loading…' : 'Loading your workspace…'}
       </div>
     </div>
   );

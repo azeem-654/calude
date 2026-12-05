@@ -43,11 +43,10 @@ export interface DescribeValue {
   pickedKeys?: string[];
 }
 
-export default function Describe({ value, onChange, onError }: {
+export default function Describe({ value, onChange, onError, carried = false }: {
   value: DescribeValue;
   onChange: (v: DescribeValue) => void;
-  onError: (msg: string) => void;
-}) {
+  onError: (msg: string) => void; carried?: boolean; }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -109,10 +108,23 @@ export default function Describe({ value, onChange, onError }: {
   return (
     <div style={{ display: 'grid', gap: 22 }}>
       <div>
-        <h2 className="wz-title">What would you like <span className="wz-accent">AI Autopilot</span> to do?</h2>
-        <p style={{ margin: '9px 0 0', fontSize: 15, color: '#6b7280', lineHeight: 1.55, maxWidth: '60ch' }}>
-          Tell us the result you want. You don&rsquo;t need to know how to build it.
-        </p>
+        {/* Typed on the dashboard already: say so, rather than asking the
+            same question again over their own words (audit E6-15). */}
+        {carried ? (
+          <>
+            <h2 className="wz-title">Here is what you asked <span className="wz-accent">AI Autopilot</span> to do</h2>
+            <p style={{ margin: '9px 0 0', fontSize: 15, color: '#6b7280', lineHeight: 1.55, maxWidth: '60ch' }}>
+              From your dashboard. Add anything it should know, or press Continue.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="wz-title">What would you like <span className="wz-accent">AI Autopilot</span> to do?</h2>
+            <p style={{ margin: '9px 0 0', fontSize: 15, color: '#6b7280', lineHeight: 1.55, maxWidth: '60ch' }}>
+              Tell us the result you want. You don&rsquo;t need to know how to build it.
+            </p>
+          </>
+        )}
       </div>
 
       <div

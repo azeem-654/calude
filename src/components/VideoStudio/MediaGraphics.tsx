@@ -35,7 +35,7 @@ export default function MediaGraphics() {
       {error && <div className="vs-note bad">{error}</div>}
       {!items ? <p className="vs-sub"><Loader size={14} className="spin" /> Loading…</p>
         : !items.length && !error ? (
-          <div className="vs-card vs-empty">{kind === 'graphic' ? <>No graphics saved yet. Make one in the <Link to="/social-creator">Graphics Designer</Link> and press <b>Save to Media Center</b>.</> : 'No uploaded pictures yet. Pictures you upload while designing are kept here.'}</div>
+          <div className="vs-card vs-empty">{kind === 'graphic' ? <>No graphics saved yet. Make one in the <Link to="/social-creator">Graphics Designer</Link> and press <b>Save to Media Library</b>.</> : 'No uploaded pictures yet. Pictures you upload while designing are kept here.'}</div>
         ) : (
           <div className="vs-grid">
             {items.map(m => (

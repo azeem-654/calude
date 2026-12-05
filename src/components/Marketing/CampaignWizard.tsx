@@ -1,3 +1,4 @@
+import { activeAccount } from '../../services/tenancy';
 import { cachedMailboxes, hasSendRoute } from '../../services/mailboxStore';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -456,7 +457,7 @@ function StepBrief({ state, onChange }: { state: WizardState; onChange: (u: Part
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14, marginBottom: 20 }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Campaign name *</label>
-          <input value={state.name} onChange={e => onChange({ name: e.target.value })} placeholder="e.g. Summer Product Launch 2025"
+          <input value={state.name} onChange={e => onChange({ name: e.target.value })} placeholder="e.g. Spring offer"
             style={{ width: '100%', padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box' }} />
         </div>
       </div>
@@ -494,7 +495,7 @@ function StepBrief({ state, onChange }: { state: WizardState; onChange: (u: Part
             <Wand2 size={12} color="#17191c" /> What is this campaign about? *
           </label>
           <textarea value={state.concept} onChange={e => onChange({ concept: e.target.value, steps: [] })}
-            placeholder="e.g. We're launching TaskFlow, our new project management SaaS. It helps remote teams track tasks, deadlines and workloads in one place."
+            placeholder={briefExample()}
             rows={3}
             style={{ width: '100%', padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', resize: 'vertical', boxSizing: 'border-box', lineHeight: 1.5 }} />
           <p style={{ fontSize: 11, color: '#94a3b8', margin: '4px 0 0' }}>Be specific — the AI uses this to write personalized subject lines and email copy.</p>
@@ -1121,7 +1122,7 @@ function StepSenderSettings({ state, onChange }: { state: WizardState; onChange:
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Settings size={13} color="#17191c" />
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Sender profile</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Your email</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -1140,7 +1141,7 @@ function StepSenderSettings({ state, onChange }: { state: WizardState; onChange:
         {/* Inline add profile form */}
         {showAddForm && (
           <div style={{ padding: '16px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, marginBottom: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 12 }}>Add Sender Profile</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 12 }}>Add your email</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Display name *</label>
@@ -1193,15 +1194,15 @@ function StepSenderSettings({ state, onChange }: { state: WizardState; onChange:
           /* Empty — no authenticated senders configured */
           <div style={{ padding: '28px 20px', background: '#fafafa', border: '2px dashed #e2e8f0', borderRadius: 12, textAlign: 'center' }}>
             <div style={{ fontSize: 38, marginBottom: 10 }}>📭</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>No sender profiles yet</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Your email is not connected yet</div>
             <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 16px', lineHeight: 1.6 }}>
-              Add a sender profile here or configure email in <strong>Settings → Email &amp; SMS</strong>.
+              Add it here, or connect it in <strong>Settings → Email &amp; SMS</strong>.
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
               <button
                 onClick={() => setShowAddForm(true)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 20px', background: '#17191c', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={14} /> Add Sender Profile
+                <Plus size={14} /> Add your email
               </button>
               <button
                 onClick={() => { navigate('/settings?tab=email-sms'); }}
@@ -1896,14 +1897,14 @@ function StepReview({ state, counts, contacts, listAudience, listName, onLaunch 
             <div style={{ padding: '12px 14px', backgroundColor: '#fef9c3', borderRadius: 10, border: '1px solid #fde68a', marginBottom: 14, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
               <span style={{ fontSize: 18, flexShrink: 0 }}>⚠️</span>
               <div>
-                <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 700, color: '#92400e' }}>No email provider configured</p>
+                <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 700, color: '#92400e' }}>Your email is not connected yet</p>
                 <p style={{ margin: '0 0 8px', fontSize: 12, color: '#78350f', lineHeight: 1.5 }}>
-                  Go to <strong>Settings → Email & SMS</strong> and connect a mailbox — your own SMTP, or Brevo, Resend, SendGrid, Mailgun, Mailjet or Postmark — to send real emails.
+                  Connect your email in <strong>Settings → Email & SMS</strong> to send real emails.
                   You can still <strong>save this campaign as a draft</strong> now and activate it after setup.
                 </p>
                 <button onClick={() => { navigate('/settings?tab=email-sms'); }}
                   style={{ padding: '5px 12px', background: '#d97706', color: '#fff', border: 'none', borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                  Set up email provider →
+                  Connect your email →
                 </button>
               </div>
             </div>
@@ -1945,13 +1946,13 @@ function StepReview({ state, counts, contacts, listAudience, listName, onLaunch 
         )}
         <button onClick={handleLaunch} disabled={launching || !state.name || cannotSendNow}
           style={{ flex: 1, padding: 13, backgroundColor: (launching || !state.name || cannotSendNow) ? '#e2e8f0' : '#17191c', color: (launching || !state.name || cannotSendNow) ? '#94a3b8' : 'white', border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: (launching || !state.name || cannotSendNow) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          {launching ? <><Loader size={15} /> {isDemo ? 'Capturing to Demo Inbox…' : (hasProvider && sendTime === 'now' && !isSMS ? 'Sending…' : 'Launching…')}</> : <><Send size={16} /> {sendTime === 'now' ? (isDemo ? `Launch → Demo Inbox (${counts[state.audience]} emails)` : (isSMS ? `Send ${counts[state.audience]} texts now` : hasProvider ? `Launch & Send to ${counts[state.audience]} contacts` : 'Connect a mailbox to send')) : (cannotSendNow ? 'Connect a mailbox to schedule' : 'Schedule Campaign')}</>}
+          {launching ? <><Loader size={15} /> {isDemo ? 'Capturing to Demo Inbox…' : (hasProvider && sendTime === 'now' && !isSMS ? 'Sending…' : 'Launching…')}</> : <><Send size={16} /> {sendTime === 'now' ? (isDemo ? `Launch → Demo Inbox (${counts[state.audience]} emails)` : (isSMS ? `Send ${counts[state.audience]} texts now` : hasProvider ? `Launch & Send to ${counts[state.audience]} contacts` : 'Connect your email to send')) : (cannotSendNow ? 'Connect your email to schedule' : 'Schedule Campaign')}</>}
         </button>
       </div>
       {!state.name && <p style={{ fontSize: 12, color: '#f59e0b', textAlign: 'center', marginTop: 8 }}>⚠️ Add a campaign name in step 1 first</p>}
       {state.name && cannotSendNow && (
         <p style={{ fontSize: 12, color: '#92400e', textAlign: 'center', marginTop: 8 }}>
-          No mailbox can send yet. Save it as a draft, connect a mailbox in Settings → Email &amp; SMS, then send or schedule it.
+          Your email is not connected yet. Save it as a draft, connect your email in Settings → Email &amp; SMS, then send or schedule it.
         </p>
       )}
     </div>
@@ -1959,6 +1960,16 @@ function StepReview({ state, counts, contacts, listAudience, listName, onLaunch 
 }
 
 /* ─── Main Wizard ─── */
+/* The brief's example, about this business rather than a software launch
+   nobody here makes (audit E6-9: "TaskFlow… Summer Product Launch 2025"). */
+function briefExample(): string {
+  const a = activeAccount();
+  const biz = (a?.businessName || a?.name || '').trim();
+  const trade = (a?.industry || '').trim().toLowerCase();
+  const who = biz || (trade ? `our ${trade} business` : 'us');
+  return `e.g. A spring offer from ${who}: 10% off any job booked before the end of the month, for customers who have used us before.`;
+}
+
 export default function CampaignWizard({ contacts, onClose, onAdd, editCampaign, initialListId }: {
   contacts: Contact[];
   onClose: () => void;
@@ -2359,8 +2370,10 @@ export default function CampaignWizard({ contacts, onClose, onAdd, editCampaign,
                   },
                   {
                     id: 'scratch', icon: Edit3, tint: '#64748b',
-                    title: 'From scratch',
-                    blurb: 'A blank email and nothing in your way.',
+                    /* It opens the step-by-step writer, which starts with a
+                       one-line brief — not a blank email (audit E6-9). */
+                    title: 'Write it with a short brief',
+                    blurb: 'Say in a sentence what it is about, then write or edit every email yourself.',
                     act: () => setMode('template'),
                   },
                 ] as const).map(o => (

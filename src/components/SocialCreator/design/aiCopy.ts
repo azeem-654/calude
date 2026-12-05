@@ -69,7 +69,11 @@ Return ONLY JSON:
     if (guardFacts(v, facts)) (out as Record<string, unknown>)[k] = v;
     else refused.push(v);
   };
-  for (const k of want) take(k, L[k] ?? 60);
+  /* The renderer wraps and shrinks a headline or supporting line to its box
+     (render.ts fitText), so a few words over the asked-for length are drawn,
+     not cut: holding them to it ended a headline mid-thought at 42
+     characters ("…check this", audit E6-17). */
+  for (const k of want) take(k, (k === 'headline' || k === 'subhead') ? Math.round((L[k] ?? 60) * 1.5) : (L[k] ?? 60));
   if (wantOccasion) take('occasion', L.occasion ?? 28);
   if (wantPoints && Array.isArray(raw.points)) {
     const pts = (raw.points as unknown[]).map(p => clip(String(p ?? ''), L.point ?? 44)).filter(Boolean);

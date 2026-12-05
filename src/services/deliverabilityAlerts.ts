@@ -15,6 +15,7 @@ import type { Contact } from '../types';
 import { reputation, loadSettings, loadSuppression, listHygiene, checkBlacklists } from './deliverability';
 import { providerHealth, loadSeeds, placementSummary } from './warmup';
 import { loadEmailConfig, sendEmail } from './emailService';
+import { cachedMailboxes } from './mailboxStore';
 
 const ALERTS_KEY = 'crm_deliverability_alerts';
 const FIRED_KEY = 'crm_deliverability_alerts_fired';
@@ -31,6 +32,8 @@ export interface Alert {
   detail: string;
   /** What to actually do about it. */
   action: string;
+  /** Where it is put right, for the alert's Fix button. */
+  fix?: { label: string; to: string };
   at: string;
   read: boolean;
 }
@@ -201,12 +204,17 @@ export function evaluateRules(contacts: Contact[]): Candidate[] {
     });
   }
 
-  if (!settings.sendingDomain) {
+  /* Set-up advice about mail waits until there is mail to send: before any
+     mailbox exists these read as problems with something the customer has
+     not started (audit E6-4). */
+  const hasMailbox = cachedMailboxes().length > 0;
+  if (hasMailbox && !settings.sendingDomain) {
     out.push({
       rule: 'no-domain', severity: 'info',
       title: 'No sending domain configured',
       detail: 'Without it, SPF, DKIM and DMARC cannot be checked, and those are the foundation of reaching an inbox at all.',
       action: 'Set your sending domain in Settings → Email Deliverability, then press Check records.',
+      fix: { label: 'Set the domain', to: '/settings?tab=deliverability' },
     });
   }
 
@@ -243,12 +251,13 @@ export function evaluateRules(contacts: Contact[]): Candidate[] {
     });
   }
 
-  if (loadSeeds().length === 0) {
+  if (hasMailbox && loadSeeds().length === 0) {
     out.push({
       rule: 'no-seeds', severity: 'info',
       title: 'No seed mailboxes configured',
       detail: 'Without them there is no way to know whether your mail reaches the inbox or the spam folder — every other number describes only what the sending server did.',
       action: 'Add a Gmail, an Outlook and a Yahoo address in Warmup & providers.',
+      fix: { label: 'Add them', to: '/settings?tab=deliverability' },
     });
   }
 

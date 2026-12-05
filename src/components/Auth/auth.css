@@ -274,6 +274,11 @@
   line-height: 1.5;
   color: #92400e;
 }
+/* A code on its way is good news, said in green (audit 2026-12-05). */
+.au-notice.au-notice-ok { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+/* "The code sent to <a long address>" wrapped to two lines and, pinned to
+   the border, ran over the code boxes at 390px. Above the box instead. */
+.au-code .au-lbl { position: static; display: block; margin: 0 0 6px; padding: 0; background: none; text-align: center; overflow-wrap: anywhere; color: var(--au-muted); font-weight: 600; }
 .au-error { font-size: 12.5px; font-weight: 600; line-height: 1.5; color: #e5484d; text-align: center; }
 
 /* ── The panel ── */

@@ -12,9 +12,10 @@
  * is, and ends it. Nothing here is a mock — if it says the password changed,
  * the next sign-in needs the new one.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Shield, Check, AlertTriangle, LogOut, Loader, KeyRound } from 'lucide-react';
 import { getSession, setUserPassword, logout } from '../../services/auth';
+import { fetchSecurity } from '../../services/security';
 import { passwordProblem, passwordStrength } from '../../services/password';
 
 const CARD: React.CSSProperties = {
@@ -34,6 +35,18 @@ export default function SecurityPanel() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /* An account made by email code or Google has no password, and the server
+     sets one without a current password (routes/auth.ts set_password). Asking
+     for "Current password" there was a box nobody could fill (audit
+     2026-12-05). Unknown until the overview answers: assume there is one, the
+     safe way round. */
+  const [hasPassword, setHasPassword] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    void fetchSecurity().then(r => { if (alive && r.ok && r.overview) setHasPassword(r.overview.account.passwordSet); });
+    return () => { alive = false; };
+  }, []);
+  const needsCurrent = hasPassword;
 
   const strength = passwordStrength(next);
 
@@ -41,23 +54,24 @@ export default function SecurityPanel() {
     setMsg(null);
     const email = session?.user.email;
     if (!email) { setMsg({ ok: false, text: 'You are not signed in.' }); return; }
-    if (!current) { setMsg({ ok: false, text: 'Enter your current password.' }); return; }
+    if (needsCurrent && !current) { setMsg({ ok: false, text: 'Enter your current password.' }); return; }
 
     const problem = passwordProblem(next, { name: session.user.name, email });
     if (problem) { setMsg({ ok: false, text: problem }); return; }
     if (next !== confirm) { setMsg({ ok: false, text: 'The two new passwords do not match.' }); return; }
-    if (next === current) { setMsg({ ok: false, text: 'That is already your password.' }); return; }
+    if (needsCurrent && next === current) { setMsg({ ok: false, text: 'That is already your password.' }); return; }
 
     setBusy(true);
     /* The current password goes with the request and the server checks it.
        This used to be checked by signing in again from the browser, which the
        server never saw — so the endpoint itself would change a password for
        anybody who asked. */
-    const res = await setUserPassword(email, next, current);
+    const res = await setUserPassword(email, next, needsCurrent ? current : undefined);
     setBusy(false);
     if (res.ok) {
       setCurrent(''); setNext(''); setConfirm('');
-      setMsg({ ok: true, text: 'Password changed. Your next sign-in will need the new one.' });
+      setMsg({ ok: true, text: needsCurrent ? 'Password changed. Your next sign-in will need the new one.' : 'Password set. You can sign in with it, or by email code as before.' });
+      setHasPassword(true);
     } else {
       setMsg({ ok: false, text: res.error || 'Could not change the password.' });
     }
@@ -71,19 +85,23 @@ export default function SecurityPanel() {
             <KeyRound size={19} color="#17191c" />
           </div>
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', margin: 0 }}>Change your password</h3>
+            <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', margin: 0 }}>{needsCurrent ? 'Change your password' : 'Set a password'}</h3>
             <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0', lineHeight: 1.5 }}>
-              Your current password is checked before anything changes.
+              {needsCurrent
+                ? 'Your current password is checked before anything changes.'
+                : 'You sign in with an email code or Google. Add a password if you would like to sign in with one too.'}
             </p>
           </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 12 }}>
+          {needsCurrent && (
           <div style={{ gridColumn: '1/-1' }}>
             <label style={LABEL} htmlFor="pw-current">Current password</label>
             <input id="pw-current" type="password" autoComplete="current-password" value={current}
               onChange={e => setCurrent(e.target.value)} style={INPUT} placeholder="••••••••" />
           </div>
+          )}
           <div>
             <label style={LABEL} htmlFor="pw-new">New password</label>
             <input id="pw-new" type="password" autoComplete="new-password" value={next}
@@ -123,15 +141,15 @@ export default function SecurityPanel() {
           </div>
         )}
 
-        <button onClick={submit} disabled={busy || !current || !next || !confirm}
+        <button onClick={submit} disabled={busy || (needsCurrent && !current) || !next || !confirm}
           style={{
             display: 'flex', alignItems: 'center', gap: 7, marginTop: 16, padding: '9px 18px',
             border: 'none', borderRadius: 9, fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-            backgroundColor: (busy || !current || !next || !confirm) ? '#e2e8f0' : '#17191c',
-            color: (busy || !current || !next || !confirm) ? '#94a3b8' : 'white',
-            cursor: (busy || !current || !next || !confirm) ? 'not-allowed' : 'pointer',
+            backgroundColor: (busy || (needsCurrent && !current) || !next || !confirm) ? '#e2e8f0' : '#17191c',
+            color: (busy || (needsCurrent && !current) || !next || !confirm) ? '#94a3b8' : 'white',
+            cursor: (busy || (needsCurrent && !current) || !next || !confirm) ? 'not-allowed' : 'pointer',
           }}>
-          {busy ? <><Loader size={14} className="spin" /> Changing…</> : <>Change password</>}
+          {busy ? <><Loader size={14} className="spin" /> Saving…</> : <>{needsCurrent ? 'Change password' : 'Set password'}</>}
         </button>
       </div>
 

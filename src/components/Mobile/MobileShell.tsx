@@ -25,7 +25,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bug, CalendarCheck, ChevronRight, Cloud, CloudOff, Crosshair, Home, ListChecks, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
-import { NAV_GROUPS } from '../Layout/navModel';
+import { NAV_GROUPS, runsClients } from '../Layout/navModel';
 import { getSession, logout } from '../../services/auth';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../../services/theme';
 import { supportSummary, watchSupport, type SupportPulse } from '../../services/supportPulse';
@@ -141,6 +141,7 @@ function MenuSheet({ pathname, pulse, onClose, go }: { pathname: string; pulse: 
     items: [
       ...g.items
         .filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isOwner))
+        .filter(i => !(i.forAgencies && !runsClients(isOwner)))
         .filter(i => i.path !== '/settings' && !(isOwner && OWNER_BLOCK.has(i.path)))
         .map(i => (i.path === '/' ? { ...i, path: '/?full=1', label: 'Full dashboard', icon: LayoutDashboard } : i)),
       ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: 'AI Prospecting', icon: Crosshair }] : []),

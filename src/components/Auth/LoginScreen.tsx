@@ -4,7 +4,7 @@ import { track } from '../../services/funnel';
 import { solutionByKey } from '../../services/projectSolutions';
 import { inNativeApp } from '../../services/nativeApp';
 import { useEffect, useRef, useState } from 'react';
-import { Mail, ArrowRight, ArrowLeft, Loader, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { Mail, ArrowRight, ArrowLeft, Loader, AlertTriangle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { login, bootstrap, register, hasAnyUser, authStatus, requestLoginCode, verifyLoginCode, googleStart, lastSignIn, forgetSignIn, SIGNED_OUT_REASON, type LastSignIn } from '../../services/auth';
 import { activeBranding } from '../../services/tenancy';
 import { passwordProblem, passwordStrength } from '../../services/password';
@@ -148,6 +148,14 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
    * Worker's silence means, which is the correct answer.
    */
   const [google, setGoogle] = useState(false);
+  /* Whether the server has said if Google is on. Until it has, the button's
+     space is held (when this browser last saw it on), so the email box does
+     not jump down under a first click a second after the page draws (audit
+     2026-12-05). */
+  const [googleKnown, setGoogleKnown] = useState(false);
+  const googleGuess = (() => { try { return localStorage.getItem('pc_auth_google') !== '0'; } catch { return true; } })();
+  /* "We sent a code" is good news: green with a tick, not the warning style. */
+  const [noticeOk, setNoticeOk] = useState(false);
 
   /*
    * Sign-up proves the address before the account exists: the first press
@@ -188,7 +196,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
     /* Checked here so somebody who pressed the button with an empty box is told
        why, rather than watching a request fail for a reason they cannot see. */
     if (!to.includes('@')) { setError('Enter your email address.'); return; }
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true); setError(''); setNotice(''); setNoticeOk(false);
     const r = await requestLoginCode(to);
     setBusy(false);
     if (!r.ok) { setError(r.error); return; }
@@ -197,6 +205,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
        address has an account. On the sign-up form the person just typed their
        own address to make one, so it can simply say where the code went. */
     setNotice(mode === 'register' ? `We sent a six-digit code to ${to}. It expires in ten minutes — check spam if it is not there in a minute.` : r.message);
+    setNoticeOk(true);
   };
 
   const enterCode = async (typed = code) => {
@@ -254,6 +263,8 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
       setTestLogin(st.testLogin ?? null);
       /* Google refuses sign-in inside an app's web view; the email code and password remain. */
       setGoogle(st.google && !inNativeApp());
+      setGoogleKnown(true);
+      try { localStorage.setItem('pc_auth_google', st.google ? '1' : '0'); } catch { /* private window */ }
       /* No way to send a code yet: sign-up opens on the password form, and the
          code buttons are not drawn, rather than offering a path that can only
          answer "we cannot send codes". */
@@ -269,14 +280,14 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(''); setNotice(''); setBusy(true);
+    setError(''); setNotice(''); setNoticeOk(false); setBusy(true);
     try {
       if (mode === 'register') {
         const problem = signupProblem(name, email, password, confirm, agreed);
         if (problem) { setError(problem); return; }
         if (locked && regCode.length !== 6) { setError('Enter the six-digit code from your email.'); return; }
         const res = await register(email.trim(), password, name.trim(), regCode);
-        if (res.needsCode) { setRegStep('code'); setNotice(res.message || 'Check your email for a six-digit code.'); return; }
+        if (res.needsCode) { setRegStep('code'); setNotice(res.message || 'Check your email for a six-digit code.'); setNoticeOk(true); return; }
         if (res.ok) { onAuthed(); return; }
         setError(res.error || 'Could not create the account.');
         return;
@@ -294,7 +305,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
         if (res.code === 'already_initialised') {
           setMode('login');
           setPassword('');
-          setNotice('An owner account already exists on this server. Sign in with it below.');
+          setNotice('An owner account already exists on this server. Sign in with it below.'); setNoticeOk(false);
           return;
         }
         setError(res.error || 'Something went wrong.');
@@ -310,12 +321,12 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
   /** "Continue as …": straight to Google for a Google account, otherwise the
       address filled in and the cursor in the next box. */
   const continueAs = (r: LastSignIn) => {
-    setEmail(r.email); setError(''); setNotice('');
+    setEmail(r.email); setError(''); setNotice(''); setNoticeOk(false);
     if (r.method === 'google' && google) { void goToGoogle(r.email); return; }
     if (r.method === 'code') { setView('code'); return; }
     setTimeout(() => pwRef.current?.focus(), 0);
   };
-  const leaveCode = () => { setView('form'); setCodeStep('off'); setCode(''); setError(''); setNotice(''); };
+  const leaveCode = () => { setView('form'); setCodeStep('off'); setCode(''); setError(''); setNotice(''); setNoticeOk(false); };
 
   const creating = mode !== 'login';
   const [sitePlan] = useState(() => pendingPlan());
@@ -343,9 +354,9 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
       : mode === 'register' ? (plan ? `Create your account and “${planName}” is built for you straight away. 7 days free, no card needed.` : `Your own ${brand.appName} workspace in under a minute. No card needed.`)
         : plan ? `Sign in and “${planName}” is built for you straight away.` : brand.loginHeadline;
 
-  const noticeBox = notice && (
-    <div className="au-notice"><AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{notice}</span></div>
-  );
+  const noticeBox = notice && (noticeOk
+    ? <div className="au-notice au-notice-ok" role="status"><CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{notice}</span></div>
+    : <div className="au-notice"><AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{notice}</span></div>);
   const errorBox = error && <div className="au-error" role="alert">{error}</div>;
   /* The passwordless paths have no checkbox — that is the point of them — so
      the agreement is stated next to the buttons that act on it. The server
@@ -436,7 +447,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
                 {busy ? <Loader size={16} className="spin" /> : <>Sign in <ArrowRight size={15} /></>}
               </button>
               <span style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
-                <button type="button" className="au-link" onClick={() => { setCodeStep('off'); setCode(''); setNotice(''); setError(''); }}>Use a different address</button>
+                <button type="button" className="au-link" onClick={() => { setCodeStep('off'); setCode(''); setNotice(''); setNoticeOk(false); setError(''); }}>Use a different address</button>
                 <button type="button" className="au-link" disabled={busy} onClick={() => void sendCode()}>Send a new code</button>
               </span>
             </form>
@@ -479,13 +490,13 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
           The fastest way in for most people, so it is the first thing on the
           form rather than an afterthought under it. Only when the server says
           it will work (AuthStatus.google). */}
-      {mode !== 'setup' && !locked && google && (
-        <>
-          <button type="button" className="au-google" disabled={busy} onClick={() => void goToGoogle()}>
+      {mode !== 'setup' && !locked && (google || (!googleKnown && googleGuess && !inNativeApp())) && (
+        <div style={google ? undefined : { visibility: 'hidden' }} aria-hidden={google ? undefined : true}>
+          <button type="button" className="au-google" disabled={busy || !google} tabIndex={google ? undefined : -1} onClick={() => void goToGoogle()}>
             <GoogleG /> {mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
           </button>
           <div className="au-or">{quickSignup ? 'or with your email' : 'or'}</div>
-        </>
+        </div>
       )}
 
       {quickSignup ? (
@@ -515,13 +526,13 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
                 {busy ? <Loader size={16} className="spin" /> : <>Start my free trial <ArrowRight size={15} /></>}
               </button>
               <span style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
-                <button type="button" className="au-link" onClick={() => { setCodeStep('off'); setCode(''); setNotice(''); setError(''); }}>Use a different address</button>
+                <button type="button" className="au-link" onClick={() => { setCodeStep('off'); setCode(''); setNotice(''); setNoticeOk(false); setError(''); }}>Use a different address</button>
                 <button type="button" className="au-link" disabled={busy} onClick={() => void sendCode()}>Send a new code</button>
               </span>
             </form>
           )}
           {agreeLine}
-          <button type="button" className="au-aside-link" onClick={() => { setPwSignup(true); setCodeStep('off'); setCode(''); setError(''); setNotice(''); }}>
+          <button type="button" className="au-aside-link" onClick={() => { setPwSignup(true); setCodeStep('off'); setCode(''); setError(''); setNotice(''); setNoticeOk(false); }}>
             Prefer a password? Sign up with a password instead
           </button>
         </div>
@@ -548,7 +559,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
           {/* No reset-by-link: a code proves the mailbox the same way and signs
               them in, and Settings → Security then sets the new password. */}
           {mode === 'login' && (
-            <button type="button" className="au-aside" onClick={() => { setView('code'); setError(''); setNotice('Forgot it? Sign in with a code, then set a new password in Settings → Security.'); }}>
+            <button type="button" className="au-aside" onClick={() => { setView('code'); setError(''); setNotice('Forgot it? Sign in with a code, then set a new password in Settings → Security.'); setNoticeOk(false); }}>
               Forgot password?
             </button>
           )}
@@ -607,14 +618,14 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
                 onChange={e => setRegCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
             </label>
             <span style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
-              <button type="button" className="au-link" onClick={() => { setRegStep('form'); setRegCode(''); setNotice(''); setError(''); }}>
+              <button type="button" className="au-link" onClick={() => { setRegStep('form'); setRegCode(''); setNotice(''); setNoticeOk(false); setError(''); }}>
                 Change the address
               </button>
               <button type="button" className="au-link" disabled={busy} onClick={async () => {
                 setBusy(true); setError('');
                 const r = await register(email.trim(), password, name.trim());
                 setBusy(false);
-                if (r.needsCode) setNotice(r.message || 'A new code is on its way.'); else if (r.error) setError(r.error);
+                if (r.needsCode) { setNotice(r.message || 'A new code is on its way.'); setNoticeOk(true); } else if (r.error) setError(r.error);
               }}>
                 Send a new code
               </button>
@@ -640,11 +651,11 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
           <div className="au-or">or</div>
           <div className="au-alt">
             {mode === 'register' ? (
-              <button type="button" className="au-soft" disabled={busy} onClick={() => { setPwSignup(false); setError(''); setNotice(''); }}>
+              <button type="button" className="au-soft" disabled={busy} onClick={() => { setPwSignup(false); setError(''); setNotice(''); setNoticeOk(false); }}>
                 <Mail size={16} /> Use an instant sign-in code instead
               </button>
             ) : (
-              <button type="button" className="au-soft" disabled={busy} onClick={() => { setView('code'); setError(''); setNotice(''); }}>
+              <button type="button" className="au-soft" disabled={busy} onClick={() => { setView('code'); setError(''); setNotice(''); setNoticeOk(false); }}>
                 <Mail size={16} /> Email me an instant sign-in code
               </button>
             )}
@@ -661,7 +672,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
         <p className="au-switch">
           {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
           <button type="button" className="au-link"
-            onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setRegStep('form'); setRegCode(''); setPwSignup(!codes); setCodeStep('off'); setCode(''); }}>
+            onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setNoticeOk(false); setRegStep('form'); setRegCode(''); setPwSignup(!codes); setCodeStep('off'); setCode(''); }}>
             {mode === 'login' ? 'Create one' : 'Sign in'}
           </button>
         </p>

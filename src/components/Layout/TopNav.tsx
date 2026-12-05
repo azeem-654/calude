@@ -7,14 +7,14 @@ import CaptureMerger from './CaptureMerger';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Search, Mail, Bell, ChevronDown, ChevronLeft,
-  Share2, Star, Plus, Phone, Calendar as CalIcon, Send, TriangleAlert, Moon,
+  Share2, Star, Plus, Calendar as CalIcon, Send, Inbox, BarChart3, Moon,
   Settings as SettingsIcon, Building2, Check, ArrowLeftRight, LogOut, CreditCard, Sun,
   CheckCircle, XCircle, Info, BellOff, Crosshair, Sparkles, Users, Lock, ShieldCheck, LayoutGrid,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { featureReady } from '../../services/features';
 import CommandPalette from './CommandPalette';
-import { NAV_GROUPS, activeGroupId, isItemActive } from './navModel';
+import { NAV_GROUPS, activeGroupId, isItemActive, runsClients } from './navModel';
 import { watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { loadSubAccounts, activeAccount, switchAccount, activeBranding } from '../../services/tenancy';
 import { getSession, logout } from '../../services/auth';
@@ -201,8 +201,15 @@ export default function TopNav() {
       if (userRef.current && !userRef.current.contains(e.target as Node)) setUserOpen(false);
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
     };
+    /* Escape closes whichever menu is open (audit E6-12: the account menu
+       had no way out but a click elsewhere). */
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpenGroup(null); setAcctOpen(false); setUserOpen(false); setBellOpen(false);
+    };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, []);
 
   /* ⌘K / Ctrl-K anywhere in the app, which is where people reach for it. */
@@ -218,6 +225,19 @@ export default function TopNav() {
   }, []);
 
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  /* The agency screens, in the menus only for somebody who runs clients (navModel runsClients). */
+  const agencyWork = runsClients(isInstallOwner);
+  const userCard = (
+    <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <UserFace size={32} />
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#17191c' }}>{session?.user.name || 'User'}</div>
+        <div style={{ fontSize: 11.5, color: '#5c6066', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session?.user.email}</div>
+        <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isClient ? '#eceff9' : '#e9f4e6', color: isClient ? '#3e63dd' : '#3f9142', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isClient ? 'Client' : 'Agency'}</span>
+      </div>
+    </div>
+  );
 
   return (
     <header ref={navRef} className="app-header" data-fit="full" data-menu="0" style={{
@@ -251,8 +271,8 @@ export default function TopNav() {
             <ChevronDown size={13} color="#8a8f98" style={{ transform: acctOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s', flexShrink: 0 }} />
           </button>
           {acctOpen && (
-            <div style={{ position: 'absolute', top: 'calc(100% + 8px)', left: 0, background: '#fff', borderRadius: 16, padding: 6, minWidth: 250, zIndex: 300, boxShadow: '0 16px 40px -8px rgba(23,25,28,0.2)' }}>
-              <button onClick={() => { setAcctOpen(false); navigate('/agency'); }}
+            <div className="pc-menu" data-pc-menu="" style={{ position: 'absolute', top: 'calc(100% + 8px)', left: 0, background: '#fff', borderRadius: 16, padding: 6, minWidth: 250, zIndex: 300, boxShadow: '0 16px 40px -8px rgba(23,25,28,0.2)' }}>
+              {agencyWork && <button onClick={() => { setAcctOpen(false); navigate('/agency'); }}
                 style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 12px', border: 'none', background: location.pathname === '/agency' ? '#f0f1f3' : 'none', borderRadius: 12, cursor: 'pointer', textAlign: 'left', marginBottom: 4 }}>
                 <span style={{ width: 30, height: 30, borderRadius: 9, background: '#17191c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Building2 size={15} color="#fff" /></span>
                 <span style={{ flex: 1 }}>
@@ -260,7 +280,7 @@ export default function TopNav() {
                   <span style={{ display: 'block', fontSize: 11, color: '#8a8f98' }}>Manage all clients & billing</span>
                 </span>
                 <ArrowLeftRight size={13} color="#8a8f98" />
-              </button>
+              </button>}
               <div style={{ fontSize: 10, fontWeight: 700, color: '#b0b4ba', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '6px 12px 4px' }}>Switch workspace</div>
               <div style={{ maxHeight: 260, overflowY: 'auto' }}>
                 {accounts.map(a => (
@@ -327,7 +347,8 @@ export default function TopNav() {
              agencies included — out of the operator's. */
           const items = group.items
             .filter(i => !(i.agencyOnly && isClient))
-            .filter(i => !(i.ownerOnly && !isInstallOwner));
+            .filter(i => !(i.ownerOnly && !isInstallOwner))
+            .filter(i => !(i.forAgencies && !agencyWork));
           if (items.length === 0) return null;
           /* AI Prospecting has a pill of its own beside AI Autopilot, so the
              Customers pill is not lit as well while it is open. */
@@ -523,7 +544,7 @@ export default function TopNav() {
         {(() => {
           const folded = NAV_GROUPS
             .filter(g => g.id !== 'home' && g.id !== 'autopilot')
-            .map(g => ({ ...g, items: g.items.filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isInstallOwner)) }))
+            .map(g => ({ ...g, items: g.items.filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isInstallOwner)).filter(i => !(i.forAgencies && !agencyWork)) }))
             .filter(g => g.items.length > 0 || g.path);
           const open = openId === 'more';
           const on = folded.some(g => g.id === currentGroup) && !onProspecting;
@@ -681,8 +702,15 @@ export default function TopNav() {
             <span className="nav-shield-lock" aria-hidden><Lock size={10} strokeWidth={3} /></span>
           </button>
           {userOpen && (
-            <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, background: '#fff', borderRadius: 16, padding: 6, minWidth: 220, width: 300, maxWidth: 'calc(100vw - 24px)', zIndex: 300, boxShadow: '0 16px 40px -8px rgba(23,25,28,0.2)' }}>
-              <div style={{ margin: 4, padding: '12px 12px 10px', borderRadius: 12, background: 'linear-gradient(135deg, #0f172a, #1e1b4b)', color: '#e2e8f0' }}>
+            <div className="pc-menu" data-pc-menu="" role="menu" aria-label="Your account" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, background: '#fff', borderRadius: 16, padding: 6, minWidth: 220, width: 300, maxWidth: 'calc(100vw - 24px)', zIndex: 300, boxShadow: '0 16px 40px -8px rgba(23,25,28,0.2)' }}>
+              {/* Who is signed in comes first (audit E6-12); how the account
+                  is protected is one press further, under its own heading. */}
+              {userCard}
+              <details style={{ margin: '0 4px 4px' }}>
+                <summary style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 8px', borderRadius: 10, cursor: 'pointer', color: '#374151', fontSize: 13, fontWeight: 500, listStyle: 'none' }}>
+                  <ShieldCheck size={14} /> How we protect you
+                </summary>
+              <div style={{ margin: '4px 0 0', padding: '12px 12px 10px', borderRadius: 12, background: 'linear-gradient(135deg, #0f172a, #1e1b4b)', color: '#e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 800, color: '#fff' }}>
                   <ShieldCheck size={16} color="#4ade80" /> Protected by Protected Central
                 </div>
@@ -692,16 +720,9 @@ export default function TopNav() {
                   <li>Connected passwords and API keys are encrypted (AES-256-GCM) and never shown back.</li>
                   <li>Your session sits in a cookie page scripts cannot read; optional 2-step sign-in.</li>
                 </ul>
-                <NavLink to="/security" onClick={() => setUserOpen(false)} style={{ fontSize: 11.5, fontWeight: 700, color: '#a5b4fc', textDecoration: 'none' }}>How we protect you →</NavLink>
+                <NavLink to="/security" onClick={() => setUserOpen(false)} style={{ fontSize: 11.5, fontWeight: 700, color: '#a5b4fc', textDecoration: 'none' }}>Security &amp; privacy settings →</NavLink>
               </div>
-              <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                <UserFace size={32} />
-                <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#17191c' }}>{session?.user.name || 'User'}</div>
-                <div style={{ fontSize: 11.5, color: '#8a8f98', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session?.user.email}</div>
-                <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isClient ? '#eceff9' : '#e9f4e6', color: isClient ? '#3e63dd' : '#3f9142', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isClient ? 'Client' : 'Agency'}</span>
-                </div>
-              </div>
+              </details>
               <NavLink to="/billing" onClick={() => setUserOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderRadius: 10, textDecoration: 'none', color: '#374151', fontSize: 13, fontWeight: 500 }}>
                 <CreditCard size={14} /> Billing & subscription
               </NavLink>
@@ -789,14 +810,16 @@ export function IconRail() {
     ],
     /* Create */
     [
-      { icon: Plus, tip: 'Contacts', path: '/contacts', onClick: () => navigate('/contacts') },
+      /* Each icon is what it opens (audit E6-11: Contacts was a "+", the
+         Inbox a phone, Reports a warning triangle). */
+      { icon: Users, tip: 'Contacts', path: '/contacts', onClick: () => navigate('/contacts') },
       { icon: Send, tip: 'Email campaigns', path: '/marketing', onClick: () => navigate('/marketing') },
       { icon: CalIcon, tip: 'Calendar', path: '/calendar', onClick: () => navigate('/calendar') },
     ],
     /* Monitor */
     [
-      { icon: Phone, tip: 'Inbox', path: '/conversations', onClick: () => navigate('/conversations') },
-      { icon: TriangleAlert, tip: 'Reports', path: '/analytics', onClick: () => navigate('/analytics') },
+      { icon: Inbox, tip: 'Inbox', path: '/conversations', onClick: () => navigate('/conversations') },
+      { icon: BarChart3, tip: 'Reports', path: '/analytics', onClick: () => navigate('/analytics') },
       /* Reviews is in the incubator (2026-11-18): no button where it is not open. */
       ...(featureReady('reviews') ? [{ icon: Star, tip: 'Reviews', path: '/reputation', onClick: () => navigate('/reputation') }] : []),
     ],

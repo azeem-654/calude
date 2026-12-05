@@ -8,6 +8,7 @@
  * Autopilot film, charts and animations a cheap phone should not have to load
  * just to see whether anybody is waiting.
  */
+import { greetingName } from '../../services/greetingName';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Rocket, Search, Sparkles } from 'lucide-react';
@@ -35,7 +36,7 @@ export default function MobileHome() {
   const { pipelines, contacts } = useApp();
   const [pulse, setPulse] = useState<SupportPulse | null>(null);
   useEffect(() => watchSupport(setPulse), []);
-  const name = (getSession()?.user.name || '').trim().split(/\s+/)[0];
+  const name = greetingName();
   const now = new Date();
 
   const tasks = useMemo(() => taskSummary(pendingTasks(pipelines)), [pipelines]);

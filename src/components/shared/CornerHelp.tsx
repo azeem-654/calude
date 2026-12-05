@@ -48,7 +48,7 @@ import { desk } from '../../services/supportDesk';
 import { TROUBLE_EVENT } from '../../services/fieldGuard';
 import { NAV_GROUPS } from '../Layout/navModel';
 
-interface Chat { open: (view?: string) => void; features: () => string[]; online?: () => boolean | null }
+interface Chat { open: (view?: string) => void; features: () => string[]; online?: () => boolean | null; isOpen?: () => boolean }
 declare global { interface Window { ProtectedCentralChat?: Chat } }
 
 const OFF_KEY = 'pc_help_offer_off';
@@ -79,6 +79,29 @@ function useModalOpen(): boolean {
 }
 
 const dayKey = (path: string) => `pc_help_offered_${new Date().toISOString().slice(0, 10)}_${path}`;
+/* The dwell offer is made once per person, not once per screen per day: on
+   every page it read as nagging (audit E6-10). Trouble is still offered. */
+const onceKey = (email: string) => `pc_help_offered_once_${email.toLowerCase()}`;
+
+/** Something else is already asking for attention: the help panel, a menu. */
+function busyCorner(): boolean {
+  if (window.ProtectedCentralChat?.isOpen?.()) return true;
+  return !!document.querySelector('[data-pc-menu]');
+}
+
+/** Phone width, where a card in the corner sits on the page's own buttons. */
+function usePhone(): boolean {
+  const q = '(max-width: 700px)';
+  const [phone, setPhone] = useState(() => window.matchMedia?.(q).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setPhone(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
 
 export default function CornerHelp() {
   const session = getSession();
@@ -125,8 +148,9 @@ export default function CornerHelp() {
   useEffect(() => {
     if (isOwner || !onTrial) return;
     const path = loc.pathname;
+    const me = session?.user.email ?? '';
     let off = false;
-    try { off = localStorage.getItem(OFF_KEY) === '1' || localStorage.getItem(dayKey(path)) === '1'; } catch { /* private mode */ }
+    try { off = localStorage.getItem(OFF_KEY) === '1' || localStorage.getItem(dayKey(path)) === '1' || localStorage.getItem(onceKey(me)) === '1'; } catch { /* private mode */ }
     if (off) return;
     let spent = 0;
     let last = Date.now();
@@ -135,27 +159,43 @@ export default function CornerHelp() {
       if (document.visibilityState === 'visible') spent += now - last;
       last = now;
       if (spent < DWELL_MS) return;
+      /* Not over an open help panel or menu — one thing at a time. */
+      if (busyCorner()) return;
       window.clearInterval(timer);
-      try { localStorage.setItem(dayKey(path), '1'); } catch { /* shown once more tomorrow instead */ }
+      try { localStorage.setItem(dayKey(path), '1'); localStorage.setItem(onceKey(me), '1'); } catch { /* shown once more tomorrow instead */ }
       setOffer(o => o ?? { path, why: 'dwell' });
     }, 5_000);
     return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the person is fixed for the life of this component
   }, [isOwner, onTrial, loc.pathname]);
 
   const name = useMemo(() => screenName(loc.pathname), [loc.pathname]);
+  const phone = usePhone();
   const notices = acct?.notices ?? [];
-  const showOffer = !!offer && offer.path === loc.pathname && anything && !isOwner;
+  /* On a phone a plain message (the welcome, a note from the owner) is a
+     toast across the top that goes by itself, shown once: as a card in the
+     corner it sat on Create Campaign and the dashboard's tiles at 390px
+     (audit 2026-12-05). A message that wants an answer — a reply, a call, a
+     request to open the account — stays a card until it is answered. */
+  const toast = phone ? notices.find(n => (n.kind ?? 'notice') === 'notice') ?? null : null;
+  const cards = notices.filter(n => n !== toast);
+  /* One popup at a time: no offer of help while a message is showing. */
+  const showOffer = !!offer && offer.path === loc.pathname && anything && !isOwner && !cards.length && !toast;
+  const drop = (id: string) => setAcct(a => (a ? { ...a, notices: a.notices.filter(x => x.id !== id) } : a));
   if (modalOpen || (!notices.length && !showOffer)) return null;
 
   const openChat = (view: string) => { window.ProtectedCentralChat?.open(view); setOffer(null); };
 
   return (
+    <>
+    {toast && <NoticeToast key={toast.id} n={toast} onDone={() => drop(toast.id)} />}
+    {(cards.length > 0 || showOffer) && (
     <div style={{
       position: 'fixed', right: 16, bottom: 84, zIndex: 890, width: 'min(360px, calc(100vw - 32px))',
       display: 'grid', gap: 10,
     }}>
-      {notices.slice(0, 2).map(n => (
-        <NoticeItem key={n.id} n={n} onDone={() => setAcct(a => (a ? { ...a, notices: a.notices.filter(x => x.id !== n.id) } : a))} />
+      {cards.slice(0, phone ? 1 : 2).map(n => (
+        <NoticeItem key={n.id} n={n} onDone={() => drop(n.id)} />
       ))}
 
       {showOffer && (
@@ -199,9 +239,46 @@ export default function CornerHelp() {
         </div>
       )}
     </div>
+    )}
+    </>
   );
 }
 
+/**
+ * A plain message as a toast on a phone: under the top bar, the title and two
+ * lines, its link and a close; gone by itself after twelve seconds and marked
+ * read, so it is shown once. Tapping it holds it open.
+ */
+function NoticeToast({ n, onDone }: { n: Notice; onDone: () => void }) {
+  const [held, setHeld] = useState(false);
+  const close = () => void readNotice(n.id).then(onDone);
+  useEffect(() => {
+    if (held) return;
+    const t = window.setTimeout(close, 12_000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one timer per message
+  }, [held, n.id]);
+  return (
+    /* `pc-menu`: solid in the dark theme, not the cards' glass — the trial
+       bar showed through it. */
+    <div role="status" data-testid="notice-toast" className="pc-menu" onClick={() => setHeld(true)} style={{
+      ...CARD, position: 'fixed', zIndex: 890, left: 12, right: 12,
+      top: 'calc(env(safe-area-inset-top, 0px) + 66px)', padding: '10px 12px',
+      display: 'flex', gap: 10, alignItems: 'flex-start',
+    }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <b style={{ display: 'block', fontSize: 13.5, lineHeight: 1.35 }}>{n.title}</b>
+        {n.body && <p style={{ margin: '3px 0 0', fontSize: 12.5, lineHeight: 1.45, color: '#4b5563', display: '-webkit-box', WebkitLineClamp: held ? 12 : 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', whiteSpace: 'pre-line' }}>{n.body}</p>}
+        {n.link && (
+          <a href={n.link} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 6, fontSize: 12.5, fontWeight: 700, color: '#5b46e5' }}>
+            {n.linkLabel || 'Open'} →
+          </a>
+        )}
+      </div>
+      <button type="button" aria-label="Close this message" style={CLOSE} onClick={e => { e.stopPropagation(); close(); }}><X size={14} /></button>
+    </div>
+  );
+}
 
 /**
  * One message in the corner. A plain notice has its link; a message from

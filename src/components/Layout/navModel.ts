@@ -15,6 +15,8 @@
  * The labels are the ones a customer would use. "Scheduling" and "Calendar"
  * side by side told nobody which was which; "Booking pages" and "Calendar" do.
  */
+import { getSession } from '../../services/auth';
+import { loadSubAccounts } from '../../services/tenancy';
 import { featureReady } from '../../services/features';
 import { canJoinAffiliate } from '../../services/nativeApp';
 import {
@@ -58,6 +60,21 @@ export interface NavItem {
    * sub-account must not even see that the screen exists.
    */
   ownerOnly?: boolean;
+  /**
+   * For somebody who runs other businesses' accounts. Kept out of the menus of
+   * a single business until it has a client of its own (audit E6-1: a plumber
+   * met "Agency & clients" and "Affiliate program" on day one). Still found by
+   * search, which is how a single business that wants it gets there.
+   */
+  forAgencies?: boolean;
+}
+
+/** Whether the agency screens belong in this account's menus: the install
+    owner always; anybody else once they run a workspace besides their own. */
+export function runsClients(isOwner: boolean): boolean {
+  if (isOwner) return true;
+  const own = getSession()?.user.accountId ?? '';
+  try { return loadSubAccounts().some(a => a.id && a.id !== own); } catch { return false; }
 }
 
 export interface NavGroup {
@@ -161,11 +178,10 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'workspace',
     label: 'Workspace',
     items: [
-      { path: '/settings', label: 'Settings', desc: 'Profile, AI engine, integrations and branding', icon: SettingsIcon, aka: ['preferences', 'config', 'account'] },
-      { path: '/settings?tab=email-sms', label: 'Email & SMS setup', desc: 'Connect SMTP, Resend, Mailtrap or Twilio', icon: Send, aka: ['smtp', 'sending', 'provider', 'twilio', 'resend'] },
+      { path: '/settings', label: 'Settings', desc: 'Your email and SMS, profile, AI engine, integrations and branding', icon: SettingsIcon, aka: ['preferences', 'config', 'account', 'your email', 'email setup', 'smtp', 'sending', 'mailbox', 'twilio', 'sms setup'] },
       { path: '/billing', label: 'Plan & billing', desc: 'Your subscription, invoices and usage', icon: CreditCard, aka: ['invoice', 'subscription', 'payment'] },
-      { path: '/affiliate', label: 'Affiliate program', desc: 'Earn 40% of every payment from customers you refer, for as long as they pay', icon: BadgePercent, aka: ['affiliate', 'referral', 'commission', 'partner', 'earn', 'refer'] },
-      { path: '/agency', label: 'Agency & clients', desc: 'Every sub-account you run, in one place', icon: Building2, aka: ['sub-accounts', 'white label', 'clients'], agencyOnly: true },
+      { path: '/affiliate', label: 'Affiliate program', desc: 'Earn 40% of every payment from customers you refer, for as long as they pay', icon: BadgePercent, aka: ['affiliate', 'referral', 'commission', 'partner', 'earn', 'refer'], forAgencies: true },
+      { path: '/agency', label: 'Agency & clients', desc: 'Every sub-account you run, in one place', icon: Building2, aka: ['sub-accounts', 'white label', 'clients'], agencyOnly: true, forAgencies: true },
       { path: '/snapshots', label: 'Industry snapshots', desc: 'Choose and install the ready-made setup for each customer’s industry — HVAC, roofing, medical billing, e-commerce — without touching what they already have', icon: Layers, aka: ['snapshot', 'snapshots', 'industry', 'template', 'hvac', 'roofing', 'medical billing', 'ecommerce', 'setup', 'provisioning'], ownerOnly: true },
       { path: '/growth', label: 'Growth service', desc: 'Agreements, each customer’s lead-to-revenue ledger and performance-fee statements', icon: Handshake, aka: ['growth service', 'agreements', 'performance fee', 'statements', 'hvac', 'roofing', 'commercial terms'], ownerOnly: true },
       { path: '/signups', label: 'Sign-ups & trials', desc: 'Who signed up, how far they got, and a message or a kickoff call for them', icon: UserPlus, aka: ['signups', 'trial', 'customers', 'onboarding', 'kickoff', 'new users'], ownerOnly: true },

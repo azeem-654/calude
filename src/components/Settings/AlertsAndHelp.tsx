@@ -7,6 +7,7 @@
  * what to do — in that order.
  */
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Bell, BellOff, Check, Trash2, AlertTriangle, BookOpen, ChevronRight, Mail, MessageSquare,
 } from 'lucide-react';
@@ -133,6 +134,7 @@ function renderBody(line: string) {
 export default function AlertsAndHelp() {
   const { addNotification, contacts } = useApp();
   const [alerts, setAlerts] = useState<Alert[]>(() => loadAlerts());
+  const navigate = useNavigate();
   const [prefs, setPrefs] = useState<AlertPrefs>(() => loadPrefs());
   const [checking, setChecking] = useState(false);
   const [openGuide, setOpenGuide] = useState<string | null>('start');
@@ -223,6 +225,12 @@ export default function AlertsAndHelp() {
                   </div>
                   <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, lineHeight: 1.5 }}>{a.detail}</div>
                   <div style={{ fontSize: 11.5, color: INK, marginTop: 4, lineHeight: 1.5, fontWeight: 600 }}>→ {a.action}</div>
+                  {a.fix && (
+                    <button type="button" onClick={() => navigate(a.fix!.to)}
+                      style={{ marginTop: 6, padding: '5px 11px', border: 'none', borderRadius: 8, background: '#17191c', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
+                      {a.fix.label} →
+                    </button>
+                  )}
                   <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4 }}>{new Date(a.at).toLocaleString()}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>

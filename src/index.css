@@ -784,6 +784,18 @@ html[data-theme="dark"] .pc-plan-cta {
   box-shadow: 0 0 0 1px rgba(255, 106, 43, 0.28), 0 22px 46px -30px rgba(255, 106, 43, 0.6) !important;
 }
 
+/* Menus that open over the page are solid, not the cards' glass: "Good
+   evening" showed through the Customers switcher (audit 2026-12-05). The
+   doubled class out-ranks the card rule above. */
+html[data-theme="dark"] .app-shell .pc-menu.pc-menu { background: #f7ede9 !important; }
+/* A field's outline as visible as in light mode. Inverted, the light-mode
+   #e2e8f0 hairline came out as dark on a dark card and the widget form's
+   boxes vanished (audit 2026-12-05). Written dark so it draws light; a field
+   drawn with no border keeps none. */
+html[data-theme="dark"] .app-shell :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea):not([data-noinvert], [data-noinvert] *) {
+  border-color: rgba(0, 0, 0, 0.34) !important;
+}
+
 /* Keep the page scrollbar dark to match. */
 html[data-theme="dark"] *::-webkit-scrollbar-thumb {
   background: #3a3f46;
@@ -829,6 +841,26 @@ html:not([data-theme="dark"]) .app-shell :is(button, a):is(
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12), 0 6px 16px -8px rgba(16, 24, 40, 0.45) !important;
 }
 html:not([data-theme="dark"]):not([data-hero-top="1"]) .app-header { box-shadow: 0 1px 0 rgba(16, 24, 40, 0.06); }
+
+/*
+ * ── Small grey words readable in both themes (audit 2026-12-05) ──
+ *
+ * Stat labels, page subtitles, counts and units were written in #94a3b8,
+ * #9ca3af, #8a8f98 or #b0b4ba: 2.2–3.0 : 1 on white, under the 4.5 : 1 that
+ * body text needs, and no better through the dark theme's inversion. On the
+ * page (not the top bar, not the true-colour panels) they take #64748b —
+ * 4.8 : 1 on white, about 5.5 : 1 drawn dark. Icons are untouched: lucide
+ * sets `stroke`, not a style.
+ */
+.app-main :is(
+  [style*="color: rgb(148, 163, 184)"], [style*="color: rgb(156, 163, 175)"],
+  [style*="color: rgb(138, 143, 152)"], [style*="color: rgb(176, 180, 186)"]
+):not([data-noinvert], [data-noinvert] *, svg, svg *) {
+  color: #64748b !important;
+}
+/* Fields that held a number or a time sat behind a #e2e8f0 hairline, 1.2 : 1
+   — barely there in either theme (Settings → Email & SMS). */
+.pc-firm-fields :is(input:not([type="checkbox"], [type="radio"]), select) { border-color: #8792a2 !important; }
 
 /* ── Sidebar nav (hover states inline styles can't express) ── */
 .nav-item {

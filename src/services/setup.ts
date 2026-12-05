@@ -17,6 +17,8 @@
  * Settings has finished that step, and a step whose data is later deleted goes
  * back to outstanding rather than staying ticked because a flag says so.
  */
+import { runsClients } from '../components/Layout/navModel';
+import { isInstallOwner } from './moderation';
 import { loadOnboarding } from './onboarding';
 import { isEmailConfigured } from './emailService';
 import { loadSettings } from './deliverability';
@@ -167,7 +169,9 @@ export function setupSteps(facts: SetupFacts | null = null): SetupStep[] {
       detail: domain || 'Not set — mail will be sent unauthenticated',
       blocking: true,
     },
-    {
+    /* Branding is what an agency's clients see; a single business has no
+       clients logging in, so the step is not theirs (audit E6-2). */
+    ...(!runsClients(isInstallOwner()) ? [] : [{
       id: 'brand',
       title: 'Put your name on it',
       why: 'The product name, logo and colour your clients see when they log in.',
@@ -176,7 +180,7 @@ export function setupSteps(facts: SetupFacts | null = null): SetupStep[] {
       state: branded ? 'done' : 'todo',
       detail: branded ? (chosenName || businessName || 'Branded') : 'Still showing the default name',
       blocking: false,
-    },
+    } as SetupStep]),
     {
       id: 'contacts',
       title: 'Bring in your contacts',

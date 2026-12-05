@@ -1176,7 +1176,7 @@ export default function NewProject({ portfolios, onClose, onCreated, presetListI
                 <ProtronIntake p={intake} onManual={() => intake.setStep('manual')} />
               )}
               {phase === 'describe' && intake.step === 'manual' && (
-                <Describe value={describe} onChange={setDescribe} onError={m => addNotification(m, 'error')} />
+                <Describe value={describe} onChange={setDescribe} onError={m => addNotification(m, 'error')} carried={!!seedPrompt && describe.prompt.trim() === seedPrompt.slice(0, 4000).trim()} />
               )}
               {phase === 'understand' && (
                 <Understanding

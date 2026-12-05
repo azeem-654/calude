@@ -103,7 +103,9 @@ export function inferLifecycle(contact: Contact, deals: Deal[]): LifecycleStage 
   if (highIntent) return 'SQL';
   const engaged = acts.filter(a => a.type === 'email_opened' || a.type === 'link_clicked').length >= 2;
   if (engaged) return 'MQL';
-  if (acts.length > 0 || contact.status === 'prospect') return 'Lead';
+  /* A contact somebody marked "Lead" is a lead: calling them "Subscriber"
+     beside their own "Lead" status was two answers to one question (audit E6-8). */
+  if (acts.length > 0 || contact.status === 'prospect' || contact.status === 'lead') return 'Lead';
   return 'Subscriber';
 }
 

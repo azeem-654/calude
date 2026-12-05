@@ -97,8 +97,8 @@ export default function Questions({ screen, state, ws, files, answer, onFiles, o
     <div style={{ display: 'grid', gap: 24 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#8b93a3', letterSpacing: '0.05em' }}>
-            {index + 1} OF {total}
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b', letterSpacing: '0.05em' }}>
+            QUESTIONS {index + 1} OF {total}
           </span>
           <h2 className="wz-title" style={{ marginTop: 4 }}>{GROUP_TITLE[screen.group]}</h2>
         </div>

@@ -13,6 +13,7 @@ import { Toasts } from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
 import { isEmailConfigured } from '../../services/emailService';
 import { getSession } from '../../services/auth';
+import { greetingName } from '../../services/greetingName';
 import { onContentJobsChange, resumePendingGeneration, registerPublishApi } from '../../services/contentGen';
 import { sendToContact } from '../../services/contactEmail';
 import { runBehaviourTriggers, moveDealToStage, findDeal } from '../../services/contactDeals';
@@ -535,6 +536,7 @@ function StageBar({ stages, total }: {
 }
 
 /* ── Main dashboard ── */
+
 export default function Dashboard() {
   const { contacts, pipelines, appointments, reviews, campaigns, conversations, funnels, websites, videoProjects, socialPosts, addNotification, addSequence, addCampaign, addSocialPost, updatePipeline, updateAppointment, schedule, addContactTask, addContactActivity } = useApp();
   /* Visitors' bookings from the public page, which live on the server (audit H6). */
@@ -777,7 +779,7 @@ export default function Dashboard() {
   })();
   const scheduledToday = appointments.filter(a => a.date === todayKey && a.status === 'scheduled').length;
   const openDeals = allDeals.filter(d => (d.status ?? 'active') === 'active').length;
-  const firstName = (getSession()?.user.name || '').trim().split(/\s+/)[0];
+  const firstName = greetingName();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const animWinRate = useCountUp(Math.round((wonCount / Math.max(wonCount + activeCount, 1)) * 100), 1200);

@@ -144,7 +144,8 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, marginBottom: 18 }}>
           <Settings size={16} color="#d97706" style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, fontSize: 13, color: '#92400e' }}>
-            <strong>No mailbox can send yet.</strong> You can create and draft campaigns now — connect a mailbox (your own SMTP, or Brevo, Resend, SendGrid, Mailgun, Mailjet or Postmark) in{' '}
+            {/* One name for the thing to connect, here, in the wizard's step 3 and its review: "your email" (audit E6-3 — it had four). */}
+            <strong>Your email is not connected yet.</strong> You can create and draft campaigns now — connect your email in{' '}
             <button onClick={() => navigate('/settings?tab=email-sms')} style={{ border: 'none', background: 'none', color: '#17191c', fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 13, textDecoration: 'underline', textUnderlineOffset: 2, fontFamily: 'inherit' }}>Settings → Email &amp; SMS</button> when ready to send.
           </div>
           <button onClick={() => setDismissedProviderBanner(true)} style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', padding: 2, display: 'flex' }}>✕</button>

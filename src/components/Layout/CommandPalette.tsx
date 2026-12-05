@@ -6,7 +6,7 @@
  * where anybody who uses software expects it to be.
  *
  * It searches the same list the menu is built from, including the words people
- * actually use: "calendly" finds Booking pages, "smtp" finds Email & SMS setup.
+ * actually use: "calendly" finds Booking pages, "smtp" finds Settings (your email).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';

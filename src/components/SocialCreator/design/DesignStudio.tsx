@@ -205,7 +205,7 @@ export default function DesignStudio() {
         <span className="dz-status">{status}</span>
         <span className="dz-spacer" />
         <button type="button" className="dz-btn" onClick={() => void download()} disabled={!!busy} data-testid="design-download">{busy === 'png' ? <Loader size={14} className="spin" /> : <Download size={14} />} Download PNG</button>
-        <button type="button" className="dz-btn primary" onClick={() => void toMedia()} disabled={!!busy} data-testid="design-save-media">{busy === 'media' ? <Loader size={14} className="spin" /> : <FolderUp size={14} />} Save to Media Center</button>
+        <button type="button" className="dz-btn primary" onClick={() => void toMedia()} disabled={!!busy} data-testid="design-save-media">{busy === 'media' ? <Loader size={14} className="spin" /> : <FolderUp size={14} />} Save to Media Library</button>
       </header>
       {savedMedia && <p className="dz-ok" role="status" data-testid="design-saved"><Check size={14} /> {savedMedia} <Link to="/video-studio?tab=media">Open the Media Center</Link></p>}
       {note && <p className="dz-note">{note} <button type="button" className="dz-icon" onClick={() => setNote('')} aria-label="Dismiss"><X size={13} /></button></p>}

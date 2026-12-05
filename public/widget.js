@@ -2962,6 +2962,8 @@
     },
     /* What this widget offers, so a page can name only what will work. */
     features: function () { return state.features.slice(); },
+    /* Whether its panel is open now — the app's own offers of help wait. */
+    isOpen: function () { return !!state.open; },
     /* Whether somebody at the business is in, as the server said: true,
        false, or null for "not known" — so a page claims no more than this. */
     online: function () { return state.cfg ? (state.cfg.online === true ? true : state.cfg.online === false ? false : null) : null; },

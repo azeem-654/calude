@@ -1041,7 +1041,7 @@ export default function Settings() {
 
         {/* Content */}
         <div ref={panelRef} style={{ flex: '999 1 320px', minWidth: 0 }}>
-          {activeTab === 'email-sms' && <EmailSMSTab />}
+          {activeTab === 'email-sms' && <div className="pc-firm-fields"><EmailSMSTab /></div>}
           {/* The AI Sales Agent's prospect search used to have a key card here
               that held a Places key per browser. It searches on the owner's
               Google Maps key now, set once in Platform services. */}

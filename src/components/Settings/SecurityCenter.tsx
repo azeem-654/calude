@@ -407,7 +407,8 @@ export default function SecurityCenter() {
             <div style={{ padding: 14, borderRadius: 12, border: '1px solid #fecaca', background: '#fff7f7', display: 'grid', gap: 8 }}>
               <span style={{ fontSize: 12.5, color: '#991b1b' }}>Type <b>DELETE</b>{ov.account.passwordSet ? ', your password' : ''}{ov.account.mfaEnabled ? ' and a current code' : ''} to confirm.</span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input value={delText} onChange={e => setDelText(e.target.value)} placeholder="DELETE" aria-label="Type DELETE" style={{ ...INPUT, width: 120 }} />
+                {/* Not an email box: Chrome filled a saved address in here (audit 2026-12-05). */}
+                <input value={delText} onChange={e => setDelText(e.target.value)} placeholder="DELETE" aria-label="Type DELETE" name="confirm-delete-word" autoComplete="off" autoCapitalize="characters" spellCheck={false} data-lpignore="true" data-1p-ignore="" style={{ ...INPUT, width: 120 }} />
                 {ov.account.passwordSet && <input value={delPw} onChange={e => setDelPw(e.target.value)} type="password" placeholder="Password" aria-label="Password" style={{ ...INPUT, width: 170 }} />}
                 {ov.account.mfaEnabled && <input value={delCode} onChange={e => setDelCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" aria-label="Code" style={{ ...INPUT, width: 130 }} />}
                 <button type="button" style={{ ...BTN, background: '#b91c1c', color: '#fff', borderColor: '#b91c1c' }} disabled={delText !== 'DELETE' || busy === 'delete'} onClick={async () => {

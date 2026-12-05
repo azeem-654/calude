@@ -17,6 +17,8 @@ import {
   METERS, fetchAllowances, fill, formatLimit, isUnlimited, meterOf, onAllowances, type AllowanceView, type MeterId, type MeterReading,
 } from '../../services/allowances';
 import { featureReady } from '../../services/features';
+import { runsClients } from '../Layout/navModel';
+import { isInstallOwner } from '../../services/moderation';
 
 const INK = '#17191c';
 const MUTED = '#6b7280';
@@ -65,10 +67,15 @@ function Row({ r }: { r: MeterReading }) {
   );
 }
 
+const AGENCY_METERS = new Set(['sub_accounts', 'login_addresses']);
+
 export default function UsageCard() {
   const v = useAllowances();
   const resets = v?.resetsAt ? new Date(v.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
   /* Video is in the incubator (`video-studio`): its meters are shown only where it is switched on. */
+  /* A single business is not shown the allowances for running other
+     businesses (audit E6-2); they are on its plan all the same. */
+  const agency = runsClients(isInstallOwner());
   const groups = [...new Set(METERS.map(m => m.group))].filter(g => g !== 'Video' || featureReady('video-studio'));
 
   return (
@@ -94,7 +101,7 @@ export default function UsageCard() {
               <div key={g} style={{ display: 'grid', gap: 14 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: MUTED, borderBottom: `1px solid ${LINE}`, paddingBottom: 6 }}>{g}</div>
                 <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
-                  {v.meters.filter(r => meterOf(r.id)?.group === g).map(r => <Row key={r.id} r={r} />)}
+                  {v.meters.filter(r => meterOf(r.id)?.group === g).filter(r => !(AGENCY_METERS.has(r.id) && !agency)).map(r => <Row key={r.id} r={r} />)}
                 </div>
               </div>
             ))}

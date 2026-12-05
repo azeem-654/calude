@@ -49,7 +49,8 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
     email: initial?.email || '',
     phone: initial?.phone || '',
     status: (initial?.status || 'lead') as Contact['status'],
-    source: initial?.source || 'Website',
+    source: initial?.source || 'Added by hand',
+    address: initial?.address || '',
     tags: initial?.tags.join(', ') || '',
     company: initial?.company || '',
     jobTitle: initial?.jobTitle || '',
@@ -90,7 +91,8 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
               { label: 'Phone', key: 'phone', placeholder: '+1 (555) 000-0000' },
               { label: 'Company', key: 'company', placeholder: 'Acme Inc.' },
               { label: 'Job Title', key: 'jobTitle', placeholder: 'CEO' },
-              { label: 'Source', key: 'source', placeholder: 'Website' },
+              { label: 'Address', key: 'address', placeholder: 'Street, town, postcode' },
+              { label: 'Source', key: 'source', placeholder: 'Added by hand' },
               { label: 'LinkedIn', key: 'linkedin', placeholder: 'https://linkedin.com/in/...' },
               { label: 'Website', key: 'website', placeholder: 'https://...' },
               { label: 'Assigned To', key: 'assignedTo', placeholder: 'Team member name' },
@@ -868,7 +870,11 @@ export default function Contacts() {
                     <td style={{ padding: '14px 16px' }}>
                       {(() => {
                         const h = intel.get(contact.id)?.health;
-                        if (!h) return <span style={{ color: '#cbd5e1' }}>—</span>;
+                        /* Nothing has happened with them yet, so a score would be a
+                           guess dressed as a number (audit E6-8). */
+                        const dd = intel.get(contact.id)?.deals;
+                        const nothingYet = !(contact.activities?.length) && !(dd && (dd.open || dd.won || dd.lost));
+                        if (!h || nothingYet) return <span title="Not enough has happened with them to judge yet" style={{ color: '#64748b' }}>—</span>;
                         return (
                           <span title={`${h.band} — ${h.components.map(x => `${x.label} ${x.score}/${x.max}`).join(', ')}`}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -983,11 +989,23 @@ export default function Contacts() {
               <div style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: '#eceef1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
                 <Users size={28} color="#17191c" />
               </div>
-              <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em' }}>No contacts found</p>
-              <p style={{ margin: '0 0 20px', fontSize: 13, color: '#94a3b8', maxWidth: 320 }}>Try adjusting your search or filters, or add a new contact to get started.</p>
-              <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
-                <Plus size={15} /> Add Contact
-              </button>
+              {/* An empty book is not a search that found nothing (audit E6-7):
+                  the first visit said "Try adjusting your search or filters"
+                  to somebody who had never searched. */}
+              <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em' }}>{contacts.length === 0 ? 'No customers yet' : 'No contacts found'}</p>
+              <p style={{ margin: '0 0 20px', fontSize: 13, color: '#64748b', maxWidth: 320 }}>
+                {contacts.length === 0 ? 'Add your first one by hand, or bring in a list you already have.' : 'Nobody matches this search or filter. Clear it to see everyone.'}
+              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
+                  <Plus size={15} /> Add one
+                </button>
+                {contacts.length === 0 && (
+                  <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: 'white', color: '#17191c', border: '1px solid #cbd5e1', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                    Import a list
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
