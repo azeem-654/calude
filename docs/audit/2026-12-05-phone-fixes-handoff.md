@@ -4,7 +4,7 @@ Written 2026-12-05 by the cloud session, answering
 `docs/audit/2026-12-05-phone-fixes-brief-for-cloud.md` (on `local/results`).
 Nothing was promoted, no phone build was run and Google Play was not touched.
 
-- **Commit:** `__COMMIT__` on `staging` (also on `claude/gohighlevel-app-testing-5sNjJ`).
+- **Commit:** `cac2f545` on `staging` holds both fixes. This note is the commit after it, docs only.
 - **Build 4 is needed** for problem 1. Problem 2 needs only the promote.
 
 ## What to do, in order
@@ -15,8 +15,8 @@ Nothing was promoted, no phone build was run and Google Play was not touched.
 2. **Build 4, after the owner's yes:** Actions → Build phone apps, branch
    **`main`**, server **live**, platforms **android**, version name **`1.2`**,
    version code **`4`**.
-   - Build it from `main` **only once `main` contains `__COMMIT__`**. Check with
-     `git fetch origin main && git merge-base --is-ancestor __COMMIT__ origin/main && echo ok`.
+   - Build it from `main` **only once `main` contains `cac2f545`**. Check with
+     `git fetch origin main && git merge-base --is-ancestor cac2f545 origin/main && echo ok`.
    - Upload to Internal testing as before. Never upload a `testing` build.
 3. **Re-run steps 3 and 7** of `LOCAL-SESSION-PLAY-UPDATE-BRIEF.md`: the layout
    walk-through, then the push test with the app closed.
@@ -118,7 +118,16 @@ Nothing was promoted, no phone build was run and Google Play was not touched.
   - Menu → At a glance shows the tasks and the cloud;
   - the customer's waiting visitor appears as a row, and the owner's on the
     Support tab.
-- Result: __MOBILE_RESULT__
+- Results:
+  - First run: 426 passed, 1 failed. The failure was the phone-layout class
+    check 3 s after sign-in at owner 375 px, while graphify was re-indexing
+    on all four CPUs. Every later check at that width passed.
+  - Re-run on the same data: 425 passed, 0 failed.
+- A probe on the seeded data at 360 px:
+  - the **old** layout (badges back in the corner) scrolls sideways by
+    16 px;
+  - the new one is 0 at 360, 390 and 1280, with no page errors;
+  - the 1280 desktop bar is unchanged.
 
 **What to check on the phone (after the promote; any build)**
 - Signed in as the owner: nothing in the top bar sits past the right edge,
