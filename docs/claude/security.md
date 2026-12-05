@@ -79,6 +79,11 @@ at most) and then `forgetLocalWorkspaces`. On the server, an unowned workspace
 that **already holds records** (`crm_data`, `crm_projects`, `crm_portfolios`)
 is claimed only by the install owner or the account it was issued to
 (`crm_users.account_id`) — never by whoever names it first.
+The help button keeps its own per-browser memory (`pc_chat_*`, `pc_tickets_*`,
+`pc_fix_*`) outside that scheme: `forgetSupportTraces()` clears it on sign-out,
+on an ended session and on a sign-in by somebody else, and the widget's
+`identify()` forgets the last person in a tab that was never reloaded
+(2026-12-05: a customer saw the owner's own support chat — platform.md).
 `npm run test:isolation` (self-contained: wrangler :8939, fresh D1) covers both,
 the top bar, that AI Prospecting shows nobody from the owner's lead library,
 and that the library is closed to customers.
