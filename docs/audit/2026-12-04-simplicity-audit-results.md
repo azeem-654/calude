@@ -914,3 +914,118 @@ Ready to paste. Most important first:
 - **Deleted:** nothing, because no live record was made.
 - **The owner's own sign-in:** the owner's account was signed out of this
   Chrome, with the owner's yes. Sign in again at app.protectedcentral.com.
+
+### One prompt for the cloud session (everything above, plus the owner's support report)
+
+The owner reported on 2026-12-05 that **a normal customer can see the owner's
+support widget, and the tickets the owner's account received**, and asked for
+the owner's chat support (and appointments) never to be shared with regular
+customers.
+
+This session read live's code (58526b83) for that report:
+- **The server looked properly scoped.** Every query in `routes/engagement.ts`
+  binds `account_id`, and `workspaceAccess` lets an account open only
+  workspaces whose `owner_email` is its own.
+- **The ticket lookup filters by the asker's own email.** That is
+  `my_tickets`/`ticketsFor` in `routes/engage.ts`.
+- **The in-app help button is the owner's widget by design.** It is
+  `houseWidgetKey`, which picks the install owner's `in_app` widget.
+
+So this session could not find the leak in the code. **It has not been
+reproduced in a browser.** The prompt below asks the cloud session to reproduce
+it first.
+
+```text
+Repo azeem-654/calude. Read CLAUDE.md, then docs/claude/security.md and docs/claude/platform.md.
+Work on a branch from staging, land on staging as usual. Do not promote to live.
+Full findings: docs/audit/2026-12-04-simplicity-audit-results.md on branch local/results,
+section "Follow-up checks (2026-12-05)", screenshots docs/audit/simplicity-2026-12/47–91.
+
+0. SECURITY FIRST — the owner's support must never be visible to customers.
+   The owner saw, as a normal customer, the owner's own support widget and the tickets the
+   owner's account received (and possibly appointments/meetings).
+   Where I saw it (owner to fill in: phone app or web, which screen, which account):
+   ______________________________________________
+   A first look at live's code (58526b83) found no unscoped query:
+   - routes/engagement.ts binds account_id everywhere.
+   - workspaceAccess checks owner_email.
+   - engage.ts my_tickets filters by the asker's email.
+   So reproduce before fixing:
+   a) On local D1, make the install owner (the one crm_users row with account_id NULL and
+      role 'agency'). Give it a live in_app widget, a conversation, a ticket from a third
+      address, and a booked meeting. Then make a fresh customer sign-up.
+   b) As the customer, at 390 and 1280, open every support surface and list anything that
+      belongs to the owner:
+      - Customer Support: all 13 tabs, especially Widgets, Tickets, Conversations, Live help
+        and Meetings
+      - the top-bar support badge
+      - the dashboard "waiting" card
+      - phone Menu → Support (MobileSupport)
+      - the help chat's "Check ticket status"
+      - booking pages and Calendar
+   c) Repeat in ONE browser tab: sign in as the owner, sign out without reloading, sign in
+      as the customer. Check whether module-level caches carry the owner's lists across:
+      services/supportPulse.ts, services/engagement.ts, the in-memory picture cache, and any
+      crm_* localStorage key that is not tenant-prefixed.
+   d) Do the same in the Android shell if you can. The owner could not tell which account the
+      Play app was signed in as (item 1), so it may have been the owner's own account.
+   Fix whatever leaks. Then make it explicit:
+   - The only owner thing a customer may meet is the in-app help button itself.
+   - Through it, a customer sees only their own conversation and the tickets raised from
+     their own email.
+   - A customer never sees the owner's widget list, inbox, tickets, live-help queue or
+     meetings.
+   - A customer's widget form must not show "Use as the help button inside Protected
+     Central", which is owner-only.
+   - Add each surface to npm run test:security (customer token → owner data must be refused
+     or empty).
+   - Clear support caches on sign-out.
+   If nothing leaks, write down exactly what the owner most likely saw, and make the help
+   chat say plainly "This is Protected Central's own support — your customers' chats are
+   under Customer Support".
+
+1. Android build 4 from staging (commit cac2f545) to Play testing, then ready to promote.
+   The Play app today:
+   - shows "No internet connection" about once a minute while online
+   - shows a connection message on almost every tap
+   - pushes the account button off the right edge of the top bar, so Sign out and
+     "who am I signed in as" cannot be reached
+   Done = none of the above at 360 and 390 px on a real phone, and Sign out works.
+
+2. Phone: the "Welcome — your 7-day trial has started" card covers Create Campaign
+   (Email campaigns) and the dashboard tiles at 390 px. Keep it clear of page buttons,
+   or show it once as a toast.
+
+3. Dark mode only:
+   - the Customers top-bar dropdown is see-through ("Good evening" shows through it).
+     Give it a solid background.
+   - the chat-widget form's inputs (Customer Support → Widgets → New) have no visible
+     border. Use the light-mode border.
+   - the 11 small number/time fields on Settings → Email & SMS have very faint outlines in
+     both themes.
+
+4. Faint grey labels, 2.2–3.0:1 contrast in both themes. Raise them to at least 4.5:1:
+   - the stat labels on Email campaigns
+   - "0 total contacts · 0 showing"
+   - page subtitles ("Campaigns · Sequences · Automations")
+   - the warm-up units on Settings → Email & SMS
+   - the dashboard film's chapter labels
+
+5. Delete account (src/components/Settings/SecurityCenter.tsx:410): the "Type DELETE" input
+   needs autoComplete="off" and a non-email name. Chrome put a saved email in it.
+
+6. Change password (src/components/Settings/SecurityPanel.tsx): when the account has no
+   password (passwordSet false, as the delete box already reads), show "Set a password"
+   with no "Current password" field.
+
+7. Sign-up (/signup):
+   - "We sent a six-digit code…" should be a green success message, not an orange warning
+     triangle.
+   - "The code sent to …" must not overlap the code boxes.
+   - Reserve the height of "Sign up with Google" so the email box does not jump when it
+     loads.
+
+Then the quick wins in Part E6 of the same results file, in order. Verify each change at
+390 and 1280 in dark and light (verify-in-browser skill): no overflow, no pageerror.
+Report what changed, what was tested, and what is left.
+```
