@@ -12,11 +12,11 @@ No secret values are in this file. Secret names only.
 |---|---|
 | 1. Pull | **Passed.** `staging` fast-forwarded to `58526b8`. The 2026-11-30 Play results were read from `origin/local/results`. |
 | 2. Live is testing, minus the incubator | **Passed.** See below. |
-| 3. New layout in the app on the phone | **Waiting on the owner.** It needs the owner's Android phone; nothing has been reported yet. |
+| 3. New layout in the app on the phone | **Failed — blocks use; stopped here.** "No connection" page and a top bar wider than the screen. See "Problems on the phone". |
 | 4. Push alerts | **Done**, with the owner's yes. Firebase project, GitHub secret and both Cloudflare secrets. See below. |
 | 5. Build 3 | **Passed.** Build phone apps #4: `main`, server live, android, `1.1` / code `3`. Signed, push flag on. |
 | 6. Upload to Internal testing | **Passed.** Release `1.1 (3)` is "Available to internal testers". It was released Dec 5, 11:31 AM. |
-| 7. Update on the phone, push test | **Waiting on the owner.** See "Still to check on the phone". |
+| 7. Update on the phone, push test | **Not done.** Stopped by step 3's problems. |
 | 8. Left before the public Play Store | Listed below. Not started. |
 
 ## Step 2: live matches testing, with the incubator off
@@ -67,7 +67,71 @@ The owner chose to set them up before build 3. Every save got the owner's yes. T
 - **PC Support:** not touched. It still has its 2026-11-30 internal-testing release, as before.
 - **Owner's instruction during the session:** after build 3 was green, the owner told this session to do the remaining steps on its own. That covered the download, the Play upload and Save and publish.
 
-## Still to check on the phone (owner)
+## Problems on the phone (for the cloud session — no code was changed)
+
+The owner reported these from the Android app the same day, after release `1.1 (3)` was published. It is not yet known whether the phone was on build 2 or build 3.
+
+### 1. "No connection" while the phone is online
+
+**What the owner sees.**
+- The app keeps showing its "No connection" page even though the phone has internet.
+- It happens often, including after scrolling only a little.
+
+**What that page is.**
+- It is the shell's own `mobile/customer/www/offline.html`, wired in as `server.errorPath` in `mobile/customer/capacitor.config.json`.
+- Nothing in `src/` draws a full-page offline screen.
+
+**When Capacitor shows it.**
+- In Capacitor Android **8.5.2**, `BridgeWebViewClient` loads `errorPath` whenever a **main-frame** request hits `onReceivedError` (any network-level failure).
+- It does the same on **`onReceivedHttpError`**, which is *any* 4xx/5xx status.
+- So the page says "No connection" for failures that are not about the connection at all.
+- Once it is up, the app stays on it until "Try again".
+
+**Ruled out from this PC.**
+- Live returns **200 `text/html`** with the app's user agent for `/`, `/contacts`, `/deals`, `/support`, `/menu`, `/settings`, `/video-studio`, `/affiliate`, `/dashboard`, `/?x=1` and the static files.
+- So a plain page request is not getting an error status.
+
+**Not found.** What main-frame load fails on the phone. A scroll by itself makes no request, so something on the phone is starting a full page load: a reload, a navigation, or the WebView's own Back. That load then fails.
+- Candidates (unconfirmed):
+  - The chunk-reload in `src/App.tsx` (`RELOADED_FOR_CHUNK`).
+  - An `<a href>` tapped while scrolling.
+  - A full-page load on mobile data that Cloudflare answers with a non-200.
+- This can't be seen from outside the device. Release builds don't allow WebView remote debugging.
+
+**Suggested for the cloud session.**
+- Make `offline.html` show *why* it appeared: the failing URL, and the error or HTTP status. The owner can then read it off the screen.
+- Consider showing it only for real network errors (`onReceivedError` with no connection), not for HTTP errors.
+- A debug build with `webContentsDebuggingEnabled` would let a local session watch it through `chrome://inspect` with the phone on USB.
+
+### 2. Top bar wider than the screen (reproduced)
+
+**What the owner sees.** Top-bar items sit off the right edge, and the page moves sideways.
+
+**Reproduced on live, signed in as the owner.** The app was loaded in a same-origin frame at phone widths; `matchMedia('(max-width: 820px)')` was true, so the phone layout was showing.
+- The top bar's right group, `.nav-corner`, always spans **x = 129 → 415 px**, whatever the screen width.
+- At **360, 375, 390 and 412 px** the page is **416 px** wide, so it scrolls sideways. At 430 px it is 420 px.
+- At 360 px, **"Notifications"** and **"Your account and security"** are entirely off screen.
+- Screenshot: `play-update-2026-12/live-topbar-overflow-360.png` (kept on the owner's PC, not pushed).
+
+**What the group holds.**
+- New (+)
+- Cloud live
+- Light mode
+- Go to a module
+- Inbox
+- Task count
+- Calendar
+- Customer Support
+- Notifications
+- Account
+
+That is too many for a phone. Several of these are already in the bottom bar or the Menu.
+
+**Suggested.**
+- On the phone layout, keep only what isn't reachable elsewhere (for example Notifications and Account). Move the rest into Menu, or let the group shrink.
+- Add a 360 px overflow check to the phone tests, so `scrollWidth` must not be greater than `innerWidth`.
+
+## Still to check on the phone (owner, once the problems above are fixed)
 
 1. **Update the app.** Play → Protected Central → **Update**. It can take up to an hour after 11:31 AM; the 2026-11-30 opt-in link still works. Testers still see the temporary name "com.protectedcentral.app (unreviewed)" until the app is reviewed.
 2. **Walk the new layout (step 3):**
