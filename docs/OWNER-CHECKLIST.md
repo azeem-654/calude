@@ -1340,6 +1340,17 @@ the phone layout is live, run *Build phone apps* with **server: testing** and
 install that .apk to try it on your phone (never upload that one), then
 **server: live**, version code **3**, for Play.
 
+**2026-12-05 — build 4 is ready to upload (yours).** Testing was promoted to
+live (`d8a60a17`, you asked), so live now has the Android "No connection" fix
+and the 360px top bar, and **Build phone apps #5** made a signed
+`android-customer-live-1.2-4` (version 1.2, build 4, from `main`, server live):
+https://github.com/azeem-654/calude/actions/runs/47567711477 → Artifacts. Upload
+its `.aab` to Play **Internal testing**, install it on your phone, and check at
+360–390 px: no "No internet connection" banner while online, no connection
+message when you tap around, the account button fully on screen, and Sign out
+works (Menu → Sign out, or the account button). Then promote that release in
+Play. Nobody else can do the upload: Play needs your sign-in.
+
 **2026-12-04 — testing promoted to live (you asked), then build 3 and an
 "easy to understand?" audit.** Everything on testing is live except the
 incubator (`docs/INCUBATOR.md`, still switched off on live). The app shows
