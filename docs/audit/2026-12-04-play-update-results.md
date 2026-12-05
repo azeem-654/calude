@@ -91,6 +91,11 @@ The owner reported these from the Android app the same day, after release `1.1 (
 - Live returns **200 `text/html`** with the app's user agent for `/`, `/contacts`, `/deals`, `/support`, `/menu`, `/settings`, `/video-studio`, `/affiliate`, `/dashboard`, `/?x=1` and the static files.
 - So a plain page request is not getting an error status.
 
+**Owner's check: it happens only in the app.** The same site in the phone's Chrome at app.protectedcentral.com does not show it. The cause therefore lies with the shell, or with something that only happens inside the WebView.
+- Reading `src/` for app-only behaviour: `NativeBridge` / `registerPush` make only `fetch` calls (`/api/push.php`) and plugin calls, no page loads. `inNativeApp()` otherwise only hides Google sign-in, plans and the affiliate program.
+- So the likeliest difference is Capacitor itself. Its `errorPath` swaps in "No connection" on *any* main-frame failure, network error or HTTP status alike. Chrome shows nothing, or its own page, for the same events.
+- Capacitor also proxies the main document for `server.url`, to inject its bridge. That is a second place a load can fail only inside the app.
+
 **Not found.** What main-frame load fails on the phone. A scroll by itself makes no request, so something on the phone is starting a full page load: a reload, a navigation, or the WebView's own Back. That load then fails.
 - Candidates (unconfirmed):
   - The chunk-reload in `src/App.tsx` (`RELOADED_FOR_CHUNK`).
