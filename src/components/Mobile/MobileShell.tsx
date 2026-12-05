@@ -16,17 +16,23 @@
  *  - sets `html.pc-mobile`, under which mobile.css folds the header into one
  *    row and moves the floating help, report and assistant buttons away;
  *  - draws the bottom bar: Home, Support, Contacts, Menu;
- *  - draws Menu: every module (the same list as the top bar, the same rules
+ *  - draws Menu: at a glance (the cloud, deal tasks, bookings and, for a
+ *    customer, support — the top bar's badges, which do not fit a phone's
+ *    header), every module (the same list as the top bar, the same rules
  *    for who sees what), help and live chat, report a problem, light / dark /
  *    match phone, and sign out.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bug, ChevronRight, Crosshair, Home, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
+import { Bug, CalendarCheck, ChevronRight, Cloud, CloudOff, Crosshair, Home, ListChecks, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
 import { NAV_GROUPS } from '../Layout/navModel';
 import { getSession, logout } from '../../services/auth';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../../services/theme';
-import { watchSupport, type SupportPulse } from '../../services/supportPulse';
+import { supportSummary, watchSupport, type SupportPulse } from '../../services/supportPulse';
+import { useApp } from '../../context/AppContext';
+import { pendingTasks, taskSummary } from '../../services/dealTasks';
+import { cloudTone, runningText, sinceText, useCloud } from '../../services/cloudPulse';
+import { listRemoteBookings } from '../../services/booking';
 import { isOwnerSession } from './who';
 import './mobile.css';
 
@@ -97,7 +103,7 @@ export default function MobileShell() {
           <span className="pm-sr">Menu — every part of the app</span>
         </button>
       </nav>
-      {menu && <MenuSheet pathname={pathname} onClose={() => setMenu(false)} go={to => { setMenu(false); navigate(to); }} />}
+      {menu && <MenuSheet pathname={pathname} pulse={pulse} onClose={() => setMenu(false)} go={to => { setMenu(false); navigate(to); }} />}
     </>
   );
 }
@@ -120,7 +126,7 @@ function coveredByOverlay(): boolean {
    "You" has Settings (mobile audit #26). */
 const OWNER_BLOCK = new Set(['/support', '/conversations']);
 
-function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () => void; go: (to: string) => void }) {
+function MenuSheet({ pathname, pulse, onClose, go }: { pathname: string; pulse: SupportPulse | null; onClose: () => void; go: (to: string) => void }) {
   const session = getSession();
   const isClient = session?.user.role === 'client';
   const isOwner = session?.user.accountId == null && session?.user.role === 'agency';
@@ -185,9 +191,11 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
           <button type="button" className="pm-icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </div>
 
+        <Glance owner={isOwner} pulse={pulse} go={go} />
+
         {isOwner && (
           <>
-            <div className="pm-sec" style={{ marginTop: 4 }}>Supporting your customers</div>
+            <div className="pm-sec">Supporting your customers</div>
             <div className="pm-list" data-testid="menu-owner-support">
               <button type="button" className="pm-row" aria-current={pathname === '/support' ? 'page' : undefined} onClick={() => go('/support')}>
                 <span className="pm-row-ic"><MessageCircle size={18} /></span>
@@ -261,5 +269,77 @@ function MenuSheet({ pathname, onClose, go }: { pathname: string; onClose: () =>
         </div>
       </div>
     </div>
+  );
+}
+
+/* The badges the desktop top bar carries (CloudBadge, TaskBadge,
+   AppointmentsBadge, SupportBadge), as rows: on a phone they left the header
+   (mobile.css, `nav-glance`) because with their counts lit it ran 70px past a
+   360px screen. Same sources and rules as the badges; a row shows only when
+   its badge would. The owner's support count is on the Support tab and in the
+   block below, so it is not repeated here. */
+const SEEN_BOOKINGS = 'crm_appointments_seen_at';
+function Glance({ owner, pulse, go }: { owner: boolean; pulse: SupportPulse | null; go: (to: string) => void }) {
+  const { pipelines } = useApp();
+  const tasks = useMemo(() => taskSummary(pendingTasks(pipelines)), [pipelines]);
+  const cloud = useCloud();
+  const tone = cloudTone(cloud);
+  const support = owner ? null : supportSummary(pulse);
+  const [bookings, setBookings] = useState<{ total: number; fresh: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const token = getSession()?.token;
+    if (!token) return;
+    void listRemoteBookings(token).then(all => {
+      if (!alive || !all) return;
+      let seen = '';
+      try { seen = localStorage.getItem(SEEN_BOOKINGS) ?? ''; } catch { /* storage off */ }
+      const live = all.filter(b => b.status !== 'cancelled');
+      setBookings({ total: live.length, fresh: live.filter(b => (b.createdAt || '') > seen).length });
+    });
+    return () => { alive = false; };
+  }, []);
+
+  const cloudHead = tone === 'live' ? 'Live in the cloud' : tone === 'late' ? 'The cloud is running late'
+    : cloud?.state === 'unreadable' ? 'Could not reach the cloud' : 'Checking the cloud…';
+  const cloudSub = cloud?.state === 'ready'
+    ? `Last run ${sinceText(cloud.lastRunAt)} · every ${cloud.everyMinutes} minutes. Running for this workspace: ${runningText(cloud)}.`
+    : cloud?.state === 'unreadable' ? 'This phone could not ask the server just now, so it cannot say.' : '';
+  const taskParts = [tasks.overdue ? `${tasks.overdue} overdue` : '', tasks.today ? `${tasks.today} due today` : ''].filter(Boolean).join(' · ');
+
+  return (
+    <>
+      <div className="pm-sec" style={{ marginTop: 4 }}>At a glance</div>
+      <div className="pm-list" data-testid="menu-glance">
+        {support && (
+          <button type="button" className="pm-row" onClick={() => go(support.to)} data-testid="glance-support">
+            <span className="pm-row-ic"><MessageCircle size={18} /></span>
+            <span style={{ minWidth: 0 }}>Waiting in Customer Support<span className="pm-row-sub">{support.label}</span></span>
+            <span className="pm-count" data-tone={support.waiting ? 'red' : undefined}>{support.n > 99 ? '99+' : support.n}</span>
+            <ChevronRight size={18} className="pm-row-go" />
+          </button>
+        )}
+        {tasks.total > 0 && (
+          <button type="button" className="pm-row" onClick={() => go('/pipelines')} data-testid="glance-tasks">
+            <span className="pm-row-ic"><ListChecks size={18} /></span>
+            <span style={{ minWidth: 0 }}>Deal tasks to do<span className="pm-row-sub">{taskParts || 'None due today'}</span></span>
+            <span className="pm-count" data-tone={tasks.overdue ? 'red' : tasks.today ? 'amber' : undefined}>{tasks.total > 99 ? '99+' : tasks.total}</span>
+            <ChevronRight size={18} className="pm-row-go" />
+          </button>
+        )}
+        {!!bookings?.total && (
+          <button type="button" className="pm-row" onClick={() => go('/calendar')} data-testid="glance-bookings">
+            <span className="pm-row-ic"><CalendarCheck size={18} /></span>
+            <span style={{ minWidth: 0 }}>Appointments booked<span className="pm-row-sub">{bookings.fresh ? `${bookings.fresh} new since you last looked` : 'On your booking pages'}</span></span>
+            {bookings.fresh > 0 && <span className="pm-count">{bookings.fresh > 99 ? '99+' : bookings.fresh}</span>}
+            <ChevronRight size={18} className="pm-row-go" />
+          </button>
+        )}
+        <div className="pm-row pm-row-static" role="status" data-testid="glance-cloud">
+          <span className="pm-row-ic">{tone === 'unknown' && cloud?.state === 'unreadable' ? <CloudOff size={18} /> : <Cloud size={18} />}</span>
+          <span style={{ minWidth: 0 }}>{cloudHead}{cloudSub && <span className="pm-row-sub">{cloudSub}</span>}</span>
+        </div>
+      </div>
+    </>
   );
 }

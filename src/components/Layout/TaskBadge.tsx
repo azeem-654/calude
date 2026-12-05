@@ -40,7 +40,7 @@ export default function TaskBadge({ style }: { style: React.CSSProperties }) {
     if (last === today) return;
     try { window.localStorage.setItem(REMINDED, today); } catch { /* storage off */ }
     const parts = [sum.overdue ? `${sum.overdue} overdue` : '', sum.today ? `${sum.today} due today` : ''].filter(Boolean).join(' and ');
-    addNotification(`Deal tasks: ${parts}. Open the badge in the top bar to see them.`, 'info');
+    addNotification(`Deal tasks: ${parts}. See them under the tasks badge in the top bar (Menu → At a glance on a phone).`, 'info');
   }, [sum.overdue, sum.today, addNotification]);
 
   if (!sum.total) return null;

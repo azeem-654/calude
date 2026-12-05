@@ -9,7 +9,9 @@
  *  Android  icons and splash; microphone (calls), camera and photos (chat
  *           pictures) and notification permissions; versionCode/versionName
  *           from Gradle properties; release signing from environment
- *           variables (never a key in the repository).
+ *           variables (never a key in the repository). Not here: the
+ *           customer app's MainActivity.java and ShellWebViewClient.java are
+ *           hand-written — after `npx cap add`, restore them from git.
  *  iPhone   icon and splash; what the microphone, camera and photos are for;
  *           the push entitlement and Background Modes → remote notification;
  *           the two AppDelegate callbacks Capacitor's push plugin needs;
@@ -34,7 +36,7 @@ for (const app of ['customer', 'support']) {
 
   /* ── Android ── */
   edit(path.join(A, 'src/main/AndroidManifest.xml'), s => {
-    const want = ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'CAMERA', 'POST_NOTIFICATIONS', 'VIBRATE'];
+    const want = ['ACCESS_NETWORK_STATE', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'CAMERA', 'POST_NOTIFICATIONS', 'VIBRATE'];
     for (const p of want) {
       if (!s.includes(`android.permission.${p}"`)) s = s.replace('<uses-permission android:name="android.permission.INTERNET" />', `<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.${p}" />`);
     }

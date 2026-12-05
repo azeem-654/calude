@@ -582,7 +582,11 @@ export default function TopNav() {
       <div className="nav-corner">
         <QuickCreate />
         <span className="nav-corner-div" aria-hidden="true" />
-        <CloudBadge />
+        {/* `nav-glance`: on a phone (html.pc-mobile) these four sit in Menu →
+            At a glance instead — with their counts lit, the corner was 286px
+            on a 360px phone and pushed Notifications and the account off the
+            screen (2026-12-04). `display: contents` keeps the desktop row as it was. */}
+        <span className="nav-glance" style={{ display: 'contents' }}><CloudBadge /></span>
         <button title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} data-noinvert onClick={() => setTheme(toggleTheme())} className="icon-btn nav-opt" style={circleBtn}>
           {theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
         </button>
@@ -598,10 +602,12 @@ export default function TopNav() {
           <Mail size={18} strokeWidth={1.8} />
         </button>
 
-        <TaskBadge style={circleBtn} />
-        <AppointmentsBadge style={circleBtn} />
+        <span className="nav-glance" style={{ display: 'contents' }}>
+          <TaskBadge style={circleBtn} />
+          <AppointmentsBadge style={circleBtn} />
+          <SupportBadge style={circleBtn} />
+        </span>
         <CaptureMerger />
-        <SupportBadge style={circleBtn} />
 
         {/* The bell used to carry a hardcoded red dot and open nothing at all —
             a permanent claim of unread news with no way to read it. The dot is

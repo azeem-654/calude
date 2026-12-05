@@ -11,15 +11,44 @@
   svg { width: 56px; height: 56px; }
   h1 { margin: 0; font-size: 21px; }
   p { margin: 0; color: #aab0d6; }
+  .why { font: 12px/1.4 ui-monospace, Menlo, monospace; color: #7d84b3; word-break: break-all; }
   button { margin-top: 6px; border: 0; border-radius: 12px; padding: 12px 20px; font: 600 15px system-ui, sans-serif; background: #c8f560; color: #10131d; }
 </style>
 </head>
 <body>
   <div class="card">
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="#c8f560"/><circle cx="12" cy="11" r="3" fill="#0b1030"/></svg>
-    <h1>No connection</h1>
-    <p>Protected Central needs the internet to reach your workspace. Your work is safe on the server — nothing was lost.</p>
-    <button type="button" onclick="location.replace('https://app.protectedcentral.com/')">Try again</button>
+    <h1 id="t">No connection</h1>
+    <p id="m">Protected Central needs the internet to reach your workspace. Your work is safe on the server — nothing was lost.</p>
+    <button type="button" id="again">Try again</button>
+    <p class="why" id="why" hidden></p>
   </div>
+<script>
+/* The Android shell (ShellWebViewClient.java) says why it showed this page:
+   why=offline|failed, Android's error code and the address that failed, so
+   the owner can read them off a screenshot. iPhone's errorPath opens it with
+   none of these and the page stays as it was. Text only (textContent). */
+(function () {
+  var q = new URLSearchParams(location.search);
+  var why = q.get('why'), code = q.get('code'), url = q.get('url') || '';
+  if (why === 'failed') {
+    document.getElementById('t').textContent = 'This page didn\u2019t load';
+    document.getElementById('m').textContent = 'Your phone is online, but the page could not be loaded, even on a second try. Your work is safe on the server \u2014 nothing was lost.';
+  }
+  if (code || url) {
+    var w = document.getElementById('why');
+    w.textContent = 'Code ' + (code || '?') + (url ? ' \u00b7 ' + url : '');
+    w.hidden = false;
+  }
+  /* Back to the site that failed when it is one of ours (a testing build
+     opens testing), else the live app. Never an address from elsewhere. */
+  var home = 'https://app.protectedcentral.com/';
+  try {
+    var u = new URL(url);
+    if (u.protocol === 'https:' && /^(app|testing)\.protectedcentral\.com$/.test(u.hostname)) home = u.origin + '/';
+  } catch (e) { /* no address given */ }
+  document.getElementById('again').addEventListener('click', function () { location.replace(home); });
+})();
+</script>
 </body>
 </html>

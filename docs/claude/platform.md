@@ -674,6 +674,18 @@ until the secrets are set. Native changes live in `mobile/native.mjs`
 iPhone compiled unsigned, or archived and uploaded to TestFlight with the App
 Store Connect key). Keys never enter the repository. `npm run test:push`
 (pure, real signatures against mocks), `npm run test:nativeapp` (fresh D1).
+**"No connection" (2026-12-05):** Capacitor's `server.errorPath` swapped in
+`www/offline.html` for every failed main-frame load *and every 4xx/5xx*, so
+the Android app said "No connection" while online. Android now has no
+errorPath (`build.sh` deletes it from the synced config; the iPhone keeps
+it) and its own client, `ShellWebViewClient.java`, set by the hand-written
+`MainActivity.java` (`npx cap add` would overwrite it — restore from git):
+an HTTP status never replaces the page; host lookup / connect / timeout with
+Android reporting no validated network shows the offline page; anything else
+is retried once, then the page says it "didn't load". The page prints
+Android's code and the failing address (`?why=&code=&url=`) and logs
+`PCShell` lines. A `testing` build has WebView debugging on (`chrome://inspect`).
+A change here needs a new Android build; the web app does not.
 
 ### OpenAI keys (2026-11-14)
 

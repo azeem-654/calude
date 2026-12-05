@@ -11,28 +11,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageSquare } from 'lucide-react';
-import { watchSupport, type SupportPulse } from '../../services/supportPulse';
+import { supportSummary, watchSupport, type SupportPulse } from '../../services/supportPulse';
 
 export default function SupportBadge({ style }: { style: React.CSSProperties }) {
   const [p, setP] = useState<SupportPulse | null>(null);
   const navigate = useNavigate();
   useEffect(() => watchSupport(setP), []);
-  if (!p || p.state !== 'ready') return null;
-
-  const waiting = p.conversations.count + p.live.count;
-  /* Waiting people first: an unread message from somebody the assistant is
-     still answering matters, but less than a person with nobody. */
-  const n = waiting || p.unread;
-  if (!n) return null;
+  const sum = supportSummary(p);
+  if (!sum) return null;
+  const { n, waiting, label, to } = sum;
   const tone = waiting ? '#e5484d' : '#5b46e5';
-  const label = [
-    p.conversations.count ? `${p.conversations.count} waiting for a reply` : '',
-    p.live.count ? `${p.live.count} waiting for live help` : '',
-    p.unread ? `${p.unread} with unread messages` : '',
-  ].filter(Boolean).join(', ');
-  const to = p.live.count && (!p.conversations.oldestAt || (p.live.oldestAt ?? '') < p.conversations.oldestAt)
-    ? '/engagement?tab=live'
-    : p.conversations.oldestId ? `/engagement?tab=inbox&c=${encodeURIComponent(p.conversations.oldestId)}` : '/engagement?tab=inbox';
 
   return (
     <button

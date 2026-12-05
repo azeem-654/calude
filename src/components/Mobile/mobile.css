@@ -87,6 +87,11 @@ html.pc-mobile .app-header .nav-corner-div { display: none !important; }
 html.pc-mobile .app-header .nav-logo svg,
 html.pc-mobile .app-header .nav-logo img { max-height: 30px; }
 html.pc-mobile .app-header .nav-corner { margin-left: auto !important; flex-shrink: 0; }
+/* Cloud, tasks, appointments and support move to Menu → At a glance: with
+   their counts lit (the owner on 2026-12-04: 71 tasks, a visitor waiting) the
+   corner was 286px where a 360px phone has ~219, and Notifications and the
+   account sat off the screen. What stays: New, Notifications, the account. */
+html.pc-mobile .app-header .nav-glance { display: none !important; }
 html.pc-mobile .app-header .ws-name { max-width: 34vw; }
 
 /* The floating buttons all live in Menu on a phone: three circles in the
@@ -151,6 +156,11 @@ html[data-theme="dark"] .pm-tabs { background: #262626; box-shadow: 0 0 0 1px #3
 }
 .pm-seg button[aria-pressed="true"] { background: var(--pm-ink); color: var(--pm-bg); }
 .pm-row-danger { color: var(--pm-red); }
+.pm-row-static { cursor: default; }
+.pm-count { margin-left: auto; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box; font: 700 12px/1 'General Sans', system-ui, sans-serif; background: var(--pm-ink); color: var(--pm-bg); flex-shrink: 0; }
+.pm-count[data-tone="red"] { background: var(--pm-red); color: #fff; }
+.pm-count[data-tone="amber"] { background: var(--pm-amber); color: #1f1f1f; }
+.pm-count + .pm-row-go { margin-left: 0; }
 
 @keyframes pm-up { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 @keyframes pm-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -18,10 +18,18 @@ CFG=android/app/src/main/assets/capacitor.config.json
 if [ -s android/app/google-services.json ]; then
   sed -i.bak -E 's/\(([a-z]+); android\)/(\1; android; push)/' "$CFG" && rm -f "$CFG.bak"
 fi
+# No errorPath on Android: Capacitor would load it for every failed main-frame
+# load and every 4xx/5xx, calling all of them "No connection" (the owner's
+# phone, 2026-12-04). customer/android/.../ShellWebViewClient.java shows the
+# offline page itself, only when there is no network. The iPhone keeps it.
+node -e 'const f=process.argv[1],fs=require("fs"),c=JSON.parse(fs.readFileSync(f,"utf8"));delete c.server.errorPath;fs.writeFileSync(f,JSON.stringify(c,null,"\t")+"\n")' "$CFG"
+grep -q '"errorPath"' "$CFG" && { echo "could not take errorPath out of the Android build" >&2; exit 1; }
 if [ "$SERVER" = testing ]; then
   sed -i.bak 's#"url": "https://app.protectedcentral.com"#"url": "https://testing.protectedcentral.com"#' "$CFG" && rm -f "$CFG.bak"
   grep -q 'testing.protectedcentral.com"' "$CFG" || { echo "could not point the build at testing" >&2; exit 1; }
-  echo "This build opens testing.protectedcentral.com — a preview, not for Google Play."
+  # A preview can be watched from a computer (chrome://inspect, phone on USB).
+  node -e 'const f=process.argv[1],fs=require("fs"),c=JSON.parse(fs.readFileSync(f,"utf8"));(c.android ??= {}).webContentsDebuggingEnabled=true;fs.writeFileSync(f,JSON.stringify(c,null,"\t")+"\n")' "$CFG"
+  echo "This build opens testing.protectedcentral.com — a preview, not for Google Play. WebView debugging is on."
 fi
 cd android
 chmod +x gradlew

@@ -6,7 +6,9 @@
  *
  *  - a fresh password sign-in gets its HttpOnly cookie and survives a reload;
  *  - no sideways scroll, the bar present and the header's corner on screen on
- *    ten screens;
+ *    ten screens, with the top bar's badges lit (a visitor waiting, overdue
+ *    deal tasks, unread notifications — seeded in 2b); Notifications and the
+ *    account whole on screen, and what left the bar in Menu → At a glance;
  *  - Menu: Help and live chat, AI Prospecting, nothing twice, owner-only rows
  *    for the owner only; the owner's and the customer's bars;
  *  - Contacts as cards, delete asks first, the contact panel's Close on screen
@@ -101,6 +103,51 @@ async function seed(who) {
 }
 if (fresh) { await seed(OWNER); await seed(CUST); }
 
+/* ── 2b. The top bar's badges lit, as on the owner's own phone (2026-12-04:
+      71 tasks, a visitor waiting, 60 unread — the corner ran to 415px on a
+      360px screen and this check, with nothing lit, never saw it). A live
+      widget with no assistant, so a visitor's message waits for a person
+      (as test/chatLive.e2e.mjs); a deal with overdue and due-today tasks, put
+      straight into the workspace's pipelines; those tasks raise the daily
+      "Deal tasks" notification, which is the unread bell. ── */
+async function seedBadges(who) {
+  const { ctx, page } = await signIn(who, { width: 1280, height: 900 }, false);
+  await go(page, '/pipelines');
+  await page.waitForLoadState('networkidle').catch(() => {});
+  const r = await page.evaluate(async () => {
+    const accountId = localStorage.getItem('crm_active_account');
+    const post = (p, b) => fetch(`/api/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId, ...b }) }).then(x => x.json());
+    const w = await post('engagement.php', { action: 'save_widget', record: { name: 'TEST phone badges', features: ['chat'], status: 'live' } });
+    const key = w.item?.public_key;
+    const st = key ? await post('engage.php', { action: 'start', widgetKey: key, context: { page: location.origin + '/' } }) : {};
+    const said = st.conversationId ? await post('engage.php', { action: 'send', conversationId: st.conversationId, visitorKey: st.visitorKey, message: 'TEST hello, is anybody there?' }) : {};
+    let pipes = [];
+    for (let i = 0; i < 6 && !pipes.length; i++) {
+      const got = await post('data.php', { action: 'get', key: 'crm_pipelines' });
+      try { pipes = JSON.parse(got.value || '[]'); } catch { pipes = []; }
+      if (!pipes.length) await new Promise(res => setTimeout(res, 1500));
+    }
+    const stage = pipes[0]?.stages?.[0];
+    if (!stage) return { key, said: !!said.success, tasks: false };
+    const day = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    stage.deals = [...(stage.deals ?? []), {
+      id: `deal-test-badges-${Date.now()}`, title: 'TEST badges deal', contactId: '', contactName: '', value: 0, stage: stage.id,
+      probability: 10, expectedClose: day(14), assignedTo: '', createdAt: now, status: 'active',
+      subtasks: [
+        { id: 'st-o1', title: 'TEST overdue call', done: false, dueDate: day(-3), createdAt: now },
+        { id: 'st-o2', title: 'TEST overdue quote', done: false, dueDate: day(-1), createdAt: now },
+        { id: 'st-t1', title: 'TEST due today', done: false, dueDate: day(0), createdAt: now },
+      ],
+    }];
+    const put = await post('data.php', { action: 'put', key: 'crm_pipelines', value: JSON.stringify(pipes) });
+    return { key, said: !!said.success, tasks: !!put.success };
+  });
+  ok(`${who === OWNER ? 'owner' : 'customer'}: seeded a visitor waiting and overdue deal tasks`, !!r.key && r.said && r.tasks, r);
+  await ctx.close();
+}
+if (fresh) { await seedBadges(OWNER); await seedBadges(CUST); }
+
 /* ── 3. Every width, as both ── */
 const WIDTHS = [[360, 740], [375, 667], [390, 844], [412, 915], [768, 1024], [1024, 768], [1280, 900]];
 const SCREENS = ['/', '/contacts', '/pipelines', '/marketing', '/conversations', '/social-creator', '/calendar', '/engagement', '/settings?tab=profile', '/analytics'];
@@ -125,6 +172,29 @@ for (const who of [OWNER, CUST]) {
     }
     ok(`no sideways scroll, bar present, header corner on screen on ${SCREENS.length} screens`, bad.length === 0, bad);
 
+    /* The seeded badges are lit (else the checks above prove nothing), and
+       Notifications and the account stay whole on screen. */
+    await go(page, '/');
+    await page.waitForTimeout(1500);
+    const bell = await page.locator('.app-header button[aria-label^="Notifications"]').first();
+    const bellLabel = await bell.getAttribute('aria-label').catch(() => '');
+    ok('the bell has unread notifications', /unread/.test(bellLabel ?? ''), bellLabel);
+    if (!phone) {
+      ok('desktop: the support and task badges are lit in the top bar',
+        await page.getByTestId('support-badge').isVisible().catch(() => false)
+        && await page.locator('.app-header button[aria-label*="deal tasks to do"]').first().isVisible().catch(() => false));
+    } else {
+      const whole = await page.evaluate(W => ['button[aria-label^="Notifications"]', 'button[aria-label="Your account and security"]']
+        .map(q => document.querySelector(`.app-header ${q}`)?.getBoundingClientRect())
+        .map(r => !!r && r.width > 0 && r.left >= 0 && r.right <= W), w);
+      ok('Notifications and the account are whole on screen', whole.every(Boolean), whole);
+      await page.locator('.app-header button[aria-label^="Notifications"]').first().click();
+      ok('…and the bell opens', await page.getByRole('menu', { name: 'Notifications' }).isVisible().catch(() => false));
+      await page.locator('.app-header button[aria-label^="Notifications"]').first().click();
+      ok('the top bar carries no task, booking, support or cloud badge on a phone',
+        (await page.locator('.app-header .nav-glance').evaluateAll(es => es.filter(e => e.getBoundingClientRect().width > 0 || getComputedStyle(e).display !== 'none').length)) === 0);
+    }
+
     if (phone) {
       /* Menu */
       await go(page, '/');
@@ -136,6 +206,10 @@ for (const who of [OWNER, CUST]) {
       const ownerOnly = ['Problem fixes', 'Sign-ups & trials', 'Lead library', 'Industry snapshots', 'Content review', 'Medical billing', 'Growth service'];
       if (isOwner) ok('owner Menu opens on Supporting your customers', (await page.locator('[data-testid="menu-owner-support"]').count()) === 1);
       else ok('customer Menu has no owner-only rows', !labels.some(l => ownerOnly.includes(l)) && !(await page.locator('[data-testid="menu-owner-support"]').count()), labels);
+      /* What left the top bar is in Menu, so nothing became unreachable. */
+      ok('Menu → At a glance: deal tasks and the cloud', await page.getByTestId('glance-tasks').isVisible() && await page.getByTestId('glance-cloud').isVisible());
+      if (isOwner) ok('…the owner\'s waiting visitor is on the Support tab', /waiting/.test(await page.getByTestId('tab-support').innerText().catch(() => '')) || /waiting/.test((await page.locator('.pm-tabs .pm-sr').allInnerTexts()).join(' ')));
+      else ok('…the customer\'s waiting visitor is a row', await page.getByTestId('glance-support').isVisible());
       const sheetW = await page.locator('[data-testid="menu-sheet"]').evaluate(e => e.getBoundingClientRect().width);
       ok('Menu sheet no wider than 620', sheetW <= 620.5, sheetW);
       if (w === 390) if (SHOTS) await page.screenshot({ path: `${SHOTS}/${isOwner ? 'o' : 'c'}-menu-${w}.png` });
