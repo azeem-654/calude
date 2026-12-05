@@ -560,7 +560,11 @@ export async function handleEngagement(req: Request, env: Env): Promise<Response
       } else if (col === 'in_app') {
         /* Off unless asked for, the opposite of the flags above: switching a
            widget into the corner of every customer's app is not a default. */
-        values[col] = raw === true || raw === 1 || raw === '1' ? 1 : 0;
+        /* And only the install owner's: houseWidgetKey ignores anybody
+           else's, and a customer's widget stored as the app's help button
+           read, on their own screen, as if it were (2026-12-05). */
+        const owner = user.accountId == null && user.role === 'agency';
+        values[col] = owner && (raw === true || raw === 1 || raw === '1') ? 1 : 0;
       } else if (col === 'status') {
         const ok = new Set(['draft', 'live', 'published', 'archived']);
         values[col] = ok.has(String(raw)) ? String(raw) : 'draft';

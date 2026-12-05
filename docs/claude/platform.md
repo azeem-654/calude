@@ -468,6 +468,28 @@ owner's widget marked `in_app` (`engage.php` `house`; a tenant ticking the same
 box is ignored). The widget draws whatever its `features` name — chat, ticket
 (raise and check), meeting, **screen**.
 
+**The help button forgets the last person** (owner's report, 2026-12-05: a
+customer saw the owner's own support chat). The script is injected once per
+page, and on the app host a session that ends shows the sign-in screen with
+no reload — so the next person to sign in in that tab inherited the last
+one's conversation, "Signed in as <them>" and their tickets. Now
+`ProtectedCentralChat.identify(who | null)` (widget.js `forgetVisitor`) drops
+the chat, poll, live session, feed and both storage keys when the person
+changes; HelpLauncher calls it whenever the widget is already on the page,
+and `forgetSupportTraces()` (services/supportTraces.ts) runs on sign-out, on a
+session the server ended, and on a sign-in by somebody else (`pc_data_owner`)
+— it also clears `pc_tickets_*`, `pc_chat_*`, `pc_fix_*`, the support pulse and
+the chat-picture cache. The tab's saved chat carries `who` and is ignored in
+the app for anybody else; signed in, tickets are never kept in the browser
+(my_tickets is the list). A customer never sees "Use as the help button
+inside Protected Central" (`ownerOnly` in EngageBuilder) and the server stores
+`in_app` only from the install owner. Inside the app the house widget's home
+says it is Protected Central's own support (`data-pc-house-note`).
+The only owner thing a customer meets is this button, and through it only
+their own conversation and their own address's tickets. `test:isolation`
+§6 (same tab, real app hostname, fake clock, 390/1280), `test:security`
+"The owner's support desk".
+
 **Live help** is screen sharing over WebRTC: the picture goes browser to
 browser, and `crm_live_sessions` holds only the handshake (one SDP each way,
 exchanged whole — no trickle) and who/when. Public side is `engage.php

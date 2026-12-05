@@ -12,6 +12,7 @@
  */
 import { API_BASE } from './apiBase';
 import { adoptOwnWorkspace, forgetLocalWorkspaces, keepOnlyWorkspaces, mergeServerSubAccounts } from './tenancy';
+import { forgetSupportTraces } from './supportTraces';
 
 
 const SESSION_KEY = 'crm_session';        // global (not scoped): { token, user, backend }
@@ -251,6 +252,7 @@ export async function checkSession(): Promise<'ok' | 'ended' | 'unknown'> {
   }
   if (res.status === 401) {
     setSession(null);
+    forgetSupportTraces();
     try { sessionStorage.setItem(SIGNED_OUT_REASON, 'Your session ended — sign in again to carry on where you left off.'); } catch { /* storage off */ }
     return 'ended';
   }
@@ -392,6 +394,12 @@ export async function login(email: string, password: string): Promise<{ ok: bool
  */
 function adoptSession(data: Record<string, unknown>): void {
   const user = data.user as AuthUser;
+  /* Somebody else was the last person here: their help-desk chat and tickets
+     go before this person's page draws (services/supportTraces.ts). */
+  try {
+    const last = localStorage.getItem('pc_data_owner') ?? '';
+    if (last && last !== String(user?.email ?? '').trim().toLowerCase()) forgetSupportTraces();
+  } catch { /* storage off */ }
   setSession({ token: data.token as string, user, backend: 'php' });
   const owned = (data.workspaces as { accountId?: string }[] | undefined) ?? [];
   const ids = owned.map(w => String(w.accountId ?? '')).filter(Boolean);
@@ -549,6 +557,7 @@ export async function logout() {
   if (s?.backend === 'php') await php('logout', { token: s.token });
   setSession(null);
   try { forgetLocalWorkspaces(); } catch { /* storage off */ }
+  forgetSupportTraces();
 }
 
 /* ── Agency: provision & manage client logins ── */

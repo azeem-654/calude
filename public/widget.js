@@ -79,7 +79,9 @@
 
   try {
     var saved = JSON.parse(window.sessionStorage.getItem(STORE) || 'null');
-    if (saved && saved.conv && saved.vkey) { state.conv = saved.conv; state.vkey = saved.vkey; }
+    /* Kept with whose it was: a tab somebody signed out of and somebody else
+       signed in to must not reopen the first person's conversation. */
+    if (saved && saved.conv && saved.vkey && (!APP || String(saved.who || '') === KNOWN.email.toLowerCase())) { state.conv = saved.conv; state.vkey = saved.vkey; }
   } catch (e) { /* private mode: the widget still works, it just forgets on reload */ }
 
   function post(body) {
@@ -264,6 +266,15 @@
     if (who) wrap.appendChild(who);
     var hello = (state.agent && state.agent.greeting) || (state.cfg && state.cfg.welcome) || 'Hello — how can we help?';
     wrap.appendChild(el('div', 'font-size:14px;color:#334155;line-height:1.55;margin-bottom:4px;', hello));
+    /* Inside the app this button is the install's own help desk, not the
+       customer's — the owner's report (2026-12-05) was a customer taking it
+       for their own support inbox. Said once, plainly, at the top. */
+    if (APP && SAME_ORIGIN && state.cfg && state.cfg.natural) {
+      var whose = el('div', 'font-size:12px;color:#475569;line-height:1.5;padding:8px 10px;border-radius:10px;background:#f1f5f9;');
+      whose.setAttribute('data-pc-house-note', '');
+      whose.textContent = 'This is Protected Central’s own support. Your customers’ chats and tickets are under Customer Support.';
+      wrap.appendChild(whose);
+    }
     /* Only when the business has published articles: a search box with
        nothing behind it is a dead end in front of the ways that work. */
     if (state.cfg && state.cfg.articles > 0) wrap.appendChild(articleSearch());
@@ -1017,7 +1028,7 @@
         state.conv = r.conversationId; state.vkey = r.visitorKey;
         cursor = '';
         try {
-          window.sessionStorage.setItem(STORE, JSON.stringify({ conv: state.conv, vkey: state.vkey }));
+          window.sessionStorage.setItem(STORE, JSON.stringify({ conv: state.conv, vkey: state.vkey, who: KNOWN.email.toLowerCase() }));
         } catch (e) { /* nothing to do; the thread just will not survive a reload */ }
       }
       if (!r.success) throw new Error(r.message || 'Could not start the chat.');
@@ -1201,6 +1212,10 @@
   }
 
   function rememberTicket(ref, key, subject) {
+    /* Signed in inside the app, their tickets are their account's
+       (my_tickets); a list kept in the browser would outlive the sign-in and
+       be shown to whoever uses this browser next. */
+    if (APP && SAME_ORIGIN && KNOWN.email) return;
     var list = savedTickets().filter(function (t) { return t.ref !== ref; });
     list.unshift({ ref: ref, key: key, subject: subject });
     try { window.localStorage.setItem(TICKETS, JSON.stringify(list.slice(0, 10))); } catch (x) { /* shown on screen either way */ }
@@ -1577,7 +1592,7 @@
 
   function visitorStatus(wrap, presetEmail) {
     var results = el('div', 'display:flex;flex-direction:column;gap:8px;');
-    var mine = savedTickets();
+    var mine = APP && SAME_ORIGIN && KNOWN.email ? [] : savedTickets();
     if (mine.length) {
       wrap.appendChild(el('div', 'font-size:11.5px;font-weight:800;color:#64748b;letter-spacing:.04em;', 'RAISED IN THIS BROWSER'));
       mine.slice(0, 5).forEach(function (s) {
@@ -2879,6 +2894,23 @@
   /* What the lens replaced, put back by appMode. */
   var siteLead = null;
 
+  /* Everything this page knows about the visitor it was talking to: their
+     conversation (memory and the tab's copy), the tickets this browser raised,
+     a live session, the AI Live Business Manager's messages, and the panel. */
+  function forgetVisitor() {
+    if (live) endLive('sharer');
+    window.clearTimeout(pollTimer); pollTimer = null; polling = false;
+    state.conv = null; state.vkey = null; state.ticketProof = null;
+    cursor = ''; history = []; seenIds = {}; pendingBodies = []; files = {};
+    greeted = false; toldHandover = false; lastDrawnRole = '';
+    feed = { on: false, unread: 0, awaiting: 0, messages: [], error: '' };
+    try { window.sessionStorage.removeItem(STORE); } catch (e) { /* storage off */ }
+    try { window.localStorage.removeItem(TICKETS); } catch (e) { /* storage off */ }
+    if (panel && state.open) toggle();
+    if (launcher) markUnread(false);
+    state.view = 'home';
+  }
+
   /* The app's Report button says one of the customer's reports moved on:
      a dot on the launcher, and the menu redrawn if it is open on it. */
   window.addEventListener('pc-fix-status', function () {
@@ -2908,6 +2940,25 @@
       if (view === 'report' && has('ticket') && appReport()) { if (state.open) toggle(); appReport().open(); return; }
       if (!state.open) toggle();
       if (view && (view === 'home' || has(view === 'status' || view === 'report' ? 'ticket' : view))) show(view);
+    },
+    /* Who is signed in now, or null for nobody (HelpLauncher, on every sign-in
+       and sign-out). The script is injected once per page, and on the app host
+       a session that ends shows the sign-in screen without a reload: the next
+       person to sign in in that tab inherited the last one's chat, their
+       "Signed in as …" and their tickets list (owner's report, 2026-12-05 —
+       a customer saw the owner's own support conversation). A different
+       person is a different visitor: everything about the last one goes. */
+    identify: function (who) {
+      var next = {
+        name: who && who.name ? String(who.name) : '',
+        email: who && who.email ? String(who.email) : '',
+        workspace: who && who.workspace ? String(who.workspace) : '',
+      };
+      var samePerson = next.email.toLowerCase() === KNOWN.email.toLowerCase();
+      KNOWN.name = next.name; KNOWN.email = next.email; KNOWN.workspace = next.workspace;
+      if (samePerson) return;
+      forgetVisitor();
+      if (APP && SAME_ORIGIN && KNOWN.workspace) feedRefresh();
     },
     /* What this widget offers, so a page can name only what will work. */
     features: function () { return state.features.slice(); },

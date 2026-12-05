@@ -620,6 +620,77 @@ console.log("\nChat — B against A's conversations and the pictures in them");
   check("B cannot read A's support queue", waiting.status === 403, String(waiting.status));
 }
 
+console.log("\nThe owner's support desk — never a customer's to see (2026-12-05)");
+{
+  /* The only owner thing a customer meets is the help button itself, and
+     through it only their own conversation and the tickets of their own
+     address. The owner's widgets, inbox, tickets, live help and meetings are
+     refused or empty for a customer's token, whichever workspace it names. */
+  /* A database with no install owner yet (a fresh local D1) gets one, as the
+     first person to open an install does; one with no workspace gets one. */
+  let owner = OWNER;
+  if (!owner) {
+    /* bootstrap refuses once anybody has signed up (A and B have), so the
+       row is written directly; nothing here signs in as the owner. */
+    d1rows(`INSERT INTO crm_users (email, name, role, account_id, hash, created_at) VALUES ('owner-${run}@example.test', 'Install Owner', 'agency', NULL, 'x', '${new Date().toISOString()}')`);
+    owner = d1rows("SELECT email FROM crm_users WHERE account_id IS NULL AND role = 'agency' LIMIT 1")[0]?.email;
+  }
+  let ownerWs = owner ? d1rows(`SELECT account_id AS a FROM crm_workspaces WHERE owner_email = '${owner}' ORDER BY created_at LIMIT 1`)[0]?.a : null;
+  if (owner && !ownerWs) {
+    ownerWs = `acct-sec-owner-${run}`;
+    d1rows(`INSERT INTO crm_workspaces (account_id, owner_email, created_at) VALUES ('${ownerWs}', '${owner}', '${new Date().toISOString()}')`);
+  }
+  let houseKey = (await api('engage.php', { action: 'house' })).data.widgetKey || '';
+  let planted = '';
+  if (ownerWs && !houseKey) {
+    /* No help button on this database: plant one for the run, removed below. */
+    planted = `wid-sec-${run}`;
+    const now = new Date().toISOString();
+    d1rows(`INSERT INTO crm_widgets (id, account_id, name, public_key, features, status, in_app, created_at, updated_at) VALUES ('${planted}', '${ownerWs}', 'House help (test)', '${crypto.randomBytes(16).toString('hex')}', '["chat","ticket","meeting"]', 'live', 1, '${now}', '${now}')`);
+    houseKey = (await api('engage.php', { action: 'house' })).data.widgetKey || '';
+  }
+  if (!ownerWs || !houseKey) {
+    check('(an install owner with a help button to test against)', false, `owner ${owner} workspace ${ownerWs} key ${houseKey}`);
+  } else {
+    const marker = `OWNERDESK-${run}`;
+    const third = `third-${run}@example.test`;
+    const st = await api('engage.php', { action: 'start', widgetKey: houseKey, name: 'Third', email: third }, { ip: '10.6.1.1' });
+    await api('engage.php', { action: 'send', widgetKey: houseKey, conversationId: st.data.conversationId, visitorKey: st.data.visitorKey, message: `${marker} chat` }, { ip: '10.6.1.1' });
+    const tk = await api('engage.php', { action: 'ticket', widgetKey: houseKey, name: 'Third', email: third, subject: `${marker} ticket`, message: 'x' }, { ip: '10.6.1.2' });
+    check('(a third party raised a ticket at the owner\'s help desk)', tk.ok, JSON.stringify(tk.data).slice(0, 160));
+    const leaks = r => JSON.stringify(r.data).includes(marker) || JSON.stringify(r.data).includes(third);
+    for (const action of ['overview', 'conversations', 'tickets', 'list_widget', 'live_sessions', 'live_waiting', 'support_waiting', 'inbox_sync', 'submissions']) {
+      const named = await api('engagement.php', { action, token: B.token, accountId: ownerWs, since: '2000-01-01T00:00:00Z' });
+      check(`a customer naming the owner's workspace is refused: ${action}`, !named.ok && named.status === 403 && !leaks(named), JSON.stringify(named.data).slice(0, 140));
+      const own = await api('engagement.php', { action, token: B.token, accountId: B.acct, since: '2000-01-01T00:00:00Z' });
+      check(`…and the customer's own ${action} holds nothing of the owner's`, !leaks(own) && !JSON.stringify(own.data).includes(houseKey), JSON.stringify(own.data).slice(0, 140));
+    }
+    const conv = await api('engagement.php', { action: 'conversation', token: B.token, accountId: B.acct, conversationId: st.data.conversationId });
+    check("a customer cannot open the owner's conversation by id", !leaks(conv), JSON.stringify(conv.data).slice(0, 140));
+    const tid = d1rows(`SELECT id FROM crm_tickets WHERE account_id = '${ownerWs}' AND reference = '${tk.data.reference}'`)[0]?.id;
+    const tick = await api('engagement.php', { action: 'ticket', token: B.token, accountId: B.acct, id: tid, ticketId: tid });
+    check("a customer cannot open the owner's ticket by id", !leaks(tick), JSON.stringify(tick.data).slice(0, 140));
+    const mine = await api('engage.php', { action: 'my_tickets', widgetKey: houseKey, token: B.token });
+    check("the help button's ticket list is the customer's own, never the desk's", mine.ok && mine.data.signedIn && !leaks(mine), JSON.stringify(mine.data).slice(0, 160));
+    /* A signed-in customer filing a ticket through the help button is who the
+       session says, whatever address the page sent. */
+    const filed = await api('engage.php', { action: 'ticket', widgetKey: houseKey, token: B.token, name: 'B', email: owner, subject: `${marker} from B`, message: 'y' }, { ip: '10.6.1.3' });
+    const filedAs = d1rows(`SELECT p.email AS e FROM crm_tickets t JOIN crm_engage_people p ON p.id = t.person_id WHERE t.account_id = '${ownerWs}' AND t.reference = '${filed.data.reference}'`)[0]?.e;
+    check("a customer's ticket is filed under the customer, not an address the page sent", filed.ok && filedAs === B.email, `${filedAs}`);
+    const bTickets = await api('engage.php', { action: 'my_tickets', widgetKey: houseKey, token: B.token });
+    check('…and it is in their own list', (bTickets.data.tickets ?? []).some(t => t.reference === filed.data.reference));
+    const bookings = await api('booking.php', { action: 'list', token: B.token, accountId: ownerWs });
+    check("a customer cannot list the owner's meetings", !bookings.ok, JSON.stringify(bookings.data).slice(0, 140));
+    /* "Use as the help button inside Protected Central" is the owner's alone. */
+    const cw = await api('engagement.php', { action: 'save_widget', token: B.token, accountId: B.acct, record: { name: 'B wants the corner', features: ['chat'], status: 'live', inApp: true } });
+    const stored = d1rows(`SELECT in_app AS i FROM crm_widgets WHERE id = '${cw.data.item?.id ?? cw.data.id}'`)[0]?.i;
+    check("a customer's widget is never stored as the app's help button", cw.ok && Number(stored) === 0, `${stored}`);
+    check('…and the help button is still the owner\'s', (await api('engage.php', { action: 'house' })).data.widgetKey === houseKey);
+    await api('engagement.php', { action: 'delete_widget', token: B.token, accountId: B.acct, id: cw.data.item?.id ?? cw.data.id });
+    if (planted) d1rows(`DELETE FROM crm_widgets WHERE id = '${planted}'`);
+  }
+}
+
 console.log('\nSessions and passwords');
 const row = d1rows(`SELECT token FROM crm_sessions WHERE email = '${A.email}' ORDER BY created_at DESC LIMIT 1`)[0];
 check('Sessions are stored as a hash, not the token', !!row && row.token.startsWith('h:') && row.token !== A.token, row?.token?.slice(0, 6));

@@ -1042,7 +1042,9 @@ export async function handleEngage(req: Request, env: Env): Promise<Response> {
     const accountId = String(w.accountId);
     const me = await signedIn(env, d.token);
     const name = String(d.name ?? '').trim().slice(0, 120) || me?.name || '';
-    const email = cleanEmail(d.email) || me?.email || '';
+    /* Signed in, the caller is who the session says — as for a ticket and a
+       report — not whatever address the page filled in. */
+    const email = me?.email || cleanEmail(d.email) || '';
     const topic = String(d.subject ?? '').trim().slice(0, 500);
     if (topic) {
       const g = await contentGate(env, accountId, 'chat', topic);

@@ -176,6 +176,9 @@ export function chatFileUrl(fileId: string): Promise<string> {
 }
 
 /** Seed the cache with a picture this page has just sent, so it is not fetched back. */
+/** Sign-out: no picture of the last person's chats stays in memory. */
+export function forgetChatFiles(): void { fileCache.clear(); }
+
 export function rememberChatFile(fileId: string, url: string) {
   fileCache.set(`${getActiveAccountId() ?? ''}:${fileId}`, Promise.resolve(url));
 }

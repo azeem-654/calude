@@ -61,7 +61,7 @@ function loadHouseKey(): Promise<string> {
    somebody has now signed in without a reload: the app gets the plain, still
    launcher — a button moving in the corner all day is the annoyance the owner
    asked to be rid of. */
-type PcChat = { appMode?: () => void };
+type PcChat = { appMode?: () => void; identify?: (who: { name: string; email: string; workspace: string } | null) => void };
 function quietWidget() {
   const w = (window as unknown as { ProtectedCentralChat?: PcChat }).ProtectedCentralChat;
   if (w?.appMode) { w.appMode(); return; }
@@ -69,7 +69,19 @@ function quietWidget() {
 }
 
 function inject(key: string, who: { name: string; email: string; workspace: string } | null) {
-  if (document.querySelector('script[data-pc-widget]')) {
+  const existing = document.querySelector('script[data-pc-widget]');
+  if (existing) {
+    /* Kept true to whoever is here, for anything that reads the tag. */
+    for (const [k, v] of [['data-pc-name', who?.name], ['data-pc-email', who?.email], ['data-pc-workspace', who?.workspace]] as const) {
+      if (v) existing.setAttribute(k, v); else existing.removeAttribute(k);
+    }
+    /* Already on the page — loaded for whoever was here before. On the app
+       host a session that ends shows the sign-in screen without a reload, so
+       the next person to sign in in this tab would talk as the last one
+       (their chat, "Signed in as …", their tickets). Tell it who is here now. */
+    const w = (window as unknown as { ProtectedCentralChat?: PcChat }).ProtectedCentralChat;
+    if (w?.identify) w.identify(who);
+    else window.addEventListener('pc-widget-ready', () => (window as unknown as { ProtectedCentralChat?: PcChat }).ProtectedCentralChat?.identify?.(who), { once: true });
     if (who) quietWidget();
     return;
   }
@@ -110,7 +122,9 @@ export default function HelpLauncher({ signedIn = true }: { signedIn?: boolean }
       setState('widget');
     });
     return () => { alive = false; };
-  }, [signedIn]);
+    /* The person, not just "somebody": a different sign-in in the same tab
+       must re-identify the widget. */
+  }, [signedIn, session?.user.email]);
 
   return (
     <>

@@ -241,6 +241,66 @@ for (const width of [1280, 1440, 1655, 1900]) {
   await page.goto('about:blank'); await ctx.close();
 }
 
+/* ── 6. The help button forgets the last person (owner's report, 2026-12-05) ──
+   On the app host a session that ends shows the sign-in screen without a
+   reload; the help widget was injected once and kept the first person: the
+   next person to sign in in that tab saw the owner's support chat and
+   "Signed in as <owner>". Run on the real app hostname (mapped to this
+   Worker) with a fake clock, so the five-minute session re-check comes due. */
+{
+  const w = await api('engagement.php', { token: T, accountId: OWNER_ACCT, action: 'save_widget', record: { name: 'House help', features: ['chat', 'ticket'], inApp: true, status: 'live' } });
+  ok('(the owner has a help button)', w.success, JSON.stringify(w).slice(0, 200));
+  const H = 'http://app.protectedcentral.com';
+  const br2 = await pw.chromium.launch({ args: [`--host-resolver-rules=MAP app.protectedcentral.com 127.0.0.1:${PORT}`] });
+  for (const width of [1280, 390]) {
+    const ctx = await br2.newContext({ viewport: { width, height: 860 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errs.push(`6@${width}: ${e}`));
+    await page.clock.install();
+    const tick = async ms => { await page.clock.runFor(ms); await page.waitForTimeout(Math.min(ms, 2500)); };
+    const signInHere = async who => {
+      await page.getByLabel('Email or username').fill(who.email, { timeout: 15_000 });
+      await page.getByLabel('Password', { exact: true }).fill(who.pw);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await tick(4000);
+    };
+    await page.goto(`${H}/login`, { waitUntil: 'domcontentloaded' });
+    await tick(2500);
+    await signInHere({ email: OWNER, pw: OPW });
+    await tick(3000);
+    await page.evaluate(() => window.ProtectedCentralChat?.open('chat'));
+    await tick(1500);
+    const box = page.locator('textarea, input[placeholder*="message" i]').last();
+    await box.fill('OWNER-OWN-CHAT about the install');
+    await box.press('Enter');
+    await tick(3000);
+    /* The owner's session ends on the server; the tab is looked at again later. */
+    await ctx.clearCookies();
+    await page.clock.fastForward('06:00');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await tick(3000);
+    ok(`(${width}) the sign-in screen came back without a reload`, (await page.getByLabel('Email or username').count()) === 1, page.url());
+    const signedOutKeys = await page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('pc_chat_')).length + Object.keys(localStorage).filter(k => k.startsWith('pc_tickets_')).length);
+    ok(`(${width}) nothing of the owner's help chat is left in the tab`, signedOutKeys === 0, String(signedOutKeys));
+    await signInHere({ email: ERIN.email, pw: ERIN.pw });
+    await tick(3000);
+    await page.evaluate(() => window.ProtectedCentralChat?.open('chat'));
+    await tick(2500);
+    const chat = await page.evaluate(() => document.body.innerText);
+    ok(`(${width}) the next person does not see the owner's support chat`, !/OWNER-OWN-CHAT/.test(chat), chat.slice(0, 300));
+    await page.evaluate(() => window.ProtectedCentralChat?.open('home'));
+    await tick(1500);
+    ok(`(${width}) …and is told whose help desk this is`, (await page.locator('[data-pc-house-note]').count()) === 1);
+    await page.evaluate(() => window.ProtectedCentralChat?.open('status'));
+    await tick(2500);
+    const status = await page.evaluate(() => document.body.innerText);
+    ok(`(${width}) Check ticket status is the next person's own`, status.includes(`Signed in as ${ERIN.email}`) && !status.includes(OWNER), (status.match(/Signed in as [^\n]*/) || [''])[0]);
+    ok(`(${width}) no sideways overflow`, await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) === 0);
+    await page.goto('about:blank'); await ctx.close();
+  }
+  await br2.close();
+}
+
 ok('no page errors', errs.length === 0, errs.join(' | '));
 await br.close();
 console.log(`\n${pass} passed, ${fail} failed`);

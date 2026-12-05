@@ -105,6 +105,12 @@ export function watchSupport(fn: (p: SupportPulse) => void): () => void {
   };
 }
 
+/** Sign-out or another person signing in: nothing of the last answer is kept. */
+export function resetSupportPulse(): void {
+  forAccount = null;
+  publish(EMPTY);
+}
+
 /** Ask again now — after a reply, when the number is a promise about the past. */
 export function refreshSupport(): void { void load(); }
 

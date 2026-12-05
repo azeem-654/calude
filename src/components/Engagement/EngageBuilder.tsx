@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Loader, Plus, Trash2, X, AlertTriangle, Upload } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { deleteOf, embedSnippet, listOf, saveOf, widgetAvatar, widgetAvatarUrl } from '../../services/engagement';
+import { isInstallOwner } from '../../services/moderation';
 
 const INK = '#0f172a';
 const MUTED = '#64748b';
@@ -32,6 +33,8 @@ interface FieldSpec {
   hint?: string;
   options?: { id: string; label: string }[];
   rows?: number;
+  /** Shown to the install owner only (moderation.ts isInstallOwner). */
+  ownerOnly?: boolean;
 }
 
 const TOOL_OPTIONS = [
@@ -119,7 +122,7 @@ const SPECS: Record<Kind, { title: string; blurb: string; nameKey: string; field
       { key: 'agentId', label: 'AI agent that answers the chat', type: 'agent', hint: 'With none, the chat takes their message and tells them a person will reply.' },
       { key: 'features', label: 'What it offers', type: 'tags', options: FEATURE_OPTIONS, hint: 'Calls and screen shares arrive in Live help, and a call also rings wherever you are in the app while you are signed in. A call is voice between two browsers — no phone number. Screen sharing works on computers — phones cannot share a screen from a web page.' },
       { key: 'bookingSlug', label: 'Booking page for "Book a call"', type: 'text', hint: 'The end of your booking link: for /book/intro-call, type intro-call.' },
-      { key: 'inApp', label: 'Use as the help button inside Protected Central', type: 'check', hint: 'Only on the install owner’s workspace: the round button in the corner of the app, for your own customers. Anywhere else this is ignored.' },
+      { key: 'inApp', label: 'Use as the help button inside Protected Central', type: 'check', ownerOnly: true, hint: 'The round button in the corner of the app, for your own customers.' },
     ],
   },
   voice_agent: {
@@ -222,7 +225,11 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
 
         {draft && (
           <div style={{ border: `1.5px solid ${ACCENT}`, borderRadius: 14, padding: 16, marginBottom: 14, display: 'grid', gap: 12 }}>
-            {spec.fields.map(f => {
+            {/* The help button inside Protected Central is the install
+                owner's alone; a customer offered the switch took the owner's
+                help desk for their own (2026-12-05). The server ignores it
+                from anybody else too (routes/engagement.ts). */}
+            {spec.fields.filter(f => !f.ownerOnly || isInstallOwner()).map(f => {
               /* A group of buttons is not one control, so it is not wrapped in a
                  <label>: a label forwards a click on its text to its first
                  button, so pressing "The questions" added a question and
@@ -350,6 +357,18 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
                       flexBasis: '100%', minWidth: 0, padding: '7px 9px', border: `1px solid ${LINE}`, borderRadius: 8,
                       fontSize: 11.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: MUTED, background: '#f8fafc',
                     }} />
+                )}
+                {/* Where the line goes on the three site builders customers
+                    ask about most (audit E6-14). */}
+                {kind === 'widget' && !!it.public_key && (
+                  <details style={{ flexBasis: '100%', fontSize: 12, color: MUTED, lineHeight: 1.55 }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>How to add this to WordPress, Wix or Squarespace</summary>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                      <li><b>WordPress:</b> Appearance → Theme File Editor → footer.php, paste it just before &lt;/body&gt;. Or use a plugin such as “WPCode” → Footer.</li>
+                      <li><b>Wix:</b> Settings → Custom code → Add custom code, paste it, choose “All pages” and “Body – end”.</li>
+                      <li><b>Squarespace:</b> Settings → Advanced → Code injection → Footer, paste it and save.</li>
+                    </ul>
+                  </details>
                 )}
               </div>
             ))}
