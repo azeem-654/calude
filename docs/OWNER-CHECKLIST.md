@@ -1349,7 +1349,10 @@ its `.aab` to Play **Internal testing**, install it on your phone, and check at
 360–390 px: no "No internet connection" banner while online, no connection
 message when you tap around, the account button fully on screen, and Sign out
 works (Menu → Sign out, or the account button). Then promote that release in
-Play. Nobody else can do the upload: Play needs your sign-in.
+Play. Nobody else can do the upload: Play needs your sign-in. To have a local
+session do it with you in Chrome, paste **`docs/audit/LOCAL-SESSION-BUILD4-BRIEF.md`**:
+it uploads build 4, checks the phone and push, then re-checks the simplicity
+fixes on a TEST account.
 
 **2026-12-04 — testing promoted to live (you asked), then build 3 and an
 "easy to understand?" audit.** Everything on testing is live except the
