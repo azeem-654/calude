@@ -738,10 +738,165 @@ ${page?.url ? `- Include exactly one link to ${page.url}, with anchor text descr
   }
 }
 
+/* ── The Humanize pass ── */
+
+/**
+ * The patterns that make a reader think "a machine wrote this". The write
+ * prompt bans the worst few; the humanize pass goes further, because its whole
+ * job is to remove what survived the first draft.
+ */
+const AI_TELLS = [
+  'delve', 'dive into', 'unlock', 'game-changer', 'elevate', 'seamless', 'harness',
+  'in today\'s fast-paced world', 'navigating the landscape', 'in the realm of',
+  'it\'s important to note', 'it\'s worth noting', 'in conclusion', 'in summary',
+  'look no further', 'moreover', 'furthermore', 'additionally', 'plays a crucial role',
+  'robust', 'comprehensive', 'ever-evolving', 'tapestry', 'testament to', 'whether you\'re',
+  'let\'s explore', 'empower', 'cutting-edge', 'streamline', 'when it comes to',
+];
+
+/** Figures carry base64 pictures: never worth sending to a model, and easy for one to mangle. */
+const FIGURE_RE = /<figure\b[\s\S]*?<\/figure>|<img\b[^>]*>/gi;
+const keepMark = (n: number) => `[[keep ${n}]]`;
+
+const hrefsOf = (html: string): string[] =>
+  Array.from(html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi), m => m[1]);
+
+const h2sOf = (html: string): string[] =>
+  Array.from(html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi), m => htmlToPlain(m[1]).toLowerCase());
+
+/**
+ * Did the humanized draft keep what the SEO work depends on?
+ *
+ * The pass is allowed to change every sentence and nothing structural: the
+ * section headings the plan chose, every link (the internal link is the reason
+ * the post exists), the target phrase, and roughly the length. A model told to
+ * "make it sound human" will happily drop the FAQ or the money-page link to do
+ * it, and a post that reads better and ranks worse is not an improvement — so
+ * a draft that fails any of these is refused and the original kept, with the
+ * reason said, rather than saved and left for the SEO checks to discover.
+ */
+export function checkHumanized(before: string, after: string, keyword: string): string {
+  const missingLinks = hrefsOf(before).filter(h => !hrefsOf(after).includes(h));
+  if (missingLinks.length) return `it dropped ${missingLinks.length === 1 ? 'a link' : `${missingLinks.length} links`} (${missingLinks[0]})`;
+
+  const afterH2 = new Set(h2sOf(after));
+  const lostH2 = h2sOf(before).filter(h => !afterH2.has(h));
+  if (lostH2.length) return `it changed the heading "${lostH2[0]}"`;
+
+  const plainBefore = htmlToPlain(before).toLowerCase();
+  const plainAfter = htmlToPlain(after).toLowerCase();
+  const kw = keyword.trim().toLowerCase();
+  if (kw && plainBefore.includes(kw) && !plainAfter.includes(kw)) return `it removed the phrase "${keyword}"`;
+
+  const wb = countWords(plainBefore);
+  const wa = countWords(plainAfter);
+  if (wb && (wa < wb * 0.75 || wa > wb * 1.3)) return `it came back ${wa < wb ? 'much shorter' : 'much longer'} (${wa} words against ${wb})`;
+  return '';
+}
+
+/**
+ * Rewrite a written post so it reads like a person wrote it — same structure,
+ * same links, same keyword, different sentences.
+ *
+ * Separate from Rewrite on purpose: Rewrite starts again from the outline,
+ * which throws away whatever was good in the draft. This edits the draft
+ * line by line, the way a human editor would, and grounds the specifics it
+ * adds in the customer's own portfolio rather than in anything invented.
+ *
+ * Pictures are lifted out before the call and put back after, by marker, so a
+ * base64 cover is neither sent nor at risk of coming back corrupted. On any
+ * failure the original article is untouched and the caller is told why.
+ */
+export async function humanizeWithAI(
+  article: Article, post: PlannedPost, project: BlogProject,
+): Promise<{ article?: Article; error?: string }> {
+  if (!aiAvailable()) return { error: 'AI is not reachable from this page. Sign in again and retry.' };
+
+  const kept: string[] = [];
+  const body = sanitizeHtml(article.html).replace(FIGURE_RE, m => {
+    kept.push(m);
+    return `<p>${keepMark(kept.length - 1)}</p>`;
+  });
+
+  const v = project.voice;
+  /* Matching is by exact word ("roofs" is not "roof"), so a post can match
+     nothing; then the business's other sentences still beat no detail at all,
+     which is what leaves the model reaching for generic filler. */
+  const pool = portfolioSentences(project);
+  const matched = matchSentences(pool, new Set(), `${post.primaryKeyword} ${post.title}`, 12);
+  const detail = matched.length >= 6 ? matched : [...matched, ...pool.filter(s => !matched.includes(s)).slice(0, 8 - matched.length)];
+
+  const prompt = `You are a careful human editor. Edit this blog article so it reads like an experienced person in the business wrote it, not an AI. Return the edited article as HTML only — no markdown, no commentary, no <html> or <body> wrapper.
+
+Business: ${project.seo.offering || project.name}
+Audience: ${project.seo.audience || 'not stated'}
+Voice: ${v.tone || 'plain'}, ${v.readingLevel} reading level, written as "${v.person}".
+${v.signaturePhrases.length ? `Phrases they really use (work one or two in where natural): ${v.signaturePhrases.join(', ')}.` : ''}
+${v.avoid.length ? `Never use: ${v.avoid.join(', ')}.` : ''}
+${detail.length ? `Things the business itself has said — use these for concrete, specific detail instead of generic statements:\n${detail.map(s => `- ${s}`).join('\n')}` : ''}
+
+What to change:
+- Vary rhythm hard: mix very short sentences with longer ones. Break up runs of sentences that start the same way or have the same shape.
+- Replace vague, generic statements with concrete ones — a real example, a specific situation, a plain consequence — drawn only from the article itself and the business's own words above.
+- Use contractions and plain, everyday words. Talk to "you". Cut filler, hedging and throat-clearing.
+- Remove lists of three adjectives, "not only… but also", rhetorical questions used as transitions, and summary sentences that repeat the paragraph.
+- Use at most one em dash in the whole article.
+- Remove every one of these: ${AI_TELLS.map(t => `"${t}"`).join(', ')}.
+
+What must not change:
+- Keep every <h2> heading word for word, in the same order.
+- Keep every link: the same href, the same anchor text.
+- Keep the phrase "${post.primaryKeyword}" in the first 100 words and wherever it is in a heading.
+- Keep the Key takeaways list and the FAQ section, with every question.
+- Keep every line of the form [[keep N]] exactly as it is, in its own <p>, in the same place.
+- Keep the length about the same.
+- Do not add prices, guarantees, statistics, percentages, studies, quotes, awards or customer names.
+- Allowed tags: p, h2, h3, ul, ol, li, strong, em, blockquote, a. Nothing else.
+
+The article:
+${body}`;
+
+  try {
+    const res = await aiFetch({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.9 },
+      }),
+    }, 'blog');
+    if (!res.ok) return { error: await aiErrorOf(res) };
+    const data = await res.json();
+    let html = sanitizeHtml(String(data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '')
+      .replace(/^\s*```(?:html)?\s*/i, '')
+      .replace(/\s*```\s*$/, ''));
+
+    // Every picture has to come back exactly once, where the model left it.
+    for (let i = 0; i < kept.length; i++) {
+      const mark = keepMark(i);
+      const at = html.indexOf(mark);
+      if (at < 0 || html.indexOf(mark, at + mark.length) >= 0) {
+        return { error: 'it moved or dropped a picture, so the original was kept' };
+      }
+      html = html.replace(new RegExp(`<p>\\s*\\[\\[keep ${i}\\]\\]\\s*</p>|\\[\\[keep ${i}\\]\\]`), () => kept[i]);
+    }
+
+    const problem = checkHumanized(article.html, html, post.primaryKeyword);
+    if (problem) return { error: `${problem}, so the original was kept. Try again — each pass comes out differently.` };
+
+    const next = articleFrom(html, post, project, 'ai');
+    return { article: { ...next, images: article.images, humanizedAt: next.writtenAt } };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /** Re-measure after a human edit, so the checks describe what is now there. */
 export function remeasure(article: Article, post: PlannedPost, project: BlogProject): Article {
   const next = articleFrom(article.html, post, project, article.source, article.note);
-  return { ...next, writtenAt: article.writtenAt, edited: true };
+  /* `articleFrom` builds a fresh record, so anything not measured from the HTML
+     has to be carried across — without `images` a hand edit lost the cover. */
+  return { ...next, writtenAt: article.writtenAt, edited: true, images: article.images, humanizedAt: article.humanizedAt };
 }
 
 /** Everything in a plan that still needs writing. */

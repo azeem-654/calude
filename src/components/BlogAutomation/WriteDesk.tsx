@@ -2,14 +2,14 @@ import { askConfirm } from '../shared/ConfirmDialog';
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Check, Code2, Eye, FileText, Image as ImageIcon, Loader2, Pencil,
-  RefreshCw, Search, Sparkles, Square, X,
+  RefreshCw, Search, Sparkles, Square, Wand2, X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { monthKey, monthLabel, planFor, takePlanSaveError, upsertPlan } from '../../services/blogPlanner';
 import {
   cancelJob, jobForPlan, jobProgress, startJob, takeJobSaveError, upsertJob, writeNextPost,
 } from '../../services/blogWriteJob';
-import { remeasure, sanitizeHtml, writeWithAI } from '../../services/blogWriter';
+import { humanizeWithAI, remeasure, sanitizeHtml, writeWithAI } from '../../services/blogWriter';
 import { coverOf, makeCover, planImageStats, readableBytes } from '../../services/blogImages';
 import ImagePanel from './ImagePanel';
 import type { BlogProject, MonthPlan, PlannedPost, WriteJob } from '../../types/blogAutomation';
@@ -53,6 +53,7 @@ export default function WriteDesk({ project }: Props) {
   const [mode, setMode] = useState<Mode>('read');
   const [draft, setDraft] = useState('');
   const [busyPost, setBusyPost] = useState('');
+  const [humanizing, setHumanizing] = useState('');
   /* The plan this session is actively writing, so switching month shows that
      month's progress rather than borrowing the running one's controls. */
   const [runningPlanId, setRunningPlanId] = useState('');
@@ -170,6 +171,43 @@ export default function WriteDesk({ project }: Props) {
       addNotification(`That post could not be written: ${err instanceof Error ? err.message : 'unknown error'}`, 'error');
     } finally {
       setBusyPost('');
+    }
+  }
+
+  /**
+   * Edit the draft so it reads like a person wrote it, keeping its structure.
+   *
+   * Unlike Rewrite this keeps the draft and works sentence by sentence; a pass
+   * that would have lost a heading, link or picture is refused and the original
+   * stays, so the only outcome besides a better draft is the same draft and a
+   * reason.
+   */
+  async function humanizeOne(post: PlannedPost) {
+    const before = post.article;
+    if (!before) return;
+    if (before.edited && !await askConfirm({
+      title: 'Humanize this post?',
+      message: `“${post.title}” has been edited by hand. Humanize rewords the whole post, including your edits; headings, links and pictures stay.`,
+      confirmLabel: 'Humanize',
+    })) return;
+
+    setHumanizing(post.id);
+    try {
+      const result = await humanizeWithAI(before, post, project);
+      /* Re-read the plan: a month run may have saved other posts meanwhile. */
+      const current = planFor(project.id, month);
+      if (!result.article || !current) {
+        addNotification(`“${post.title}” was not humanized: ${result.error || 'the plan is gone'}`, 'error');
+        return;
+      }
+      const article = result.article;
+      persistPlan(
+        { ...current, posts: current.posts.map(p => (p.id === post.id ? { ...p, article } : p)) },
+        'Humanized — same headings, links and keyword, reworded. The checks have been re-run.',
+      );
+      if (openId === post.id && mode !== 'read') setDraft(article.html);
+    } finally {
+      setHumanizing('');
     }
   }
 
@@ -394,6 +432,9 @@ export default function WriteDesk({ project }: Props) {
                       {a?.edited && (
                         <span style={{ fontSize: 10, fontWeight: 800, color: GOOD }}>Edited by you</span>
                       )}
+                      {a?.humanizedAt && (
+                        <span style={{ fontSize: 10, fontWeight: 800, color: GOOD }}>Humanized</span>
+                      )}
                     </div>
                     <h4 style={{ margin: '7px 0 0', fontSize: 15, fontWeight: 800, color: INK, letterSpacing: '-0.02em' }}>
                       {post.title}
@@ -425,15 +466,26 @@ export default function WriteDesk({ project }: Props) {
                         <button onClick={() => openPost(post, 'edit')} className="press" style={ghost()}>
                           <Pencil size={12} /> Edit
                         </button>
+                        <button
+                          onClick={() => void humanizeOne(post)}
+                          disabled={!!humanizing || busyPost === post.id || isRunning}
+                          title="Reword it so it reads like a person wrote it. Headings, links, keyword and pictures stay."
+                          className="press"
+                          style={{ ...ghost(), opacity: humanizing || busyPost === post.id || isRunning ? 0.55 : 1 }}
+                        >
+                          {humanizing === post.id
+                            ? <><Loader2 size={12} className="spin" /> Humanizing…</>
+                            : <><Wand2 size={12} /> Humanize</>}
+                        </button>
                       </>
                     ) : (
                       <span style={{ fontSize: 11.5, color: MUTED, alignSelf: 'center' }}>Not written yet</span>
                     )}
                     <button
                       onClick={() => void writeOne(post)}
-                      disabled={busyPost === post.id || isRunning}
+                      disabled={busyPost === post.id || humanizing === post.id || isRunning}
                       className="press"
-                      style={{ ...(a ? ghost() : primary()), opacity: busyPost === post.id || isRunning ? 0.55 : 1 }}
+                      style={{ ...(a ? ghost() : primary()), opacity: busyPost === post.id || humanizing === post.id || isRunning ? 0.55 : 1 }}
                     >
                       {busyPost === post.id
                         ? <><Loader2 size={12} className="spin" /> Writing…</>

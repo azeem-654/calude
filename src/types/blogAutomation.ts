@@ -291,6 +291,8 @@ export interface Article {
   note?: string;
   /** Set when a human edited the article, so a rewrite cannot silently discard it. */
   edited?: boolean;
+  /** When the Humanize pass last edited it (blogWriter `humanizeWithAI`). */
+  humanizedAt?: string;
   /** The cover and any images placed in the body. Added in Part 4. */
   images?: ArticleImage[];
 }

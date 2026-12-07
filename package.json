@@ -57,6 +57,7 @@
     "test:whitelabel": "node test/whiteLabel.e2e.mjs",
     "test:blogpublish": "node test/blogPublish.e2e.mjs",
     "test:blogimages": "npx --yes tsx worker/test/blogPictures.test.mts",
+    "test:bloghumanize": "node worker/test/blogHumanize.run.mjs",
     "test:models": "npx --yes tsx worker/test/models.test.mts",
     "test:provider-key": "npx --yes tsx worker/test/providerKey.test.mts",
     "test:merge": "npx --yes tsx test/mergeDoc.test.mts",
