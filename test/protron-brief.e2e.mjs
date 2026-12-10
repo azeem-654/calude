@@ -32,6 +32,20 @@ if (!pj.success) { console.log('project failed', pj.error); process.exit(1); }
 const b = await pw.chromium.launch();
 const results = [];
 const ok = (name, pass, detail = '') => results.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${pass ? '' : ` — ${detail}`}`);
+
+/* Since 2026-12-10 a wide window docks Protron on the right, open. These
+   checks are of the floating window, so they float it first (the choice is
+   kept in this browser's storage for the rest of the run). */
+async function floatProtron(p) {
+  const f = p.getByRole('button', { name: /Float Protron/ });
+  /* The docked panel is a separate download: give it time to arrive on a wide window. */
+  if ((p.viewportSize()?.width ?? 0) >= 1024) await f.waitFor({ timeout: 10000 }).catch(() => undefined);
+  if (await f.isVisible().catch(() => false)) {
+    await f.click();
+    await p.getByRole('button', { name: 'Minimise Protron' }).click();
+    await p.waitForTimeout(300);
+  }
+}
 const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 for (const width of [390, 1280]) {
@@ -49,6 +63,22 @@ for (const width of [390, 1280]) {
   p.on('pageerror', e => errs.push(String(e).slice(0, 180)));
   await p.goto(`${B}/contacts`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
+
+  /* Docked on the right (2026-12-10): a quarter of a wide window, open, the app beside it. */
+  if (width >= 1024) {
+    const d = await p.evaluate(() => {
+      const el = document.querySelector('.pt-panel[data-dock="1"]:not([hidden])');
+      const r = el?.getBoundingClientRect();
+      return { open: !!el, left: r ? Math.round(r.left) : 0, w: r ? Math.round(r.width) : 0, h: r ? Math.round(r.height) : 0, pad: getComputedStyle(document.querySelector('.app-shell')).paddingRight };
+    });
+    ok(`${W} docked on the right, full height, a quarter wide, the app beside it`, d.open && d.left + d.w === width && d.h === 860 && d.w >= 360 && d.pad === `${d.w}px`, JSON.stringify(d));
+    await p.getByRole('button', { name: 'Minimise Protron' }).click();
+    await p.waitForTimeout(300);
+    ok(`${W} minimised it is a rail, not gone`, (await p.locator('.pt-rail').count()) === 1 && await p.evaluate(() => getComputedStyle(document.querySelector('.app-shell')).paddingRight) === '68px');
+    await p.locator('.pt-rail-face').click();
+    await p.waitForTimeout(300);
+  }
+  await floatProtron(p);
 
   /* The new face. */
   const face = p.locator('.pt-launch svg.pt-av');

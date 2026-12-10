@@ -20,7 +20,17 @@
  *
  * ── Where it sits ──
  *
- * Bottom left. The bottom right belongs to the Help widget and the owner's
+ * Docked (owner, 2026-12-10, "just like the Claude Chrome extension"): on a
+ * wide screen Protron is a full-height panel on the right, a quarter of the
+ * window, open from the first screen and on every screen after it. The app
+ * shrinks beside it (`html[data-pt-dock]` pads `.app-shell`, protron.css)
+ * rather than being covered, so the boxes Protron types into stay in view.
+ * Minimised, it is a slim rail with the face and a talk button — never gone.
+ * The customer can float it instead (the older window, below); a phone or a
+ * window under 1024 px always floats, since a quarter of it is too narrow
+ * to talk in and the rest too narrow to work in.
+ *
+ * Floating: bottom left. The bottom right belongs to the Help widget and the owner's
  * notices (HelpLauncher, CornerHelp), and two round buttons in one corner are
  * one too many. It can be dragged anywhere and remembers where; while a
  * dialog is open it steps to the middle of the left edge, small, because a
@@ -47,7 +57,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AudioLines } from 'lucide-react';
+import { AudioLines, Mic } from 'lucide-react';
 import { getSession } from '../../services/auth';
 import { TROUBLE_EVENT } from '../../services/fieldGuard';
 import { loadPrefs, savePrefs, type Prefs } from '../../services/protron/memory';
@@ -101,6 +111,21 @@ const HANDS = featureReady('protron-hands');
 const ACTS = featureReady('protron-acts');
 const SPEAKS_FIRST = featureReady('protron-speaks-first');
 
+/** Wide enough to dock: a quarter of 1024 px is the panel's 360 px minimum with 660 px left for the app. */
+const DOCK_QUERY = '(min-width: 1024px)';
+const wideNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(DOCK_QUERY).matches;
+function useWide(): boolean {
+  const [wide, setWide] = useState(wideNow);
+  useEffect(() => {
+    const mq = window.matchMedia?.(DOCK_QUERY);
+    if (!mq) return;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
 export default function Protron() {
   const session = getSession();
   const who: Who = useMemo(() => ({
@@ -113,18 +138,61 @@ export default function Protron() {
   const loc = useLocation();
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
   const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); savePrefs(p); }, []);
-  const [open, setOpen] = useState(false);
-  const [everOpened, setEverOpened] = useState(false);
+  const wide = useWide();
+  const docked = wide && prefs.layout === 'docked';
+  /* Docked, it is open from the first screen unless the customer minimised it to the rail. */
+  const [open, setOpen] = useState(() => wideNow() && prefs.layout === 'docked' && !prefs.railed);
+  const [everOpened, setEverOpened] = useState(open);
   const [size, setSize] = useState<'normal' | 'large'>('normal');
   const [face, setFace] = useState<AvatarState>('idle');
   const [seed, setSeed] = useState<Seed | null>(null);
   const modalOpen = useModalOpen();
 
+  const prefsNow = useRef(prefs);
+  useEffect(() => { prefsNow.current = prefs; }, [prefs]);
   const show = useCallback((s?: Omit<Seed, 'n'>) => {
     setOpen(true);
     setEverOpened(true);
+    if (prefsNow.current.railed) setPrefs({ ...prefsNow.current, railed: false });
     if (s && (s.message || s.intro || s.talk || s.auto)) setSeed(prev => ({ ...s, n: (prev?.n ?? 0) + 1 }));
-  }, []);
+  }, [setPrefs]);
+
+  /* Docked: the window widening to dock size opens it (unless railed); the
+     app is told how much room to leave (protron.css reads the attribute). */
+  useEffect(() => {
+    if (docked && !prefs.railed) { setOpen(true); setEverOpened(true); }
+  }, [docked, prefs.railed]);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (docked && session) root.dataset.ptDock = open ? 'panel' : 'rail';
+    else delete root.dataset.ptDock;
+    return () => { delete root.dataset.ptDock; };
+  }, [docked, open, session]);
+  const close = useCallback(() => {
+    setOpen(false);
+    if (docked) setPrefs({ ...prefsNow.current, railed: true });
+  }, [docked, setPrefs]);
+  const setLayout = useCallback((layout: 'docked' | 'floating') => {
+    setPrefs({ ...prefsNow.current, layout, railed: false });
+    setOpen(true);
+  }, [setPrefs]);
+
+  /* Hands-free (the panel's menu): live talk starts at the first touch of the
+     app after it loads — the browser allows no sound before one. Once per load. */
+  const handsFreeDone = useRef(false);
+  useEffect(() => {
+    if (!LIVE_TALK || !prefs.handsFree || handsFreeDone.current) return;
+    const go = (e: Event) => {
+      /* A press on Protron's own controls does what it says instead. */
+      if ((e.target as Element | null)?.closest?.('.pt-panel, .pt-rail, .pt-launch')) return;
+      handsFreeDone.current = true;
+      evs.forEach(n => window.removeEventListener(n, go, true));
+      show({ talk: true });
+    };
+    const evs = ['pointerdown', 'keydown'] as const;
+    evs.forEach(n => window.addEventListener(n, go, true));
+    return () => evs.forEach(n => window.removeEventListener(n, go, true));
+  }, [prefs.handsFree, show]);
 
   /* Arriving from Protron's campaign alert (lib/protronWatch.ts): the email's
      button opens the app with `?protron=optimise&campaign=<name>`, and the
@@ -242,7 +310,7 @@ export default function Protron() {
     }
   };
 
-  const aside = modalOpen && !open;
+  const aside = modalOpen && !open && !docked;
   const anchor = useMemo(() => (aside ? { left: 0, top: Math.round(window.innerHeight / 2 - 21) } : dockPx ?? null),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- by value, so the panel is not moved on every render
   [aside, dockPx?.left, dockPx?.top]);
@@ -253,7 +321,22 @@ export default function Protron() {
 
   return (
     <>
-      {!open && (
+      {!open && docked && (
+        /* The rail: minimised, never gone. The face opens the panel; the
+           microphone opens it talking — the way in that needs no keyboard. */
+        <nav className="pt-rail" data-no-shot data-noinvert="" aria-label="Protron">
+          <button type="button" className="pt-rail-face" data-state={face} aria-label="Open Protron, your AI Live Business Manager" title="Open Protron" onClick={() => show()}>
+            <ProtronAvatar size={40} state={face} />
+          </button>
+          {LIVE_TALK && (
+            <button type="button" className="pt-rail-talk" aria-label="Talk to Protron" title="Talk to Protron — just say what you need" onClick={() => show({ talk: true })}>
+              <Mic size={20} />
+            </button>
+          )}
+          <span className="pt-rail-name" aria-hidden>Protron · AI Live Business Manager</span>
+        </nav>
+      )}
+      {!open && !docked && (
         <div className="pt-launch" data-no-shot data-aside={aside ? '1' : '0'} style={launcherStyle}>
           <button
             type="button"
@@ -301,7 +384,10 @@ export default function Protron() {
             onFace={setFace}
             seed={seed}
             anchor={anchor}
-            onClose={() => setOpen(false)}
+            docked={docked}
+            canDock={wide}
+            onLayout={setLayout}
+            onClose={close}
           />
         </Suspense>
       )}

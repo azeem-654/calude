@@ -108,13 +108,28 @@ export interface Prefs {
   v?: number;
   /** Seconds of nothing touched before Protron starts a conversation (0 = never). */
   idleSeconds: number;
+  /**
+   * docked: a full-height panel on the right, a quarter of the window, that the
+   * app shrinks beside — always there (owner, 2026-12-10: "just like the Claude
+   * Chrome extension"); floating: the older movable window beside the face.
+   * Only wide screens dock; a phone or a narrow window always floats.
+   */
+  layout: 'docked' | 'floating';
+  /** Docked and minimised to the slim rail (face + talk), by the customer's choice. */
+  railed: boolean;
+  /**
+   * Hands-free: live talk starts by itself at the customer's first touch of
+   * the app after it loads (a browser plays no sound before one). Off until
+   * they choose it — every live minute is metered (routes/live.ts aiBudget).
+   */
+  handsFree: boolean;
 }
 
 export type Voice = 'warm' | 'natural';
 export const VOICES: Voice[] = ['warm', 'natural'];
 
 const MAX_TURNS = 60;
-export const DEFAULT_PREFS: Prefs = { proactive: true, speak: false, dock: null, business: { name: '', about: '' }, voice: 'warm', idleSeconds: 10, siteCheck: null, v: 3 };
+export const DEFAULT_PREFS: Prefs = { proactive: true, speak: false, dock: null, business: { name: '', about: '' }, voice: 'warm', idleSeconds: 10, siteCheck: null, v: 3, layout: 'docked', railed: false, handsFree: false };
 export const IDLE_CHOICES = [0, 10, 30, 120];
 
 /** A short, stable id for the signed-in person, so the key does not carry their address. */
@@ -200,6 +215,9 @@ export function normalisePrefs(p: Partial<Prefs>): Prefs {
   }
   if (out.business.kind && !['own', 'agency', 'independent'].includes(out.business.kind)) out.business.kind = '';
   if (!IDLE_CHOICES.includes(Number(out.idleSeconds))) out.idleSeconds = DEFAULT_PREFS.idleSeconds;
+  if (out.layout !== 'docked' && out.layout !== 'floating') out.layout = 'docked';
+  out.railed = out.railed === true;
+  out.handsFree = out.handsFree === true;
   return out;
 }
 

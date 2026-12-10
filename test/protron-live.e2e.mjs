@@ -27,6 +27,20 @@ const b = await pw.chromium.launch();
 const results = [];
 const ok = (name, pass, detail = '') => results.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${pass ? '' : ` — ${detail}`}`);
 
+/* Since 2026-12-10 a wide window docks Protron on the right, open. These
+   checks are of the floating window, so they float it first (the choice is
+   kept in this browser's storage for the rest of the run). */
+async function floatProtron(p) {
+  const f = p.getByRole('button', { name: /Float Protron/ });
+  /* The docked panel is a separate download: give it time to arrive on a wide window. */
+  if ((p.viewportSize()?.width ?? 0) >= 1024) await f.waitFor({ timeout: 10000 }).catch(() => undefined);
+  if (await f.isVisible().catch(() => false)) {
+    await f.click();
+    await p.getByRole('button', { name: 'Minimise Protron' }).click();
+    await p.waitForTimeout(300);
+  }
+}
+
 async function signedIn(width) {
   const ctx = await b.newContext({ viewport: { width, height: width === 390 ? 844 : 860 } });
   await ctx.addInitScript(([t, a, e]) => {
@@ -62,11 +76,14 @@ for (const width of [1280, 390]) {
     ok(`${W} …about the screen it is on`, /Contacts/i.test(autoText), autoText.slice(0, 200));
     await panelOf(p).getByRole('button', { name: 'Minimise Protron' }).click();
   } else {
-    ok(`${W} speaking first is parked: 14 s untouched and the panel stays shut`, !autoText, autoText.slice(0, 200));
+    /* Docked (≥ 1024 px, 2026-12-10) the panel is open from the start by design; parked means it says nothing by itself. */
+    if (width >= 1024) ok(`${W} speaking first is parked: 14 s untouched, the docked panel says nothing by itself`, !/spoke up because you paused/.test(autoText), autoText.slice(0, 200));
+    else ok(`${W} speaking first is parked: 14 s untouched and the panel stays shut`, !autoText, autoText.slice(0, 200));
   }
 
   /* Floating beside the helmet, wherever it was dragged. */
   if (width > 760) {
+    await floatProtron(p);
     const orb = p.getByRole('button', { name: /Open Protron/ });
     const ob = await orb.boundingBox();
     await p.mouse.move(ob.x + 30, ob.y + 30);
@@ -129,6 +146,7 @@ for (const width of [1280, 390]) {
   const { ctx, p, errs } = await signedIn(1280);
   await p.goto(`${B}/`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
+  await floatProtron(p);
   await p.getByRole('button', { name: /Open Protron/ }).click();
   await panelOf(p).waitFor();
   await p.waitForTimeout(2500);

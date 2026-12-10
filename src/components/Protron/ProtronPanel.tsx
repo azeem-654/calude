@@ -64,7 +64,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Maximize2, Minimize2, Minus, Mic, Square, Send, Volume2, VolumeX, Settings2, RotateCcw,
   Check, X, Loader, Ban, CircleCheck, CircleAlert, Clock, AudioLines, MessageSquare, Undo2, Circle, Camera,
+  PanelRight, PictureInPicture2,
 } from 'lucide-react';
+import { spokenAnswer } from '../../services/protron/approval';
 import ReportProblem from './ReportProblem';
 import { useApp } from '../../context/AppContext';
 import ProtronAvatar, { type AvatarState } from './ProtronAvatar';
@@ -78,7 +80,7 @@ import {
   type ActionCard, type Prefs, type Step, type Turn,
 } from '../../services/protron/memory';
 import { onVoiceLevel, speakerFor, stopAllVoices, unlockAudio, VOICE_PROBLEM_EVENT } from '../../services/protron/voice';
-import { describeScreen, EDITING_EVENT, fillField, pressControl, readScreen, restoreFields, waitForField, type ScreenSnapshot } from '../../services/protron/screen';
+import { describeScreen, EDITING_EVENT, fillField, pressApprovedControl, pressControl, readScreen, restoreFields, waitForField, type ScreenSnapshot } from '../../services/protron/screen';
 import { audit, checkSite, clearRemote, loadRemote, saveRemoteSoon } from '../../services/protron/sync';
 import { describeFacts, needsSiteCheck, openingFor } from '../../services/protron/identity';
 import { readFacts } from '../../services/protron/facts';
@@ -199,7 +201,7 @@ function StepList({ steps }: { steps: Step[] }) {
   );
 }
 
-export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, face, onFace, seed, anchor, onClose }: {
+export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, face, onFace, seed, anchor, docked = false, canDock = false, onLayout, onClose }: {
   open: boolean;
   who: Who;
   size: 'normal' | 'large';
@@ -211,6 +213,11 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   seed: Seed | null;
   /** The launcher's top-left corner, for floating beside it. */
   anchor: { left: number; top: number } | null;
+  /** A full-height panel on the right that the app shrinks beside (Protron.tsx). */
+  docked?: boolean;
+  /** The window is wide enough to dock. */
+  canDock?: boolean;
+  onLayout?: (l: 'docked' | 'floating') => void;
   onClose: () => void;
 }) {
   const loc = useLocation();
@@ -302,7 +309,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
         adoptTurns(remote, r.updatedAt);
         turnsRef.current = remote;
         setTurns(remote);
-        if (r.prefs && Object.keys(r.prefs).length) onPrefs(normalisePrefs({ ...prefsRef.current, ...r.prefs, dock: prefsRef.current.dock }));
+        if (r.prefs && Object.keys(r.prefs).length) onPrefs(normalisePrefs({ ...prefsRef.current, ...r.prefs, dock: prefsRef.current.dock, layout: prefsRef.current.layout, railed: prefsRef.current.railed }));
       } else if (isDirty()) {
         saveRemoteSoon(turnsRef.current, prefsRef.current, markSynced);
       }
@@ -340,7 +347,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     const on = (e: Event) => {
       const r = (e as CustomEvent<{ left: number; top: number; right: number; bottom: number }>).detail;
       const el = document.querySelector<HTMLElement>('.pt-panel');
-      if (!r || !el || window.innerWidth <= 760) return;
+      if (!r || !el || window.innerWidth <= 760 || el.dataset.dock === '1') return;
       const p = el.getBoundingClientRect();
       if (p.right <= r.left || p.left >= r.right || p.bottom <= r.top || p.top >= r.bottom) return;
       const w = p.width, vw = window.innerWidth;
@@ -352,7 +359,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   }, []);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const onHeadDown = (e: React.PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('button') || window.innerWidth <= 760 || !pos) return;
+    if ((e.target as HTMLElement).closest('button') || window.innerWidth <= 760 || !pos || docked) return;
     drag.current = { dx: e.clientX - pos.left, dy: e.clientY - pos.top };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -404,6 +411,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     },
     fill: fillField,
     press: pressControl,
+    pressApproved: pressApprovedControl,
     waitFor: key => waitForField(key),
     labelOf: key => lastScreen.current?.fields.find(f => f.key === key)?.label ?? '',
     signal: (event, detail) => window.dispatchEvent(new CustomEvent(event, { detail })),
@@ -464,22 +472,57 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     /* Moving around is not worth a row; everything that wrote, filled, spent or was stopped is. */
     if (!(tier === 'read' && status === 'done')) audit(card.name, card.title, status, result);
   };
-  const execute = useCallback(async (turnId: string, card: ActionCard, confirmed: boolean): Promise<{ ok: boolean; message: string; data?: Record<string, number | string> }> => {
+  const execute = useCallback(async (turnId: string, card: ActionCard, confirmed: boolean, by: 'button' | 'voice' = 'button'): Promise<{ ok: boolean; message: string; data?: Record<string, number | string> }> => {
     /* Checked again at the moment it runs: a card confirmed after a reload,
        or after the customer's permissions changed, is judged as of now. */
     const c = checkCall({ name: card.name, args: card.args }, who);
     if (!c.ok) { patchCard(turnId, card.id, { status: 'refused', result: c.error }); settle(card, 'refused', c.error); return { ok: false, message: c.error }; }
+    /* A press that sends or publishes is approved for the screen it was asked
+       on: moved elsewhere since, the same words may name another button. */
+    const askedOn = turnsRef.current.find(t => t.id === turnId)?.path;
+    if (c.def.tier === 'sensitive' && askedOn && askedOn !== window.location.pathname) {
+      const msg = 'The screen changed since you said yes, so I did not press anything. Ask me again here.';
+      patchCard(turnId, card.id, { status: 'refused', result: msg }); settle(card, 'refused', msg);
+      return { ok: false, message: msg };
+    }
     patchCard(turnId, card.id, { status: 'running' });
     onFace('working');
     const res = await runChecked(c, { ...actx, report: steps => patchCard(turnId, card.id, { steps }) }, confirmed);
     pointerDone();
     patchCard(turnId, card.id, { status: res.ok ? 'done' : 'failed', result: res.message, undo: res.undo });
-    settle(card, res.ok ? 'done' : 'failed', res.message);
+    settle(card, res.ok ? 'done' : 'failed', confirmed ? `${res.message} (approved by ${by === 'voice' ? 'the customer saying yes' : 'the customer pressing the button'})` : res.message);
     settleFace(res.ok ? 'done' : 'error', res.ok ? 1200 : 2600);
     /* A live conversation hears how a card it asked for (or one confirmed later) ended. */
-    if (confirmed && liveRef.current?.active) liveRef.current.sendText(`[app] The customer pressed Confirm on “${card.title}”. Result: ${res.message}`);
+    if (confirmed && liveRef.current?.active) liveRef.current.sendText(`[app] The customer ${by === 'voice' ? 'said yes to' : 'pressed Confirm on'} “${card.title}”. Result: ${res.message}`);
     return { ok: res.ok, message: res.message, data: res.data };
   }, [who, actx, patchCard, onFace, settleFace]);
+
+  /* ── A yes or no out loud (or typed) to the card that is waiting ──
+     Only the customer's own words reach here: a live caption marked as
+     theirs, or a message they spoke or typed (approval.ts). The newest
+     waiting card from the last ten minutes is the one being answered. */
+  const answerWaiting = useCallback((said: string): boolean => {
+    const answer = spokenAnswer(said);
+    if (!answer) return false;
+    const since = Date.now() - 10 * 60_000;
+    for (let i = turnsRef.current.length - 1; i >= 0; i--) {
+      const t = turnsRef.current[i];
+      if (t.at < since) break;
+      const waiting = [...(t.actions ?? [])].reverse().find(a => a.status === 'waiting');
+      if (!waiting) continue;
+      if (answer === 'yes') void execute(t.id, waiting, true, 'voice');
+      else {
+        patchCard(t.id, waiting.id, { status: 'cancelled', result: 'Cancelled — you said no, so nothing was changed.' });
+        settle(waiting, 'cancelled', 'Cancelled by the customer saying no');
+        if (liveRef.current?.active) liveRef.current.sendText(`[app] The customer said no to “${waiting.title}”. Nothing was done.`);
+      }
+      return true;
+    }
+    return false;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- settle is a plain function over refs
+  }, [execute, patchCard]);
+  const answerRef = useRef(answerWaiting);
+  useEffect(() => { answerRef.current = answerWaiting; }, [answerWaiting]);
 
   const undo = useCallback(async (turnId: string, card: ActionCard) => {
     const n = await restoreFields(card.undo ?? []);
@@ -541,6 +584,11 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     if (!text || busy) return;
     if (Date.now() - lastSend.current < MIN_GAP_MS) return;
     lastSend.current = Date.now();
+    if (answerRef.current(text)) {
+      setInput('');
+      commit([...turnsRef.current, { id: newId(), role: 'user', text, at: Date.now(), path: window.location.pathname }]);
+      return;
+    }
     unlockAudio();
     stopAllVoices();
     setSpeaking(false);
@@ -655,7 +703,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     const card: ActionCard = { id: newId(), name: c.def.name, title: c.def.title, args: c.args, status: needsConfirm(c.def) ? 'waiting' : 'running', confirmText: c.def.confirmText?.(c.args) };
     const turn: Turn = { id: newId(), role: 'protron', at: Date.now(), path: window.location.pathname, text: '', actions: [card] };
     commit([...turnsRef.current, turn]);
-    if (card.status === 'waiting') return { ok: false, waiting_for_confirm: true, message: `Shown to the customer as “${card.title}” with a Confirm button. Nothing has happened yet — ask them to press Confirm.` };
+    if (card.status === 'waiting') return { ok: false, waiting_for_confirm: true, message: `Shown to the customer as “${card.title}”${card.confirmText ? ` (“${card.confirmText.split('\n').slice(0, 2).join(' ')}”)` : ''}. Nothing has happened yet — read it out in one sentence and ask for a yes; they can say it or press the button. Do not call it again; the app tells you when they answer.` };
     const out = await execute(turn.id, card, false);
     return { ok: out.ok, message: out.message, ...(out.data ? { data: out.data } : {}) };
   }, [context, who, commit, execute]);
@@ -711,6 +759,8 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
         setLiveCaption({ who: role, text });
         if (final && text.trim()) {
           commit([...turnsRef.current, { id: newId(), role: role === 'you' ? 'user' : 'protron', text: text.trim().slice(0, 2000), at: Date.now(), path: window.location.pathname }]);
+          /* The customer's own transcribed words — never the model's — can answer a waiting card. */
+          if (role === 'you') answerRef.current(text);
         }
       },
       onTool: (name, args) => liveToolRef.current(name, args),
@@ -826,7 +876,7 @@ ${facts}` : '',
   const isLive = (a: ActionCard) => a.status === 'running' || a.status === 'waiting';
   const liveTurn = [...turns].reverse().find(t => (t.actions ?? []).some(isLive));
   const liveCard = liveTurn?.actions?.find(isLive);
-  const style = pos && window.innerWidth > 760 ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto' } : undefined;
+  const style = pos && window.innerWidth > 760 && !docked ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto' } : undefined;
 
   const card = (t: Turn, a: ActionCard) => (
     <div key={a.id} className="pt-card" data-s={a.status}>
@@ -842,11 +892,12 @@ ${facts}` : '',
         </span>
       </div>
       {a.status === 'waiting' && a.confirmText && <p style={{ whiteSpace: 'pre-line' }}>{a.confirmText}</p>}
+      {a.status === 'waiting' && a.name !== 'press_after_ok' && <p className="pt-say-yes">Or just say “yes”.</p>}
       {a.steps && a.steps.length > 0 && <StepList steps={a.steps} />}
       {a.result && <p>{a.result}</p>}
       {a.status === 'waiting' && (
         <div className="pt-card-row">
-          <button type="button" className="pt-btn pt-btn-primary" onClick={() => { unlockAudio(); void execute(t.id, a, true); }}><Check size={14} /> {a.name === 'propose_setup_plan' ? 'Approve the plan' : 'Confirm'}</button>
+          <button type="button" className="pt-btn pt-btn-primary" onClick={() => { unlockAudio(); void execute(t.id, a, true); }}><Check size={14} /> {a.name === 'propose_setup_plan' ? 'Approve the plan' : a.name === 'press_after_ok' ? 'Approve' : 'Confirm'}</button>
           <button type="button" className="pt-btn" onClick={() => { patchCard(t.id, a.id, { status: 'cancelled', result: 'Cancelled — nothing was changed.' }); settle(a, 'cancelled', 'Cancelled by the customer'); }}>Cancel</button>
         </div>
       )}
@@ -863,13 +914,14 @@ ${facts}` : '',
       role="dialog"
       aria-label="Protron, your AI Live Business Manager"
       data-size={size}
+      data-dock={docked ? '1' : '0'}
       data-talk={talk ? '1' : '0'}
       data-peek={face === 'working' && !talk ? '1' : '0'}
       hidden={!open}
       style={style}
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
     >
-      <header className="pt-head-bar" onPointerDown={onHeadDown} onPointerMove={onHeadMove} onPointerUp={onHeadUp} title="Drag to move">
+      <header className="pt-head-bar" onPointerDown={onHeadDown} onPointerMove={onHeadMove} onPointerUp={onHeadUp} title={docked ? undefined : 'Drag to move'}>
         <span className="pt-mini" style={{ width: 44, height: 44 }}><ProtronAvatar size={40} state={face} /></span>
         <span className="pt-title">
           <b>Protron</b>
@@ -887,15 +939,26 @@ ${facts}` : '',
           {prefs.speak ? <Volume2 size={17} /> : <VolumeX size={17} />}
         </button>
         <button type="button" className="pt-icon" aria-expanded={menu} aria-label="Protron settings" title="Settings" onClick={() => setMenu(m => !m)}><Settings2 size={17} /></button>
-        <button type="button" className="pt-icon pt-wide-only" aria-label={size === 'large' ? 'Make Protron smaller' : 'Make Protron larger'} title={size === 'large' ? 'Smaller' : 'Larger'}
-          onClick={() => onSize(size === 'large' ? 'normal' : 'large')}>
-          {size === 'large' ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-        </button>
-        <button type="button" className="pt-icon" aria-label="Minimise Protron" title="Minimise — the conversation is kept" onClick={onClose}><Minus size={18} /></button>
+        {docked
+          ? <button type="button" className="pt-icon pt-wide-only" aria-label="Float Protron in a small window" title="Float in a small window" onClick={() => onLayout?.('floating')}><PictureInPicture2 size={17} /></button>
+          : <>
+            <button type="button" className="pt-icon pt-wide-only" aria-label={size === 'large' ? 'Make Protron smaller' : 'Make Protron larger'} title={size === 'large' ? 'Smaller' : 'Larger'}
+              onClick={() => onSize(size === 'large' ? 'normal' : 'large')}>
+              {size === 'large' ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
+            {canDock && <button type="button" className="pt-icon pt-wide-only" aria-label="Dock Protron on the right" title="Dock on the right, always open" onClick={() => onLayout?.('docked')}><PanelRight size={17} /></button>}
+          </>}
+        <button type="button" className="pt-icon" aria-label="Minimise Protron" title={docked ? 'Minimise to the side rail — the conversation is kept' : 'Minimise — the conversation is kept'} onClick={onClose}><Minus size={18} /></button>
       </header>
 
       {menu && (
         <div className="pt-menu">
+          {LIVE_TALK && (
+            <label>
+              <input type="checkbox" checked={prefs.handsFree} onChange={e => onPrefs({ ...prefs, handsFree: e.target.checked })} />
+              <span>Hands-free: start talking when I open the app<small>Live talk starts at your first touch of the app, so you can just speak. Live talk uses your plan&rsquo;s AI allowance while it is on.</small></span>
+            </label>
+          )}
           {SPEAKS_FIRST && <>
           <label>
             <input type="checkbox" checked={prefs.proactive} onChange={e => onPrefs({ ...prefs, proactive: e.target.checked })} />
@@ -1007,7 +1070,7 @@ ${facts}` : '',
               <span>{support
                 ? 'Ask how anything works, or press Report a problem to send us a screenshot of what went wrong.'
                 : HANDS
-                  ? 'Talk to me like a colleague — I plan it, you approve, I build it on your screen.'
+                  ? 'Just talk — I do the clicking and typing. Nothing is sent until you say yes.'
                   : 'Type, or press the microphone to send a voice message. I plan it, you approve, AI Autopilot builds it.'}</span>
             </div>
             <button type="button" className="pt-btn pt-report-cta" onClick={() => setReport(true)} data-testid="protron-report-open">

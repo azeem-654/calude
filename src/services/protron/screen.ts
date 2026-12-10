@@ -297,6 +297,49 @@ export function findControl(label: string): Element | null {
 
 export interface PressOutcome { ok: boolean; label: string; message: string }
 
+/* ── Pressing a button that does something, once the customer has said yes ──
+ *
+ * The owner's 2026-12-10 brief: Protron sets a campaign up while the customer
+ * talks, and presses Launch itself — "completely free from keyboard and
+ * mouse". So a control whose words save, send, publish, schedule or generate
+ * may be pressed, but only through the `press_after_ok` action, whose card
+ * waits for the customer's own yes (a button, or their spoken words — never
+ * the model's). The line it never crosses even with a yes: deleting, money,
+ * plans and billing, who can get in (invites, connections, signing out) and
+ * bringing data in or out. Those stay the customer's press, because a wrong
+ * one cannot be taken back by a second message and is not what a voice
+ * misheard in a noisy room should be able to do. */
+
+/** Never pressed by Protron, approved or not. */
+const PRESS_NEVER_EVEN_APPROVED = /\b(delete|remove|erase|destroy|pay|payment|charge|refund|buy|purchase|order|checkout|subscribe|upgrade|downgrade|plan|billing|invoice|card|transfer|withdraw|payout|invite|connect|disconnect|password|sign ?out|log ?out|unsubscribe|subscription|block|ban|close (my |this )?(account|workspace)|import|export|download|upload|reset|restore|merge|deactivate|disable|turn off)\b/i;
+/** What an approved press is for: words that make something happen in the app. */
+const PRESS_APPROVABLE = /\b(send|launch|schedule|publish|post|go live|save|create|generate|regenerate|submit|start|run|activate|enable|turn on|finish|complete|book|apply|add|update|approve|confirm|continue|next|done)\b/i;
+
+/** '' when Protron may press it once the customer has approved; otherwise why not. Pure — tested. */
+export function approvedPressSafety(label: string): string {
+  const l = label.replace(/\s+/g, ' ').trim();
+  if (!l) return 'That control has no name I can be sure of.';
+  if (PRESS_NEVER_EVEN_APPROVED.test(l)) return `“${l}” deletes, spends, changes access or moves your data — that one stays yours to press, even with your OK.`;
+  return PRESS_APPROVABLE.test(l) ? '' : `“${l}” is not a button I press for you — I only press ones that send, save, publish, schedule or create.`;
+}
+
+/** Presses a control the customer has just approved (actions.ts `press_after_ok`), visibly. */
+export async function pressApprovedControl(label: string): Promise<PressOutcome> {
+  const el = findControl(label);
+  if (!el) return { ok: false, label, message: `“${label.slice(0, 40)}” is not on this screen any more, so I did not press anything.` };
+  const name = controlName(el);
+  /* The name as it is now, not as the model wrote it: a control that changed its words since is judged again. */
+  const why = approvedPressSafety(name);
+  if (why) {
+    await pointAt(el, `Press “${name.slice(0, 30)}” yourself`);
+    return { ok: false, label: name, message: why };
+  }
+  await clickAt(el, `Pressing “${name.slice(0, 30)}” — you said yes`);
+  (el as HTMLElement).click();
+  await sleep(calm() ? 0 : 600);
+  return { ok: true, label: name, message: `Pressed “${name}” on your OK.` };
+}
+
 /** Moves the pointer to a control and, when it is one Protron may press, clicks it. */
 export async function pressControl(label: string): Promise<PressOutcome> {
   const el = findControl(label);

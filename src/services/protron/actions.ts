@@ -79,8 +79,19 @@ const needsHands = (who: Who): string => (who.hands === false ? 'I can’t work 
 const EXECUTES = new Set([
   'find_prospects', 'start_autopilot_project', 'propose_setup_plan', 'create_contact',
   'create_pipeline', 'create_workflow_draft', 'update_business_profile',
-  'fill_form', 'press_button', 'draft_social_post',
+  'fill_form', 'press_button', 'draft_social_post', 'press_after_ok',
 ]);
+
+/**
+ * The sensitive actions that exist, each by the owner's say-so. Every other
+ * sensitive entry is refused by `checkCall` — a sensitive action added later
+ * is off until it is named here on purpose, with a test.
+ *
+ * press_after_ok — owner, 2026-12-10: Protron launches the campaign it set up
+ * once the customer says yes (screen.ts `approvedPressSafety` for the line it
+ * never crosses).
+ */
+export const SENSITIVE_ALLOWED = new Set(['press_after_ok']);
 const SUPPORT_ONLY = 'Here I’m your support assistant, so I don’t build things myself — I’ll show you the screen and the button to press.';
 const refusalOf = (def: ActionDef, who: Who): string =>
   (who.acts === false && EXECUTES.has(def.name) ? SUPPORT_ONLY : '') || (def.refusal?.(who) ?? '');
@@ -122,6 +133,8 @@ export interface ActionCtx {
   fill?: (key: string, value: string) => Promise<{ ok: boolean; label: string; previous: string; message?: string }>;
   /** Moves the pointer to a control by its name and presses it when it only opens, shows or moves (screen.ts pressControl). */
   press?: (label: string) => Promise<{ ok: boolean; label: string; message: string }>;
+  /** Presses a control that sends, saves or publishes — only ever after the customer's OK (screen.ts pressApprovedControl). */
+  pressApproved?: (label: string) => Promise<{ ok: boolean; label: string; message: string }>;
   /** Waits for a box to appear (a dialog still opening). */
   waitFor?: (key: string) => Promise<boolean>;
   /** The label of a box on screen, for the card's steps. */
@@ -464,6 +477,27 @@ export const ACTIONS: ActionDef[] = [
     },
   },
   {
+    name: 'press_after_ok',
+    title: 'Press a button for you, with your OK',
+    description: 'After you have set something up on screen (a campaign, a post, a workflow), press the button that sends, launches, schedules, publishes, saves or creates it — only once the customer says yes. `label` is the button name exactly as listed under SCREEN; `what` says in plain words what pressing it will do, with the real numbers on screen (e.g. "Sends “Spring offer” to the 240 contacts on the Leads list now"). Never for deleting, paying, plans or billing, invites, connecting accounts, importing or exporting — those stay the customer’s press. Read `what` out and ask for a yes.',
+    module: 'screen',
+    tier: 'sensitive',
+    params: {
+      label: { type: 'string', required: true, max: 60, desc: 'the button name, as listed under SCREEN' },
+      what: { type: 'string', required: true, max: 240, desc: 'what pressing it will do, in plain words' },
+    },
+    refusal: needsHands,
+    confirmText: a => `Press “${String(a.label)}” for you?\n${String(a.what)}\nThis really happens once pressed — say “yes, go ahead” or press Approve.`,
+    run: async (a, ctx) => {
+      if (!ctx.pressApproved) return { ok: false, message: 'There is nothing on this screen I can press from here.' };
+      const st = stepsFor(ctx, [`Press “${String(a.label)}”`]);
+      st.run(0);
+      const out = await ctx.pressApproved(String(a.label));
+      if (out.ok) st.ok(0); else st.bad(0);
+      return { ok: out.ok, message: out.message };
+    },
+  },
+  {
     name: 'draft_social_post',
     title: 'Draft a social post design',
     description: 'Open Graphics Designer → Create with AI and type a design brief into it in front of the customer: what the post shows and the words on it. The customer presses Generate there (that uses the AI). `prompt` is the full brief; `name` a short design name.',
@@ -655,7 +689,7 @@ export function checkCall(call: unknown, who: Who): Checked {
   const { name, args } = call as { name?: unknown; args?: unknown };
   const def = typeof name === 'string' ? actionByName(name) : undefined;
   if (!def) return { ok: false, error: `“${String(name).slice(0, 40)}” is not something I can do from here.` };
-  if (def.tier === 'sensitive') return { ok: false, error: `${def.title} has to be done by you on its own screen.` };
+  if (def.tier === 'sensitive' && !SENSITIVE_ALLOWED.has(def.name)) return { ok: false, error: `${def.title} has to be done by you on its own screen.` };
   const why = refusalOf(def, who);
   if (why) return { ok: false, error: why };
   const raw = (args && typeof args === 'object' && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
@@ -731,11 +765,11 @@ export async function runChecked(c: Extract<Checked, { ok: true }>, ctx: ActionC
 
 /** The registry as the model reads it: names, what each does, its arguments and allowed values. */
 export function describeActions(who: Who): string {
-  return ACTIONS.filter(a => a.tier !== 'sensitive' && !refusalOf(a, who)).map(a => {
+  return ACTIONS.filter(a => (a.tier !== 'sensitive' || SENSITIVE_ALLOWED.has(a.name)) && !refusalOf(a, who)).map(a => {
     const params = Object.entries(a.params).map(([k, s]) => {
       const kind = s.type === 'enum' ? `one of ${JSON.stringify(s.values(who))}` : s.type === 'list' ? 'list of text' : s.type === 'map' ? 'object of box key → text' : s.type;
       return `${k}${s.required ? '' : '?'}: ${kind} — ${s.desc}`;
     });
-    return `- ${a.name}(${params.join('; ')}): ${a.description}${a.tier === 'confirm' ? ' [the customer confirms first]' : ''}`;
+    return `- ${a.name}(${params.join('; ')}): ${a.description}${a.tier === 'confirm' ? ' [the customer confirms first]' : a.tier === 'sensitive' ? ' [waits for the customer’s yes — spoken or the Approve button]' : ''}`;
   }).join('\n');
 }

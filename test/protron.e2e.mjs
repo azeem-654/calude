@@ -10,6 +10,20 @@
 import { execSync } from 'node:child_process';
 import pw from '/opt/node22/lib/node_modules/playwright/index.js';
 const B = process.env.BASE ?? 'http://localhost:8787';
+
+/* Since 2026-12-10 a wide window docks Protron on the right, open. These
+   checks are of the floating window, so they float it first (the choice is
+   kept in this browser's storage for the rest of the run). */
+async function floatProtron(p) {
+  const f = p.getByRole('button', { name: /Float Protron/ });
+  /* The docked panel is a separate download: give it time to arrive on a wide window. */
+  if ((p.viewportSize()?.width ?? 0) >= 1024) await f.waitFor({ timeout: 10000 }).catch(() => undefined);
+  if (await f.isVisible().catch(() => false)) {
+    await f.click();
+    await p.getByRole('button', { name: 'Minimise Protron' }).click();
+    await p.waitForTimeout(300);
+  }
+}
 if (!/localhost|127\.0\.0\.1/.test(B)) throw new Error('Local only: this clears sign-up limits.');
 const SHOTS = process.env.SHOTS ?? '';
 for (let i = 0; i < 40; i++) { try { const r = await fetch(`${B}/login`); if (r.ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
@@ -38,6 +52,7 @@ for (const width of [390, 1280]) {
   await p.goto(`${B}/`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(1500);
   const overflow = () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await floatProtron(p);
   const orb = p.getByRole('button', { name: /Open Protron/ });
   out.push(`${width}: launcher visible=${await orb.isVisible()} overflow=${await overflow()}`);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/dash-${width}.png` });

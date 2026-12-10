@@ -99,7 +99,8 @@ function useBesideHelp(): { right: number; bottom: number } {
       const r = l?.getBoundingClientRect();
       const next = r && r.width > 0
         ? { right: Math.round(window.innerWidth - r.left + 8), bottom: Math.round(window.innerHeight - r.bottom + (r.height - 34) / 2) }
-        : { right: 12, bottom: 12 };
+        /* No help launcher: beside the docked Protron panel or rail, never under it. */
+        : { right: 12 + Math.round(document.querySelector('.pt-panel[data-dock="1"]:not([hidden]), .pt-rail')?.getBoundingClientRect().width ?? 0), bottom: 12 };
       setAt(cur => (cur.right === next.right && cur.bottom === next.bottom ? cur : next));
     };
     place();

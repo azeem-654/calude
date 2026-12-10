@@ -191,7 +191,7 @@ export default function CornerHelp() {
     {toast && <NoticeToast key={toast.id} n={toast} onDone={() => drop(toast.id)} />}
     {(cards.length > 0 || showOffer) && (
     <div style={{
-      position: 'fixed', right: 16, bottom: 84, zIndex: 890, width: 'min(360px, calc(100vw - 32px))',
+      position: 'fixed', right: 'calc(var(--pt-dock-w, 0px) + 16px)', bottom: 84, zIndex: 890, width: 'min(360px, calc(100vw - 32px))',
       display: 'grid', gap: 10,
     }}>
       {cards.slice(0, phone ? 1 : 2).map(n => (

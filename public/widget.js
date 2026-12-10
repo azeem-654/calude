@@ -2488,7 +2488,9 @@
   function build() {
     var left = state.cfg && state.cfg.position === 'left';
     root = el('div', 'position:fixed;z-index:2147483000;bottom:20px;'
-      + (left ? 'left:20px;' : 'right:20px;')
+      /* --pt-dock-w: the app's docked Protron panel (protron.css); unset on
+         any other site, so the launcher sits 20px from the edge as before. */
+      + (left ? 'left:20px;' : 'right:calc(var(--pt-dock-w, 0px) + 20px);')
       + 'display:flex;flex-direction:column;align-items:' + (left ? 'flex-start' : 'flex-end') + ';'
       + 'max-width:calc(100vw - 40px);'
       + 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;');

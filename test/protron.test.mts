@@ -20,6 +20,8 @@
  *       fact), the warm voice, verified prospect results, workflow drafts
  *       built step by step, resuming business workspaces, the profile,
  *       short spoken replies
+ *   P20 2026-12-10 brief: docked prefs, a press with the customer's OK
+ *       (press_after_ok — the one sensitive action), and a spoken yes or no
  */
 const store = new Map<string, string>();
 const ls = {
@@ -69,7 +71,8 @@ const owner = { isClient: false, isOwner: true };
   ok('P1 control characters are stripped from text', clean.ok && !/[\u0000-\u001f]/.test(String((clean as { args: Record<string, unknown> }).args.who)));
   ok('P1 every action has a tier and a description', A.ACTIONS.every(a => a.tier && a.description.length > 10));
   ok('P1 every confirm action has confirm text', A.ACTIONS.filter(a => a.tier === 'confirm').every(a => typeof a.confirmText === 'function'));
-  ok('P1 no sensitive action is registered (sending, deleting, billing stay the customer\'s)', !A.ACTIONS.some(a => a.tier === 'sensitive'));
+  ok('P1 the only sensitive actions are the ones the owner named (SENSITIVE_ALLOWED)', A.ACTIONS.filter(a => a.tier === 'sensitive').every(a => A.SENSITIVE_ALLOWED.has(a.name)) && A.SENSITIVE_ALLOWED.size === 1);
+  ok('P1 every sensitive action has confirm text', A.ACTIONS.filter(a => a.tier === 'sensitive').every(a => typeof a.confirmText === 'function'));
   {
     /* The owner's 2026-11-13 brief: a plan in bullets, then Protron builds it
        — but only after the customer approves, so it must be confirm tier. */
@@ -453,6 +456,41 @@ const owner = { isClient: false, isOwner: true };
   ok('P14 offline, a problem points at Report a problem', /Report a problem/.test(off('The save button is not working').reply));
   ok('P14 starters are questions plus the report chip', K.startersFor('/', true).at(-1) === 'Report a problem' && !K.startersFor('/', true).some(s => /^Find /.test(s)), JSON.stringify(K.startersFor('/', true)));
   ok('P14 with acts absent (the testing site), the builders are offered', /create_contact/.test(A.describeActions(customer)));
+}
+
+/* P20 — the 2026-12-10 brief: docked, a press with the customer's OK, a spoken yes */
+{
+  const S = await import('../src/services/protron/screen.ts');
+  const Ap = await import('../src/services/protron/approval.ts');
+  const M = await import('../src/services/protron/memory.ts');
+  const customer = { isClient: false, isOwner: false };
+  ok('P20 Protron docks by default, not minimised, not hands-free', M.DEFAULT_PREFS.layout === 'docked' && !M.DEFAULT_PREFS.railed && !M.DEFAULT_PREFS.handsFree);
+  const np = M.normalisePrefs({ layout: 'sideways' as never, railed: 'yes' as never, handsFree: 1 as never });
+  ok('P20 stored layout prefs are made whole', np.layout === 'docked' && np.railed === false && np.handsFree === false);
+  ok('P20 with an OK, buttons that send, launch, schedule, publish, save or create may be pressed',
+    ['Launch & Send to 240 contacts', 'Schedule Campaign', 'Publish', 'Save draft', 'Create workflow', 'Post now', 'Send 12 texts now'].every(l => S.approvedPressSafety(l) === ''));
+  ok('P20 …but never ones that delete, spend, change the plan, access or move data — even with an OK',
+    ['Delete campaign', 'Pay now', 'Upgrade plan', 'Buy domain', 'Invite teammate', 'Connect mailbox', 'Import 40 leads', 'Export CSV', 'Sign out', 'Add payment method', 'Remove contact', 'Close my account'].every(l => S.approvedPressSafety(l) !== ''));
+  ok('P20 a button with words it does not know is left to the customer', S.approvedPressSafety('Do the thing') !== '' && S.approvedPressSafety('') !== '');
+  const call = { name: 'press_after_ok', args: { label: 'Launch & Send to 240 contacts', what: 'Sends “Spring offer” to 240 contacts now' } };
+  const c = A.checkCall(call, customer) as Extract<ReturnType<typeof A.checkCall>, { ok: true }>;
+  ok('P20 press_after_ok is registered as sensitive and waits for the customer', c.ok && c.def.tier === 'sensitive' && A.needsConfirm(c.def));
+  ok('P20 its card says what will happen and how to say yes', /Launch & Send/.test(c.def.confirmText!(c.args)) && /240 contacts/.test(c.def.confirmText!(c.args)) && /yes/.test(c.def.confirmText!(c.args)));
+  let pressed = 0;
+  const ctx = { who: customer, navigate: () => undefined, pressApproved: async (l: string) => { pressed++; return { ok: true, label: l, message: 'Pressed' }; } };
+  const early = await A.runChecked(c, ctx, false);
+  ok('P20 without the OK nothing is pressed', !early.ok && pressed === 0);
+  const done = await A.runChecked(c, ctx, true);
+  ok('P20 with the OK it is pressed once', done.ok && pressed === 1);
+  ok('P20 it needs both the button and what it does', !A.checkCall({ name: 'press_after_ok', args: { label: 'Send' } }, customer).ok);
+  ok('P20 it is offered to the model, marked as waiting for a yes', /press_after_ok\(label: string/.test(A.describeActions(customer)) && /customer’s yes/.test(A.describeActions(customer)));
+  ok('P20 with hands off (live), it is refused and not offered', !A.checkCall(call, { ...customer, hands: false }).ok && !/press_after_ok/.test(A.describeActions({ ...customer, hands: false })));
+  ok('P20 with acts off (support), it is refused', !A.checkCall(call, { ...customer, acts: false }).ok);
+  ok('P20 a plain spoken yes approves', ['Yes', 'yes go ahead', 'Yeah, send it.', 'okay do it', 'Sounds good', 'approve'].every(t => Ap.spokenAnswer(t) === 'yes'));
+  ok('P20 a no — or a no and a yes in one breath — cancels', ['No', 'no wait', 'Don\'t send it yet', 'hold on', 'No wait, yes'].every(t => Ap.spokenAnswer(t) === 'no'));
+  ok('P20 a yes that asks for a change, a question or a long sentence answers nothing',
+    ['Yes but change the subject first', 'Yes?', 'what about a different subject', 'yes I think so and also my sister runs a bakery downtown in the city centre'].every(t => Ap.spokenAnswer(t) === ''));
+  ok('P20 small talk answers nothing', ['The weather is nice', ''].every(t => Ap.spokenAnswer(t) === ''));
 }
 
 console.log(out.join('\n'));

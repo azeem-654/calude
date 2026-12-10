@@ -137,7 +137,7 @@ export default function HelpLauncher({ signedIn = true }: { signedIn?: boolean }
           aria-label="Set up the help button your customers see"
           data-pc-help-placeholder=""
           style={{
-            position: 'fixed', right: 20, bottom: 20, zIndex: 900, width: 52, height: 52, borderRadius: '50%',
+            position: 'fixed', right: 'calc(var(--pt-dock-w, 0px) + 20px)', bottom: 20, zIndex: 900, width: 52, height: 52, borderRadius: '50%',
             border: `2px dashed ${ACCENT}`, background: '#fff', color: ACCENT, cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             boxShadow: '0 10px 26px -8px rgba(15,23,42,.35)',
@@ -212,7 +212,7 @@ function LiveAlert() {
     const who = c.name || c.verifiedEmail || c.email || 'A website visitor';
     return (
       <div role="alert" aria-label="Incoming call" style={{
-        position: 'fixed', right: 20, bottom: 84, zIndex: 901, width: 'min(340px, calc(100vw - 40px))', boxSizing: 'border-box',
+        position: 'fixed', right: 'calc(var(--pt-dock-w, 0px) + 20px)', bottom: 84, zIndex: 901, width: 'min(340px, calc(100vw - 40px))', boxSizing: 'border-box',
         padding: '14px 14px 12px', borderRadius: 16, background: '#0f172a', color: '#fff', fontFamily: 'inherit',
         boxShadow: '0 18px 44px -14px rgba(15,23,42,.6)',
       }}>
@@ -250,7 +250,7 @@ function LiveAlert() {
       type="button"
       onClick={() => navigate('/engagement?tab=live')}
       style={{
-        position: 'fixed', right: 20, bottom: 84, zIndex: 900, maxWidth: 'calc(100vw - 40px)',
+        position: 'fixed', right: 'calc(var(--pt-dock-w, 0px) + 20px)', bottom: 84, zIndex: 900, maxWidth: 'calc(100vw - 40px)',
         display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 999,
         border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 700,
         cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 12px 30px -10px rgba(15,23,42,.55)',

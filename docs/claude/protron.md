@@ -620,3 +620,61 @@ the end of each day** emails them from support@ so they come back.
   database — it makes an install owner). The widget's reply box carries
   `data-field="protron-reply"`; `test:forms` drives React forms through the
   field guard and does not cover the widget.
+
+### The 2026-12-10 brief — docked on the right, talk instead of click, a press with your OK
+
+The owner: "appear on each window… just like the Claude Chrome extension —
+full height, a quarter of the width, on the right", "always there", "make the
+customer completely free from keyboard and mouse". Phase 1 of
+`docs/PROTRON-ROADMAP.md` (the rest of that brief — a Chrome extension, a
+desktop app, WhatsApp, Sheets, job forms, pricing — is planned there).
+
+- **Docked** (`Prefs.layout`, default `'docked'`): on a window ≥ 1024 px
+  (`DOCK_QUERY`, Protron.tsx) the panel is fixed to the right edge, full
+  height, `clamp(360px, 25vw, 560px)` wide, open from the first screen.
+  Protron.tsx sets `html[data-pt-dock="panel" | "rail"]`; protron.css turns
+  that into `--pt-dock-w` and pads `.app-shell` by it, so the app **shrinks
+  beside** Protron instead of being covered (the boxes it types into stay in
+  view; the EDITING_EVENT "move out of the way" is skipped when docked).
+  Fixed things on the right read the same variable: HelpLauncher, CornerHelp,
+  the help widget's launcher (`public/widget.js` — unset on customers' sites,
+  so 0) and ReportProblemHost's fallback. A new fixed control on the right
+  must too.
+- **Never gone**: minimise docks it to `.pt-rail` (68 px: face, a glowing
+  talk button, the name written down the side), remembered as
+  `Prefs.railed`; the face reopens, the microphone reopens talking. The
+  header's picture-in-picture button floats it (the old window); floating on
+  a wide screen offers "Dock on the right". A phone or narrow window always
+  floats (a quarter of 390 px is nothing). `layout` and `railed` are kept
+  per device — the server sync does not overwrite them.
+- **Hands-free** (`Prefs.handsFree`, off by default, the panel's menu): live
+  talk starts at the first touch of the app after it loads — a browser plays
+  no sound before a gesture. Off by default because live minutes are metered.
+- **`press_after_ok`** — the first **sensitive** action, by the owner's
+  say-so. `SENSITIVE_ALLOWED` in actions.ts names it; `checkCall` still
+  refuses any other sensitive entry. It presses a button that sends,
+  launches, schedules, publishes, saves or creates (screen.ts
+  `approvedPressSafety`), only after the customer's yes, and never one that
+  deletes, spends, touches the plan or billing, invites, connects or
+  disconnects, signs out, or imports/exports — those stay the customer's
+  press even with a yes. The label is re-read from the control at press time
+  (judged as it reads *now*), and a yes given on another screen than the one
+  asked on presses nothing (`execute`). The card's button reads **Approve**.
+- **A spoken yes** (`approval.ts spokenAnswer`, test P20): the customer's own
+  words — a live caption marked as theirs, or a message they spoke or typed —
+  answer the newest waiting card of the last ten minutes. Plainly yes →
+  approved; any no (even "no wait — yes") → cancelled; a hedge, a question or
+  a long sentence → neither, the conversation carries on. The model saying
+  "they agreed" approves nothing; the audit row says how it was approved.
+  Cards other than press_after_ok show "Or just say “yes”".
+- **Talking while working**: `ASSIST_SYSTEM` (live.ts) and brain.ts RULES
+  now tell Protron to narrate each step, say what it chose for a name,
+  subject or description and why, carry on without waiting for "continue",
+  go to the right screen and fill it itself, and finish with press_after_ok.
+- Hero copy on the panel: "Just talk — I do the clicking and typing. Nothing
+  is sent until you say yes." (kept short: the row is pinned, and a taller
+  one covered the cards under it in the floating window).
+- Tests: `test:protron` P20 (prefs, approved-press words, the card, the yes).
+  Verified in the browser at 1280 (panel 360 px, app ends at 920, rail 68 px,
+  minimise survives a reload, float and dock again) and 390 (floating orb as
+  before), no overflow, no page errors.

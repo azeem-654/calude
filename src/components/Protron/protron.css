@@ -674,3 +674,54 @@
 @media (prefers-reduced-motion: reduce) {
   .pc-report-btn[data-pulse], .pc-report-btn[data-state="working"] svg, .pc-report-toast { animation: none; }
 }
+
+/* ── Docked on the right, always there (owner, 2026-12-10) ──
+   Protron.tsx sets html[data-pt-dock] to "panel" or "rail" on a window of
+   1024 px or more; the app shell is padded by the same width so the screen
+   Protron works on shrinks beside it instead of being covered. Last in the
+   file so it wins over the floating sizes above (same specificity). */
+html[data-pt-dock="panel"] { --pt-dock-w: clamp(360px, 25vw, 560px); }
+html[data-pt-dock="rail"] { --pt-dock-w: 68px; }
+html[data-pt-dock] .app-shell { padding-right: var(--pt-dock-w); box-sizing: border-box; }
+@media (min-width: 1024px) {
+  .pt-panel[data-dock="1"] {
+    top: 0; right: 0; bottom: 0; left: auto;
+    width: var(--pt-dock-w, clamp(360px, 25vw, 560px)); height: 100vh; height: 100dvh;
+    border-radius: 0; border: 0; border-left: 1px solid rgba(99, 102, 241, .18);
+    box-shadow: -18px 0 40px -28px rgba(15, 23, 42, .35);
+    animation: none;
+  }
+  .pt-panel[data-dock="1"] .pt-head-bar { cursor: default; }
+}
+.pt-rail {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 68px; z-index: 950;
+  display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 0;
+  background: linear-gradient(180deg, #0b0f14 0%, #17202b 55%, #1e1b4b 100%);
+  box-shadow: -10px 0 30px -20px rgba(15, 23, 42, .5);
+}
+.pt-rail-face {
+  width: 52px; height: 52px; border-radius: 16px; border: 0; padding: 0; cursor: pointer;
+  background: rgba(255, 255, 255, .08); display: grid; place-items: center;
+}
+.pt-rail-talk {
+  width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #22d3ee); display: grid; place-items: center;
+  box-shadow: 0 8px 24px -8px rgba(34, 211, 238, .7);
+}
+.pt-rail-face:focus-visible, .pt-rail-talk:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+.pt-rail-name {
+  writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 8px;
+  color: #c7d2fe; font-size: 12px; font-weight: 600; letter-spacing: .04em; white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-rail-talk { animation: pt-rail-call 2.4s ease-in-out infinite; }
+  @keyframes pt-rail-call { 0%, 100% { box-shadow: 0 8px 24px -8px rgba(34, 211, 238, .7); } 50% { box-shadow: 0 8px 30px -4px rgba(139, 92, 246, .9); } }
+}
+.pt-say-yes { font-size: 12px; color: #6b7280; margin: 4px 0 0; }
+
+/* Dark mode inverts the page (index.css); the rail keeps its own colours, and its portrait is not inverted twice. */
+html[data-theme="dark"] .pt-rail[data-noinvert] img { filter: none; }
+/* At a quarter of the window the first row is narrow: the words take the row, the buttons go under them. */
+.pt-panel[data-dock="1"] .pt-hero { flex-wrap: wrap; }
+.pt-panel[data-dock="1"] .pt-hero-copy { flex: 1 1 160px; }
+.pt-panel[data-dock="1"] .pt-hero .pt-btn { flex: 1 1 auto; justify-content: center; }
