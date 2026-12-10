@@ -39,6 +39,8 @@ control panel, or money. An assistant cannot do any of it, and has tried.
 | 69 | **Protron now writes to customers in the live chat, and the daily email moved to the evening** (added 2026-11-21, on testing — live after you promote). Signed-in customers see **Your AI Live Business Manager** in the Help button: what Autopilot did, what waits for their yes (Approve / Not now / Approve all), campaign flags, a weekly question about their business; their answers feed the AI writers. The once-a-day email now goes at **5–8 pm their time from your system mailbox (support@)** instead of 7–10 am from their own mailbox, and lists unread chat messages with a *Read and reply* button. **Check:** your System email mailbox (Settings → Platform services → System email) is validated, or the email falls back to customers' own mailboxes; then promote | testing.protectedcentral.com, then Actions → Promote testing to live | Customers seeing Protron's updates and coming back daily |
 | 70 | **support@ and azeem@ in the Unified Inbox, sending and receiving through Cloudflare** (added 2026-11-21). Done by Claude: protectedcentral.com is **onboarded for Cloudflare Email Sending** (cf-bounce MX/SPF/DKIM added by Cloudflare, root MX/SPF/Brevo and your DMARC untouched) and the app can send through **Cloudflare Email Service** (new choice in a mailbox's *How this mailbox sends*). Two test emails reached azeem654@gmail.com. **Left for you (or a local Claude session with your browser):** (1) Cloudflare → My Profile → API Tokens → create a token with Zone: Edit, DNS: Edit, Email Routing Rules: Edit, Zone Settings: Edit, Account Settings: Read and **Email Sending: Edit**; (2) app → Settings → Platform services → *Email on customers' domains*: paste it with account ID `bd4633cbf54178306a672c9974c32a96` → Save and check; (3) Settings → Email & SMS → Add mailbox for support@ and for azeem@protectedcentral.com, sending with **Cloudflare Email Service** (same token + account ID) → Save & validate; (4) Platform services → *Receive your own address here* → **Receive mail here** for each (this replaces today's forward-to-Gmail rule: mail then lands in the Unified Inbox); (5) Platform services → System email → choose support@; (6) send a test from Gmail to each and reply from the Unified Inbox | Cloudflare dashboard; app.protectedcentral.com → Settings | One inbox for support, mail sent from your own domain through Cloudflare |
 | 71 | **Connect Claude Code so reported bugs and feature requests get fixed on your yes** (added 2026-11-25; testing-first flow 2026-11-28; on testing — live after you promote). Customers have a **Report a bug or request a feature** button beside Help (bug, improvement or new feature; screenshot, voice note, their words); each one is also a ticket. You get a phone push (PC Support app, row 27 Part 4), an alert in the app and an email to azeem@ **and** the Gmail copy: **once Claude Code is connected, each report starts on the testing site by itself** (no yes needed; at most 3 a day per customer workspace and 20 a day in all, then it waits for you; untick *Start each report on the testing site by itself* on Problem fixes to switch it off) and you are emailed "Started on the testing site". When it waits for you, the email offers **Fix it and put it on the testing site** or *Fix it and put it live*. Either way a Claude Code cloud session starts; the customer is told it is in progress with a time (about half an hour, an hour or two at most, for every kind; the report sheet promises the same) by email, in the app and on their ticket. When the fix is on testing you get **"Ready to test on the testing site"**: what changed, what the customer will see, what else is better, step-by-step test steps, and a **Push it live** button — that starts a second session that runs Actions → Promote testing to live (which also releases anything else waiting on testing); then the customer is told it is live (email, in-app, ticket resolved). **Until Claude Code is connected, a yes is only recorded.** Done so far (2026-11-28, local session): the scheduled task "Protected Central — Report a problem fixes" exists on azeem-654/calude with an API trigger and its own environment "Protected Central fixes" (Limited network, app. and testing.protectedcentral.com, package managers on, no connectors). **Still yours:** **Connected on testing 2026-11-28**: the task has the new prompt, a new token is saved on testing (digest hours 4, 12 UTC), and a test report started a session by itself that fetched the report and reported back within about a minute. (1) Do **not** press Push it live on the "TEST — nothing is broken" report: it changed nothing. (2) **Live has this work since 2026-11-28 (deploy #415), and Claude Code is connected on both sites** (token generated 18:50 UTC, saved on live and testing; hours 4, 12 UTC; "look into the waiting reports" ticked). If you ever press Generate token again, paste the new one on **both** sites, because a new token replaces the old. **Since 2026-11-29: bugs are fixed and put live by themselves; new features and improvements wait for your yes** (email buttons or a YES / YES LIVE reply). A bug fix is proved in the cloud session's sandbox first and stops on testing with a Push it live email when it cannot be proved, other unreleased work waits on testing, or it touches payments, sign-in or the database; you get "Fixed and live" when one goes live. Untick "Put bug fixes live by themselves" on Problem fixes to check each one yourself. Customers hear a chime, see the tab flash and a pop-up, and see their report at the top of the help button's menu. (3) **Still to try yourself:** the report button and a voice note on your Android phone and iPhone; the automatic screenshot once on testing with the tab on screen; after the next promotion, reply **YES** to a "Should I start fixing this?" email from the app's inbox (fixed on testing 2026-11-28, `fc0f7f4`). (4) "Fix it and put it live" waits for your yes, because staging also holds the unreleased webhooks and Google Sheets work. Whether a session can run Actions → Promote is proved by the first Push it live; if it cannot, it says so and you promote by hand, then press *It's live — tell the customer*. Replying **YES** (testing) / **YES LIVE** / **NO** to the email works only once support@ receives mail in the app (row 70 step 4). Each run uses your Claude plan's usage. Results so far: `docs/audit/2026-11-28-problem-fix-results.md` | claude.ai/code → Scheduled tasks; Customer Support → Problem fixes (testing, then live) | Reported bugs fixed and requested features built, tested by you before they go live |
+| 72 | **Try AI phone calls on testing** (added 2026-12-10). Built and switched on only on testing.protectedcentral.com: a voice agent answers your Twilio number with Gemini Live and can ring people. (1) Twilio console → **Phone Numbers → Buy a number** with **Voice** ticked (about $1.15 a month in the US); UK and EU numbers need an address/ID bundle first (Regulatory Compliance). (2) testing → Settings → Email & SMS: make sure the Twilio Account SID + auth token are in (the same ones SMS uses). (3) Customer Support → Voice: make a voice agent, pick the **AI agent it speaks as** (its business description and published knowledge are all it knows), **Save and make it live**; under **Phone calls** choose the number → **Use this number** (this rewrites that number's Voice webhook in Twilio). (4) Type your mobile under **Call me to test** → **Call me**; then ring the number from your phone. Both calls appear in the call log with a transcript. (5) Approve the per-plan phone minutes (Advanced 200, Scale 900 a month; trial 10) or change them on Plans & allowances. Cost: Twilio charges your Twilio account about $0.0085/min inbound and $0.014/min outbound to US numbers, plus about $0.004/min for the media stream; the AI is about $0.01–0.03/min on your Google key. Outbound calling for marketing in the US needs prior express written consent (TCPA) and registering the number (STIR/SHAKEN / CNAM) avoids "Spam likely"; calls only go out in the linked AI agent's hours and never to a number that replied STOP. Steps in full: item 18 below | Twilio console; testing.protectedcentral.com | AI answering and making phone calls |
+| 73 | **Try the docked Protron on testing, then decide three things** (added 2026-12-10). On testing.protectedcentral.com Protron now sits on the right of every screen (a quarter of the window), talks while it works, and can press Send / Launch / Publish after the customer says "yes" (never Delete, Pay, billing, invites or connections). (1) Try it: say "set up an email campaign to my leads" and watch. (2) Decide the **pricing proposal** in `docs/PROTRON-ROADMAP.md` (live-talk minutes and agent steps per plan, the $39 Hands-Free add-on) — nothing is charged until you agree and it goes into the plans table. (3) When you want Phase 2, open a **Chrome Web Store developer account** ($5) for "Protron for Chrome". (4) Say when to **Promote testing to live**. | testing.protectedcentral.com; `docs/PROTRON-ROADMAP.md` | Protron always on screen, voice first, presses Send with your OK |
 | 60 | **Send yourself one "Report a problem", then promote** (added 2026-11-14). In the app, press the **Help** button → **Report a problem** (since 2026-11-15 the floating Protron is not on live; its report and its answers moved into the Help button) → describe anything → **Send report**. It is also saved as a ticket (Customer Engagement → Tickets) and shows under Help → **Check ticket status**. It should arrive at **support@protectedcentral.com** and, as a second copy, **azeem654@gmail.com**, with the screenshot attached and Reply-To set to the customer. It sends from support@ only when that mailbox has passed **Save & validate** (row 57); with no validated mailbox the customer is told to use the Help button's ticket instead. Also on live once promoted: Protron is now **support only** (it no longer creates or sets anything up) and **AI Video Studio shows only the Media Library** — editing and Shorts are in the incubator (`docs/INCUBATOR.md`) until you have the fixes you want. **If your AppSumo listing promises AI Shorts or video editing**, decide whether to change the listing while they are held back — the plan numbers were not changed | testing.protectedcentral.com, then Actions → Promote testing to live | You receiving problem reports with screenshots |
 | 46 | **Have a lawyer read the legal pages, and decide what is left** (added 2026-11-11; updated 2026-11-11). **Decided by you and applied:** a 14-day refund of the first payment of a new in-app subscription (once per account; renewals not refunded) in the Refund Policy and Terms; the legal identity "Protected Central, Delaware, United States" with Delaware and US federal law governing (US contract law is state law, so "USA" is written that way — change `GOVERNING_LAW` in `legalText.ts` if your lawyer prefers otherwise); the hosted-mail daily cap (trial 50, Advanced 500, Scale 2,000, AppSumo 150/300/500 — change them in Sign-ups & trials → Plans & allowances); managed buying off on live (#48). **Still yours:** a lawyer's read of those pages; whether the home page's sample prospecting figures stay, and under what label; whether "Google Business Profile replies" stays before Google grants access (#24); whether the lifetime-deal limits fit real unit costs. Reasons in `docs/audit/OPUS-HANDOFF.md` §4 | a lawyer; the app | AppSumo submission |
 | 47 | **Check for old rows under the shared `__agency__` name** (added 2026-11-11 with the T-1 fix). Most routes now refuse that name, so anything stored under it before is no longer reachable. Run `SELECT COUNT(*) FROM crm_projects WHERE account_id = '__agency__'` (and the same on `crm_portfolios`, `crm_products`, `crm_mailbox_accounts`) on the live database. If any come back, say whose they are and they can be moved to that person's own bucket | Cloudflare → D1 → crmpro (live) → Console | nothing until a customer misses something |
@@ -234,13 +236,14 @@ remove the app at myaccount.google.com/permissions and connect again — that
 happens when the account has consented before, and a connection without one
 stops working an hour later.
 
-### Voice needs a provider, and says so
+### Voice: AI phone calls through your own Twilio (since 2026-12-10)
 
-There is no telephony in this installation. The data model, the configuration
-screen and the `VoiceProvider` interface are real and finished; the provider
-list is deliberately empty, and every screen and endpoint reports that by name
-rather than appearing to answer calls. Adding one is a single file plus a line
-in `PROVIDERS` — the product does not need rearranging around it.
+A voice agent answers a Twilio number and can place calls, speaking with
+Gemini Live in the same voice as Protron. It uses the Twilio account each
+workspace already connected for SMS — no second credential. Switched on only
+on the testing site for now (`phone-calls` in `docs/INCUBATOR.md`). Set-up and
+costs are item 18 below; the engineering is in `docs/claude/platform.md`,
+*Telephony*.
 
 ---
 
@@ -865,83 +868,68 @@ Two things worth knowing before you start:
 - The client secret is encrypted before it is stored and never shown again, not
   even its last characters. Leave the box blank to keep the one already saved.
 
-### 18. Voice: pick a provider, or leave it off — it says which
+### 18. AI phone calls — Twilio for the line, Gemini for the voice (built 2026-12-10)
 
-The AI chatbot needs **no extra service at all**. It runs on the same Google AI
-(Gemini) key as everything else, through `loadAiKey`, so once item 14 is done
-the chat agent, the ticket triage, the knowledge-base answers and all the
-writing are covered by one key. There is nothing else to buy for it.
+The AI chatbot still needs no extra service: it runs on the Google AI key
+(item 14). **Phone calls are now built**: Twilio carries the call and streams
+its audio to the app, and Gemini Live — the same live voice as Protron —
+listens and answers. A voice agent can **answer** a number and **ring**
+somebody ("Call me to test", and the same route for real calls). Every call
+lands in the call log with its transcript and on the caller's timeline.
 
-**Voice is different, and this is the honest part:** a Gemini key cannot answer
-a phone. Answering a call needs three things Gemini does not provide — a phone
-number with a carrier behind it, speech-to-text and text-to-speech running
-inside a few hundred milliseconds, and something to hold the audio leg open. The
-voice agent screen, the session model and the `VoiceProvider` interface are all
-built and finished; the provider list is deliberately **empty**, and every
-screen and endpoint says so by name rather than pretending to take calls.
+It is on the **testing site only** until you have heard it work (row 72 above).
 
-Three ways to go, cheapest first:
+**What you need:**
 
-| Route | What it costs you | What you give up |
+1. **A Twilio account per workspace that uses it** — the one already in
+   Settings → Email & SMS for texts. Each customer pays Twilio for their own
+   calls; nothing is bought on yours.
+2. **A Twilio number with Voice.** Twilio console → Phone Numbers → Buy a
+   number → tick *Voice*. A US local number is about $1.15 a month. UK, EU and
+   most other countries need a *Regulatory Bundle* (an address and sometimes
+   ID) approved before the number can be bought — start that early, it can
+   take days.
+3. **A Google AI key** (item 14). OpenRouter keys cannot hold a live voice
+   conversation; with only those the agent does not answer and the screen
+   says why.
+4. In the app: Customer Support → **Voice** → New → link the **AI agent it
+   speaks as** → *Save and make it live* → under **Phone calls**, choose the
+   number → **Use this number**. That points the number's *A call comes in*
+   and *Call status changes* at the app through Twilio's API (the screen asks
+   first, because it replaces what the number did before). The two addresses
+   are also shown, to paste into Twilio by hand if you prefer.
+
+**What it costs** (check Twilio's and Google's current price pages):
+
+| Part | Who pays | About |
 |---|---|---|
-| **Leave it off** | Nothing | No inbound calls. Chat, forms and tickets are unaffected. |
-| **A hosted voice-agent API** (Vapi, Retell, ElevenLabs Agents and similar all expose the same shape) | Roughly $0.05–$0.15 a minute all-in, plus the number | A second bill and a second vendor. Cheapest to *build*: one file and one line in `PROVIDERS`. |
-| **Assemble it yourself** — Twilio for the number and the media stream, a streaming STT, Gemini for the reasoning, a TTS | Cheapest per minute at volume | Weeks of work and the latency problem is genuinely hard. Not worth it until voice is earning. |
+| Number | Customer's Twilio | $1.15/month (US local) |
+| Inbound minute | Customer's Twilio | $0.0085 (US local) |
+| Outbound minute | Customer's Twilio | $0.014 (US) |
+| Media stream | Customer's Twilio | $0.004/min |
+| The AI (Gemini Live audio) | **You** (install key) | $0.01–0.03/min |
 
-**The recommendation: leave voice off for now and turn the chatbot on.** The
-chatbot costs nothing beyond the key you already have, captures leads on every
-website and funnel, and is the thing customers will actually use first. Voice is
-worth adding when a customer asks for it and will pay for it — at which point it
-is a day's work, not a rebuild.
+Because the AI part is yours, calls are metered: **AI phone call minutes** on
+every plan (Advanced 200, Scale 900, legacy Starter 60 / Pro 600, Custom and
+Agency 1,500, AppSumo 30/60/120, trial 10 a month) plus one AI credit per two
+minutes, as Protron's live talk. A call is refused before it rings when none
+are left, and cut at the minutes remaining (and at 15 minutes). The numbers
+wait for your approval; change them on Plans & allowances.
 
-Whichever you choose, **the key is entered in the app**, never pasted into a
-chat. It is encrypted at rest and never shown back, not even its last
-characters.
+**The rules that come with phones:**
 
-#### If you do want voice now: Vapi, step by step
-
-Vapi is the right first choice for this install. It bundles the number, the
-speech in both directions and the turn-taking into one API, it bills per minute
-with no monthly floor, and its webhook carries a transcript and a duration —
-which is exactly the shape `crm_voice_sessions` already stores. Retell and
-ElevenLabs Agents are the same shape if you prefer one of those; nothing below
-changes except the names.
-
-**What it costs.** Around $0.05–$0.09 a minute all-in at Vapi's own rates, plus
-roughly $2 a month for each phone number. There is no subscription to hold an
-account open, so an install with no calls costs nothing.
-
-**On your side:**
-
-1. **vapi.ai → sign up.** A card is needed before a number can be bought; there
-   is no charge until a call connects.
-2. **Dashboard → API Keys → create a private key.** The private one, not the
-   public one — the public key is for browsers, and every third-party call in
-   this app is made from the Worker.
-3. **Phone Numbers → Buy.** Pick the country your customers are in. A UK number
-   answering UK callers costs a fraction of an international leg and, more
-   importantly, gets answered.
-4. **Bring the key into the app, not into a chat.** Settings → Infrastructure →
-   Voice. It is encrypted at rest with the install secret and never shown back.
-5. **Tell me the number and that the key is in.** The `VoiceProvider` interface,
-   the session table and the screens are already built and tested; what is
-   missing is one file in `worker/src/lib/` and one line in `PROVIDERS`. That is
-   a day, not a rebuild — and until it exists every screen says voice cannot
-   take calls rather than pretending.
-
-**Two things worth knowing before you spend anything.**
-
-*Gemini cannot be the whole answer, but it can be part of it.* Google's
-Realtime/Live API does speech in and speech out, so the reasoning and the voice
-could both be Google — but it has no phone number and no carrier, so you would
-still be buying a number and a media bridge from Twilio and writing the glue
-between them. That is the "assemble it yourself" row above: cheaper per minute
-at volume, weeks of work, and the latency is the hard part. It is the right
-answer once voice is earning, and the wrong one before.
-
-*Calls are recorded and that is regulated.* Several countries require both
-parties to be told. The voice agent screen has a consent line for exactly this
-reason — write one and leave it on.
+- *Outbound calls to sell something* need the person's prior express written
+  consent in the US (TCPA) and similar consent elsewhere (UK PECR/TPS, Canada
+  CRTC). The app refuses numbers that replied STOP to texts and calls only
+  inside the linked AI agent's opening hours; it cannot know whether a
+  customer has consent, so that stays their responsibility — say so to them.
+- *Tell callers it is an AI and that the call is transcribed.* Write that in
+  the voice agent's **Notice said at the start of every call**; the agent
+  also says it is an AI whenever asked.
+- *Caller ID*: register the number in Twilio's Trust Hub (SHAKEN/STIR and
+  CNAM) or US carriers may label it "Spam likely". A2P 10DLC registration is
+  for texts, not calls, but most customers will want both.
+- Audio is **not** recorded; only the words are kept as a transcript.
 
 ### 19. Where the forms are, and what happens to a lead
 

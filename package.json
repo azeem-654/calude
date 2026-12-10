@@ -35,6 +35,7 @@
     "test:launch": "npx --yes tsx test/launchPlan.test.mts",
     "test:checkout": "npx --yes tsx worker/test/checkout.test.mts",
     "test:smsinbound": "npx --yes tsx worker/test/smsInbound.test.mts",
+    "test:voicecalls": "npx --yes tsx worker/test/voiceCalls.test.mts",
     "test:autopilot": "npx --yes tsx worker/test/autopilotPlan.test.mts",
     "test:project": "node test/projectCard.e2e.mjs",
     "test:nodes": "npx --yes tsx test/workflowNodes.test.mts",

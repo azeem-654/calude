@@ -20,6 +20,7 @@ import { handleAi } from './routes/ai';
 import { handleProtron } from './routes/protron';
 import { handleSupportReport } from './routes/supportReport';
 import { handleLive } from './routes/live';
+import { handleVoice, handleVoiceStatus, handleVoiceStream, handleVoiceWebhook } from './routes/voiceCalls';
 import { handleHostedMail } from './routes/hostedMail';
 import { receive as receiveHostedMail } from './lib/hostedMail';
 import { handleSecurity } from './routes/security';
@@ -264,6 +265,14 @@ const ROUTES: Record<string, Handler> = {
   '/api/sms-inbound.php': handleSmsInbound,
   /* Twilio's delivery receipts for texts (S-2). */
   '/api/sms-status-webhook.php': handleSmsStatus,
+  /* AI phone calls on the workspace's own Twilio (routes/voiceCalls.ts). The
+     three Twilio addresses say "webhook" so they pass the testing site's lock
+     untouched: two are signed by Twilio, the media stream by a single-use
+     token minted with the TwiML that opened it. */
+  '/api/voice-webhook.php': handleVoiceWebhook,
+  '/api/voice-status-webhook.php': handleVoiceStatus,
+  '/api/voice-stream-webhook.php': handleVoiceStream,
+  '/api/voice.php': handleVoice,
 
   '/api/track.php': handleTrack,
   '/api/unsubscribe.php': handleUnsubscribe,

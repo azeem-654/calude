@@ -55,6 +55,9 @@ const REHEARSING = new Set<string>([
   'online-shop',     // the Online shop and Autopilot's e-commerce store set-up
   'trade-services',  // the growth service for plumbers, electricians, HVAC and roofing: agreements, performance fee, industry snapshots, the trade microsites
   'medical-billing', // Medical billing (RCM) and its microsite
+  /* 2026-12-10 — built and waiting for a first real call on testing: the
+     Twilio number, the AI answering and calling out, the call log. */
+  'phone-calls',     // AI phone calls (Customer Support → Voice → Phone calls). Off: the voice agent screen says calls are not switched on here
 ]);
 
 /**
@@ -66,7 +69,7 @@ const PARKED = new Set<string>([
 ]);
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
-  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing';
+  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

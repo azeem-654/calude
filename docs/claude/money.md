@@ -81,7 +81,10 @@ and its old prices go into `LEGACY_CENTS`,
 plus the trial's numbers, for fourteen meters (projects, workflows per
 project, sub-accounts, branded login addresses, AI requests, posts, articles,
 AI emails, prospects found, recordings, AI Shorts, video/render minutes,
-storage). Checkout (`PLAN_CENTS` from `SOLD_PLANS`, `interval: 'year'` on both
+storage, hosted emails a day, and since 2026-12-10 `voice_minutes` — AI phone
+call minutes, group `Phone`: the Gemini Live half of a call on the operator's
+key, recorded per CallSid when the call ends; the carrier half is on the
+customer's own Twilio bill. docs/claude/platform.md, *Telephony*). Checkout (`PLAN_CENTS` from `SOLD_PLANS`, `interval: 'year'` on both
 processors), `PLAN_RESELL`, the site's cards (`Site/PricingParts.tsx`: lines
 from `featureLines`, **Show full details** and `/pricing`'s table from
 `comparison()`), Plan & billing and the trial bar all read it — never write a

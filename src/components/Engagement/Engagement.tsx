@@ -37,6 +37,7 @@ import EngageDelivery from './EngageDelivery';
 import EngageLive from './EngageLive';
 import EngageCustomers from './EngageCustomers';
 import EngageFixes from './EngageFixes';
+import PhoneCalls from './PhoneCalls';
 import { getSession } from '../../services/auth';
 
 const INK = '#0f172a';
@@ -103,6 +104,8 @@ export default function Engagement() {
   const [counts, setCounts] = useState<EngageCounts | null>(null);
   const [recent, setRecent] = useState<{ kind: string; summary: string; createdAt: string }[]>([]);
   const [resolution, setResolution] = useState({ conversations: 0, escalated: 0 });
+  /* Bumped when a voice agent is saved, so Phone calls re-reads the list. */
+  const [voiceRev, setVoiceRev] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [busy, setBusy] = useState(true);
@@ -344,7 +347,13 @@ export default function Engagement() {
       {tab === 'widgets' && <EngageBuilder kind="widget" onChange={() => void refresh()} />}
       {tab === 'meetings' && <EngageMeetings />}
       {tab === 'delivery' && <EngageDelivery />}
-      {tab === 'voice' && <EngageBuilder kind="voice_agent" onChange={() => void refresh()} />}
+      {tab === 'voice' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <EngageBuilder kind="voice_agent" onChange={() => { setVoiceRev(n => n + 1); void refresh(); }} />
+          {/* Re-read when an agent is saved, so a new one can be given a number at once. */}
+          <PhoneCalls rev={voiceRev} />
+        </div>
+      )}
       {tab === 'settings' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <EngageSettings />

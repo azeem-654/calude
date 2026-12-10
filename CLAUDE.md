@@ -55,9 +55,9 @@ Studio jobs (`VIDEO_CRON`). A scheduled run has no origin: absolute URLs read
 |---|---|
 | The cron, "live in the cloud", what runs without a browser | `docs/claude/architecture.md` |
 | AI Autopilot (planner, guardrails, business workspaces, the wizard, workflows canvas) | `docs/claude/autopilot.md` |
-| Protron, the AI business manager on every screen (action registry, voice, offers of help) and the wizard's Protron first screens | `docs/claude/protron.md` |
+| Protron, the AI business manager on every screen (docked panel, action registry, voice, the yes-to-send press, offers of help) and the wizard's Protron first screens; its roadmap (Chrome extension, desktop, WhatsApp, pricing) is `docs/PROTRON-ROADMAP.md` | `docs/claude/protron.md` |
 | Payments, plans and allowances, affiliates, revenue, trials, lead-to-revenue and the performance fee (Jobs & revenue, Growth service) | `docs/claude/money.md` |
-| Sending email, Platform services, incoming webhooks & the Google Sheets script (Settings → Webhooks & Sheets), support widget/live help, the Report a problem button and its fixes by Claude Code, the owner's support desk (customers online, direct messages, access with permission, read-only review, emails by plan, unread-reply reminders), phone apps | `docs/claude/platform.md` |
+| Sending email, Platform services, AI phone calls (Twilio voice + Gemini Live, *Telephony*), incoming webhooks & the Google Sheets script (Settings → Webhooks & Sheets), support widget/live help, the Report a problem button and its fixes by Claude Code, the owner's support desk (customers online, direct messages, access with permission, read-only review, emails by plan, unread-reply reminders), phone apps | `docs/claude/platform.md` |
 | Reputation, the booking page, the owner's strategy call | `docs/claude/reputation-booking.md` |
 | Medical billing / RCM (claims, remittances, denials, A/R, prior auth, the practice portal, synthetic vs live patient data) | `docs/claude/rcm.md` |
 | Prospect search, AI Prospecting, Lead library, daily finders, connected searches, contact lists | `docs/claude/prospecting.md` |

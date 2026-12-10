@@ -113,11 +113,11 @@ export interface CapturedPerson {
 
 interface Reply { success?: boolean; error?: string; message?: string; [k: string]: unknown }
 
-async function call(action: string, extra: Record<string, unknown> = {}): Promise<Reply> {
+async function call(action: string, extra: Record<string, unknown> = {}, endpoint = 'engagement'): Promise<Reply> {
   const accountId = getActiveAccountId();
   if (!accountId) return { success: false, error: 'No workspace is active yet.' };
   try {
-    const r = await fetch(`${API_BASE}/api/engagement.php`, {
+    const r = await fetch(`${API_BASE}/api/${endpoint}.php`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: getSession()?.token, accountId, action, ...extra }),
@@ -227,6 +227,15 @@ export const deleteOf = (kind: Kind, id: string) => call(`delete_${kind}`, { id 
 
 export const listVoiceSessions = () => call('voice_sessions');
 export const voiceStatus = () => call('voice_status');
+
+/* AI phone calls on the workspace's own Twilio (worker/src/routes/voiceCalls.ts).
+   The Twilio credentials never come back here — only what they can see. */
+export const phoneStatus = () => call('status', {}, 'voice');
+export const phoneNumbers = () => call('numbers', {}, 'voice');
+export const phoneConnectNumber = (voiceAgentId: string, sid: string) => call('connect_number', { id: voiceAgentId, sid }, 'voice');
+export const phoneCall = (voiceAgentId: string, to: string) => call('call', { id: voiceAgentId, to }, 'voice');
+export const phoneSessions = (voiceAgentId = '') => call('sessions', { id: voiceAgentId }, 'voice');
+export const phoneHangup = (sessionId: string) => call('hangup', { sessionId }, 'voice');
 export const setSubmission = (id: string, status: string) => call('set_submission', { id, status });
 
 /* Calendar lives on its own endpoint: its OAuth redirect answers a browser with

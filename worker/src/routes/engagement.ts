@@ -586,6 +586,21 @@ export async function handleEngagement(req: Request, env: Env): Promise<Response
 
     if (!s(values.name ?? values.title, 200)) return fail('Give it a name.');
 
+    /* A voice agent's provider is a name the server knows, and its number is
+       a real one in E.164 — or the inbound webhook could never match it and
+       the screen would show an agent that "answers" a number nobody can ring.
+       Ownership of the number is proven where it is connected (voice.php
+       connect_number) and again on every call by Twilio's signature. */
+    if (what === 'voice_agent') {
+      if (values.provider !== '' && values.provider !== 'twilio') values.provider = '';
+      const num = String(values.phone_number ?? '').replace(/[\s()-]/g, '');
+      if (num && !/^\+[1-9]\d{6,14}$/.test(num)) return fail('Enter the number in international format, e.g. +15551234567.', 200, { field: 'phoneNumber' });
+      values.phone_number = num;
+      const tr = String(values.transfer_to ?? '').replace(/[\s()-]/g, '');
+      if (tr && !/^\+[1-9]\d{6,14}$/.test(tr)) return fail('Enter the transfer number in international format, e.g. +15551234567.', 200, { field: 'transferTo' });
+      values.transfer_to = tr;
+    }
+
     /* A slug has to be unique across the install — a submission arrives with
        nothing else to say whose form it is. Suffixed rather than refused, the
        same way the shop's collections do it. */
@@ -722,7 +737,7 @@ export async function handleEngagement(req: Request, env: Env): Promise<Response
    * the day a provider is added, every tenant's screen stops saying it cannot.
    */
   if (act === 'voice_status') {
-    return json({ success: true, ...voiceStatus() });
+    return json({ success: true, ...(await voiceStatus(env, accountId)) });
   }
 
   if (act === 'voice_sessions') {

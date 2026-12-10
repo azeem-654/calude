@@ -67,7 +67,16 @@ Before release: the pointer and autodrive e2e (`protron-brief.e2e.mjs`,
 `protron-live.e2e.mjs`) green at 390 and 1280 on the testing site, and the
 film checked against what the app really does.
 
+Since 2026-12-10 it also holds **`press_after_ok`** — Protron pressing a
+send / launch / schedule / publish / save button after the customer's yes,
+spoken or pressed (docs/claude/protron.md, the 2026-12-10 brief). With
+`hands` off it is refused and never offered.
+
 ### `protron-acts` — the floating Protron as a builder (since 2026-11-14)
+
+Since 2026-12-10 the floating Protron is **docked on the right** on a wide
+screen (a quarter of the window, always open, a rail when minimised) — it
+exists only where this flag mounts Protron, so live is unchanged.
 
 Owner, 2026-11-14: "just keep the floating Protron for the customer support
 and not for establishing and executing things … keep that executor in the
@@ -141,6 +150,19 @@ Before release (`reviews`): the Google Maps key accepted (Settings →
 Platform services shows it Working), or SerpApi carrying review reads on its
 own — a refused Maps key now hands over to SerpApi (`serpReviews.ts`); the
 Reviews e2e at 390 and 1280 on testing. The others: the owner asks for them.
+
+### `phone-calls` — AI phone calls on the workspace's Twilio (since 2026-12-10)
+
+Customer Support → Voice → **Phone calls** (`src/components/Engagement/PhoneCalls.tsx`):
+choosing the Twilio number a voice agent answers, **Call me to test**, and the
+call log with transcripts; the Usage card's *Phone* group. Server side:
+`routes/voiceCalls.ts` (docs/claude/platform.md, *Telephony*). On live the
+Voice tab says calls are not switched on yet.
+
+Before release: one inbound and one outbound call on testing that the owner
+has heard end to end (greeting, talking over it, transfer, hang-up, the
+transcript in the log, minutes counted once), and the plan minutes approved
+(OWNER-CHECKLIST row 72).
 
 ### The public site's side of the 2026-11-18 five
 

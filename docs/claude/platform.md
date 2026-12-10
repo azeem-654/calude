@@ -791,3 +791,88 @@ client. Plan for what follows (REST API, outgoing webhooks, native Sheets sync):
 
 Tests: `test:hooks` (pure), `test:hooks:e2e` (against `wrangler dev`),
 `test:security` (cross-workspace), `test:forms` (`hook.name`).
+
+## Telephony — AI phone calls on the workspace's own Twilio (2026-12-10)
+
+A voice agent (Customer Support → Voice, `crm_voice_agents`) answers a Twilio
+number and places calls, speaking with **Gemini Live** — the same model choice
+(`liveModels`/`modelsFor`), key pool, voice (`VOICE`, Achird) and metering
+cadence as Protron's live talk (`routes/live.ts`, whose upstream opener is
+shared as `openLiveUpstream`). Held to the testing site by the `phone-calls`
+flag (browser only; the server routes are metered, scoped and signed either way).
+
+```
+caller ⇄ Twilio ⇄ /api/voice-stream-webhook.php ⇄ Gemini BidiGenerateContent
+```
+
+| File | What |
+|---|---|
+| `lib/voice.ts` | `VoiceProvider` + `PROVIDERS = { twilio }`, `voiceStatus(env, accountId)` (per workspace now) |
+| `lib/voiceTwilio.ts` | Twilio REST: list numbers, point a number here, place a call, redirect a live call |
+| `lib/voiceCall.ts` | pure: stream token, TwiML, the call prompt, outcomes — `npm run test:voicecalls` |
+| `lib/mulaw.ts` | pure: μ-law 8k → PCM16 16k (`MulawUp`), PCM16 24k → μ-law 8k (`MulawDown`), stateful across 20 ms frames |
+| `routes/voiceCalls.ts` | the four routes below |
+| `migrations/0113_voice_calls.sql` | `to_number`, `status`, `stream_at`, `ended_at`, `started_by`, `metered_min` on `crm_voice_sessions` |
+| `src/components/Engagement/PhoneCalls.tsx` | number, webhook addresses, Call me to test, call log with transcripts |
+
+**Routes** (`index.ts` ROUTES). The three Twilio ones contain `webhook` so the
+testing site's lock and the cookie rewrite leave them alone:
+
+- `POST /api/voice-webhook.php` — a call rang. Unsigned → 403. The number's
+  claimants are every workspace with a `twilio` voice agent on it; the owner is
+  the one whose auth token verifies `X-Twilio-Signature` (`inboundOwner` +
+  `twilioSigned`, the SMS code). A draft agent, no `voice_minutes` left or no
+  Google key → `<Say>` + `<Hangup/>` (never silence) and a `voice.refused`
+  timeline event. Otherwise a `crm_voice_sessions` row and
+  `<Connect><Stream url="wss://…/api/voice-stream-webhook.php"><Parameter name="t" …/>`.
+- `GET /api/voice-stream-webhook.php` — the WebSocket. **Twilio drops query
+  strings on stream URLs**, so the token comes in the `start` message's
+  `customParameters.t`. It is `sessionId.exp.HMAC-SHA256(install secret
+  voice_stream, sessionId+accountId+exp)`, 2 min inbound / 4 min outbound, and
+  single-use: the stream stamps `stream_at` with `WHERE stream_at = ''`. The
+  `start`'s CallSid must match the row and its AccountSid the workspace's
+  Twilio. Nothing upstream is opened before that; no `start` in 10 s closes it.
+- `POST /api/voice-status-webhook.php?a=<workspace>` — Twilio's completed /
+  busy / no-answer report, signed with that workspace's token.
+- `POST /api/voice.php` — session-authenticated (`workspaceAccess`):
+  `status`, `numbers`, `connect_number` (sets VoiceUrl + StatusCallback on the
+  number via the API after the screen confirms), `call`, `sessions`, `hangup`.
+  The voice agent is looked up `WHERE id = ? AND account_id = ?` before
+  anything else (covered by `test:security`).
+
+**The bridge.** Caller audio is decoded and upsampled and sent to Gemini every
+three frames (60 ms) as `realtimeInput.audio` `audio/pcm;rate=16000`. Gemini's
+24 kHz audio is decimated to μ-law and sent as Twilio `media`; `interrupted`
+sends Twilio `clear` so the caller can talk over it. The AI speaks first, from
+an opening turn written on the server. Tools: `end_call` (a Twilio `mark` after
+the goodbye; the line closes when Twilio says it has played, or after 10 s) and
+`transfer_to_person` only when `transfer_to` is E.164 (the call is redirected
+to `<Dial>`). Transcripts come from Gemini's own `inputTranscription` /
+`outputTranscription` as "Caller:" / "Agent:" lines (40 KB max).
+
+**The prompt** (`callPrompt`) is the voice agent plus its linked AI agent
+(`agent_id` → `crm_ai_agents`: business description, personality,
+instructions, fallback, hours) and up to ~9 KB of **published** knowledge
+articles, with phone rules: short sentences, never invent prices or times, say
+it is an AI, take a message. The caller's words are never in it.
+
+**Outbound** (`voice.php` `call`): E.164; never a number in `crm_sms_optouts`;
+only inside the linked AI agent's hours (`withinHours`); 20 calls an hour per
+workspace (`rateLimit`); `voice_minutes` checked; a Google key present; then
+the row is written and `startVoiceSession` → Twilio Calls API with inline
+`Twiml` and a `completed` StatusCallback. Allowed for a draft agent (so the
+owner can test before going live); a draft never answers inbound.
+
+**Money.** Twilio's charges are on the customer's own Twilio bill. The AI is on
+the operator: one `aiBudget` credit at connect and every 2 min, and the
+`voice_minutes` monthly meter (`lib/allowances.ts`, group `Phone`) — checked
+before ringing, the call capped at the minutes left (and 15 min), recorded once
+per CallSid (`call:<CallSid>`, whole minutes started) by whichever of the
+stream's end or Twilio's report settles it first (`settle()`). The same
+`settle()` writes the duration/outcome, finds or makes the person by phone and
+records a `voice.call` event on their timeline, once.
+
+**Not done / untested**: no real Twilio call has been placed from this code
+(no account in CI); audio recording is deliberately off (transcripts only); no
+answering-machine detection; no booking tool on calls (it takes a message);
+Twilio's signature on the WebSocket handshake is not checked (the token is).

@@ -1057,6 +1057,57 @@ console.log('\nSub-accounts on the server…');
   d1rows(`DELETE FROM crm_plans WHERE owner_email = '${A.email}'`);
 }
 
+/* ── AI phone calls: agents, the call log and Twilio's addresses ── */
+console.log("\nPhone calls — B against A's voice agents and calls");
+{
+  /* Fresh accounts: the first pair's sessions were ended by the logout checks above. */
+  const fresh = async (tag, ip) => {
+    const email = `${tag}-${run}@example.test`;
+    const r = await api('auth.php', { action: 'register', email, name: `User ${tag}`, password: pw }, { ip });
+    return { email, token: r.data.token, acct: r.data.user?.accountId };
+  };
+  const A = await fresh('va', '10.1.11.1');
+  const B = await fresh('vb', '10.1.12.1');
+  const va = await api('engagement.php', { action: 'save_voice_agent', token: A.token, accountId: A.acct, record: { name: 'A front desk', phoneNumber: '+15550001111', provider: 'twilio', status: 'live' } });
+  const vid = va.data.id;
+  check('A saves a voice agent', va.ok && !!vid, JSON.stringify(va.data).slice(0, 160));
+  const badNum = await api('engagement.php', { action: 'save_voice_agent', token: A.token, accountId: A.acct, record: { name: 'Bad', phoneNumber: '555 not a number' } });
+  check('a voice agent number must be E.164, and the refusal names the box', !badNum.ok && badNum.data.field === 'phoneNumber', JSON.stringify(badNum.data).slice(0, 160));
+  const sneaky = await api('engagement.php', { action: 'save_voice_agent', token: A.token, accountId: A.acct, record: { name: 'Sneaky', provider: 'evil-provider' } });
+  check('a provider the server does not know is not stored', sneaky.ok && sneaky.data.item?.provider === '', JSON.stringify(sneaky.data.item ?? sneaky.data).slice(0, 160));
+  await api('engagement.php', { action: 'delete_voice_agent', token: A.token, accountId: A.acct, id: sneaky.data.id });
+  const sessId = `call-sec-${run}`;
+  d1rows(`INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, provider_ref, direction, from_number, transcript, status, created_at) VALUES ('${sessId}', '${A.acct}', '${vid}', 'CA${'0'.repeat(32)}', 'inbound', '+15559990000', 'Caller: my secret', 'in-progress', '2026-12-10T00:00:00Z')`);
+  for (const action of ['call', 'connect_number']) {
+    const r = await api('voice.php', { action, token: B.token, accountId: B.acct, id: vid, to: '+15551234567', sid: 'PN' + '0'.repeat(32) });
+    check(`B cannot ${action} with A's voice agent from its own workspace`, !r.ok && r.status === 404, JSON.stringify(r.data).slice(0, 160));
+  }
+  const hang = await api('voice.php', { action: 'hangup', token: B.token, accountId: B.acct, sessionId: sessId });
+  check("B cannot hang up A's call by id", !hang.ok && hang.status === 404, JSON.stringify(hang.data).slice(0, 160));
+  const bLog = await api('voice.php', { action: 'sessions', token: B.token, accountId: B.acct, id: vid });
+  check("B's call log never shows A's calls, even naming A's agent", bLog.ok && !JSON.stringify(bLog.data).includes('my secret'), JSON.stringify(bLog.data).slice(0, 160));
+  const named = await api('voice.php', { action: 'sessions', token: B.token, accountId: A.acct });
+  check("B cannot read A's call log by naming A's workspace", !named.ok && named.status === 403, JSON.stringify(named.data).slice(0, 160));
+  const aLog = await api('voice.php', { action: 'sessions', token: A.token, accountId: A.acct, id: vid });
+  check('A reads its own call log with the transcript', aLog.ok && JSON.stringify(aLog.data).includes('my secret'), JSON.stringify(aLog.data).slice(0, 160));
+  const st = await api('voice.php', { action: 'status', token: A.token, accountId: A.acct });
+  check('status says Twilio is not connected, and returns no credential', st.ok && st.data.twilioConnected === false && !/auth_?token|account_?sid/i.test(JSON.stringify(st.data)), JSON.stringify(st.data).slice(0, 200));
+  const form = (o) => new URLSearchParams(o).toString();
+  const twForm = { To: '+15550001111', From: '+15557778888', CallSid: 'CA' + '1'.repeat(32), AccountSid: 'AC' + '2'.repeat(32) };
+  const unsigned = await fetch(`${BASE}/api/voice-webhook.php`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Connection: 'close' }, body: form(twForm) });
+  check('an unsigned inbound call webhook is refused', unsigned.status === 403, String(unsigned.status));
+  const forged = await fetch(`${BASE}/api/voice-webhook.php`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': 'Zm9yZ2Vk', Connection: 'close' }, body: form(twForm) });
+  const forgedBody = await forged.text();
+  check('a forged signature opens no stream', !forgedBody.includes('<Stream'), `${forged.status} ${forgedBody.slice(0, 120)}`);
+  const stUnsigned = await fetch(`${BASE}/api/voice-status-webhook.php?a=${A.acct}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Connection: 'close' }, body: form({ CallSid: 'CA' + '0'.repeat(32), CallStatus: 'completed', CallDuration: '600' }) });
+  const after = d1rows(`SELECT duration_s AS d, status FROM crm_voice_sessions WHERE id = '${sessId}'`)[0];
+  check("an unsigned status callback cannot end or bill A's call", stUnsigned.status === 403 && after?.d === 0 && after?.status === 'in-progress', JSON.stringify([stUnsigned.status, after]));
+  const plain = await fetch(`${BASE}/api/voice-stream-webhook.php`, { headers: { Connection: 'close' } });
+  check('the media stream address takes only a WebSocket', plain.status === 426, String(plain.status));
+  d1rows(`DELETE FROM crm_voice_sessions WHERE id = '${sessId}'`);
+  await api('engagement.php', { action: 'delete_voice_agent', token: A.token, accountId: A.acct, id: vid });
+}
+
 /* ── Incoming webhooks: an address belongs to one workspace ── */
 console.log('\nIncoming webhooks…');
 {

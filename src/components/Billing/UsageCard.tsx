@@ -77,7 +77,7 @@ export default function UsageCard() {
   /* A single business is not shown the allowances for running other
      businesses (audit E6-2); they are on its plan all the same. */
   const agency = runsClients(isInstallOwner(), getSession()?.user.accountId);
-  const groups = [...new Set(METERS.map(m => m.group))].filter(g => g !== 'Video' || featureReady('video-studio'));
+  const groups = [...new Set(METERS.map(m => m.group))].filter(g => (g !== 'Video' || featureReady('video-studio')) && (g !== 'Phone' || featureReady('phone-calls')));
 
   return (
     <section aria-labelledby="usage-h" data-usage-card style={{ background: '#fff', borderRadius: 18, padding: 'clamp(18px, 4vw, 28px)', marginBottom: 18 }}>

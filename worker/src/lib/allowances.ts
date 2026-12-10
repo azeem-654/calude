@@ -49,7 +49,8 @@ export type MeterId =
   | 'prospects_found'
   | 'long_videos' | 'ai_shorts' | 'video_minutes' | 'render_minutes' | 'video_storage_gb'
   | 'login_addresses'
-  | 'hosted_emails';
+  | 'hosted_emails'
+  | 'voice_minutes';
 
 /*   daily      like monthly, per UTC day — only for a cap that protects
  *              something shared (the platform's sending key), where a month's
@@ -63,7 +64,7 @@ export interface Meter {
   /** One of them, for sentences: "AI Short". */
   one: string;
   kind: MeterKind;
-  group: 'AI Autopilot' | 'AI writing' | 'Prospecting' | 'Video' | 'Workspace' | 'Email';
+  group: 'AI Autopilot' | 'AI writing' | 'Prospecting' | 'Video' | 'Workspace' | 'Email' | 'Phone';
   /** Where it is counted — said on the Usage card, so nobody has to guess. */
   counted: string;
   /** Unit after the number, when it is not a count of things. */
@@ -103,6 +104,14 @@ export const METERS: Meter[] = [
     counted: 'Addresses your clients sign in at under your brand — a free subdomain or your own domain. Removing one frees its place.' },
   { id: 'hosted_emails', label: 'Emails a day from your own domain hosted here', one: 'email', kind: 'daily', group: 'Email',
     counted: 'Each email sent from an address on your domain hosted by Protected Central, per day (UTC). Mail through your own mailbox or provider is not counted.' },
+  /* The AI half of a phone call: Gemini Live audio on the operator's keys,
+     about 1–3 US cents a minute (docs/claude/platform.md, Telephony). The
+     carrier's half is on the customer's own Twilio bill and is not counted
+     here. Whole minutes started, per call, after it ends (routes/voiceCalls.ts);
+     a call is refused before it rings when none are left, and cut short at
+     the minutes that remain. */
+  { id: 'voice_minutes', label: 'AI phone call minutes', one: 'minute', kind: 'monthly', group: 'Phone', unit: 'min',
+    counted: 'The length of every call your AI voice agent answers or makes, rounded up to the minute. Your phone carrier (Twilio) bills its own charges separately.' },
 ];
 
 export const meterOf = (id: string): Meter | undefined => METERS.find(m => m.id === id);
@@ -187,6 +196,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 5, ai_shorts: 30, video_minutes: 300, render_minutes: 400, video_storage_gb: 25,
       login_addresses: 1,
       hosted_emails: 300,
+      voice_minutes: 60,
     },
   },
   {
@@ -201,6 +211,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 15, ai_shorts: 100, video_minutes: 900, render_minutes: 1_200, video_storage_gb: 100,
       login_addresses: 5,
       hosted_emails: 500,
+      voice_minutes: 200,
     },
   },
   {
@@ -223,6 +234,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 75, ai_shorts: 600, video_minutes: 4_500, render_minutes: 6_000, video_storage_gb: 450,
       login_addresses: 40,
       hosted_emails: 2_000,
+      voice_minutes: 900,
     },
   },
   {
@@ -238,6 +250,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 50, ai_shorts: 400, video_minutes: 3_000, render_minutes: 4_000, video_storage_gb: 300,
       login_addresses: 25,
       hosted_emails: 1_000,
+      voice_minutes: 600,
     },
   },
   {
@@ -254,6 +267,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 100, ai_shorts: 1_000, video_minutes: 6_000, render_minutes: 8_000, video_storage_gb: 750,
       login_addresses: 100,
       hosted_emails: 2_000,
+      voice_minutes: 1_500,
     },
   },
   {
@@ -269,6 +283,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 100, ai_shorts: 1_000, video_minutes: 6_000, render_minutes: 8_000, video_storage_gb: 750,
       login_addresses: UNLIMITED,
       hosted_emails: 2_000,
+      voice_minutes: 1_500,
     },
   },
   /*
@@ -300,6 +315,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 3, ai_shorts: 20, video_minutes: 120, render_minutes: 150, video_storage_gb: 10,
       login_addresses: 1,
       hosted_emails: 150,
+      voice_minutes: 30,
     },
   },
   {
@@ -314,6 +330,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 6, ai_shorts: 50, video_minutes: 300, render_minutes: 400, video_storage_gb: 25,
       login_addresses: 5,
       hosted_emails: 300,
+      voice_minutes: 60,
     },
   },
   {
@@ -328,6 +345,7 @@ export const PLAN_DEFS: PlanDef[] = [
       long_videos: 12, ai_shorts: 100, video_minutes: 600, render_minutes: 800, video_storage_gb: 50,
       login_addresses: 15,
       hosted_emails: 500,
+      voice_minutes: 120,
     },
   },
 ];
@@ -382,6 +400,8 @@ export const TRIAL_LIMITS: Limits = {
   /* A trial is a stranger with no card on the platform's sending key: enough
      to try a sequence, too few to be worth abusing. */
   hosted_emails: 50,
+  /* Enough to ring yourself and hear it work a few times. */
+  voice_minutes: 10,
 };
 export const TRIAL_NAME = 'Free trial';
 
@@ -641,6 +661,7 @@ export function comparison(plans: PlanDef[] = CARD_PLANS()): CompareGroup[] {
       all('Booking page in your visitors’ time zones'),
       all('Email from your own mailbox or provider'),
       meter('hosted_emails', 'Emails a day from your domain hosted here'),
+      meter('voice_minutes', 'AI phone call minutes, on your own Twilio number'),
     ] },
     { name: 'White-label and reselling', rows: [
       all('Your name, logo and colours on every workspace'),

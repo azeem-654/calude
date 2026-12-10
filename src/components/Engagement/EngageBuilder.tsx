@@ -127,14 +127,15 @@ const SPECS: Record<Kind, { title: string; blurb: string; nameKey: string; field
   },
   voice_agent: {
     title: 'Voice', nameKey: 'name',
-    blurb: 'An AI that answers the phone.',
-    note: 'No voice provider is connected to this installation, so a voice agent cannot take calls yet. Everything configured here is saved and will work the moment one is — nothing about it is pretending to be live.',
+    blurb: 'An AI that answers your phone number and can ring people for you, speaking as one of your AI agents.',
+    note: 'Calls go through your own Twilio account, connected in Settings → Email & SMS. Choose the number, place a test call and read the call log under Phone calls below. Only a live voice agent answers its number.',
     fields: [
       { key: 'name', label: 'Name it', type: 'text' },
+      { key: 'agentId', label: 'AI agent it speaks as', type: 'agent', hint: 'Its business description, personality, hours and published knowledge are everything the phone agent knows. Calls go out only during its hours.' },
       { key: 'greeting', label: 'What it says when it answers', type: 'text' },
-      { key: 'phoneNumber', label: 'Number', type: 'text', hint: 'Needs a provider before it means anything' },
-      { key: 'transferTo', label: 'Transfer calls to', type: 'text' },
-      { key: 'consentText', label: 'Recording notice', type: 'text', hint: 'Required in many places before a call may be recorded' },
+      { key: 'phoneNumber', label: 'Number', type: 'text', hint: 'Set by “Use this number” under Phone calls below. Typed here, use international format, e.g. +15551234567.' },
+      { key: 'transferTo', label: 'Put callers through to', type: 'text', hint: 'A person’s number in international format. Left blank, the agent takes a message instead.' },
+      { key: 'consentText', label: 'Notice said at the start of every call', type: 'text', hint: 'Calls are transcribed. Many places require callers to be told, e.g. “This call is answered by an AI assistant and transcribed.”' },
     ],
   },
 };
@@ -163,7 +164,7 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
      ever say that a colleague would reply. */
   const [agents, setAgents] = useState<Record<string, unknown>[]>([]);
   useEffect(() => {
-    if (kind !== 'widget') return;
+    if (kind !== 'widget' && kind !== 'voice_agent') return;
     void listOf('agent').then(r => setAgents(r.success ? (r.items ?? []) as Record<string, unknown>[] : []));
   }, [kind]);
 
@@ -247,9 +248,9 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
                   </select>
                 ) : f.type === 'agent' ? (
                   <select style={inp} value={val(f.key)} onChange={e => set(f.key, e.target.value)}>
-                    <option value="">None — a person replies</option>
+                    <option value="">{kind === 'voice_agent' ? 'None — it can only take a message' : 'None — a person replies'}</option>
                     {agents.map(a => <option key={String(a.id)} value={String(a.id)}>
-                      {String(a.name ?? 'Agent')}{a.status === 'live' ? '' : ' (draft — will not answer)'}
+                      {String(a.name ?? 'Agent')}{a.status === 'live' || kind === 'voice_agent' ? '' : ' (draft — will not answer)'}
                     </option>)}
                   </select>
                 ) : f.type === 'check' ? (
@@ -283,7 +284,7 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
                   <PersonField name={val(f.key)} onName={v => set(f.key, v)} widgetId={val('id')}
                     avatarKey={val('agentAvatarKey')} onAvatar={k => { set('agentAvatarKey', k); void load(); }} inp={inp} />
                 ) : (
-                  <input style={inp} value={val(f.key)} onChange={e => set(f.key, e.target.value)} />
+                  <input style={inp} value={val(f.key)} data-field={f.key} onChange={e => set(f.key, e.target.value)} />
                 )}
                 {f.hint && <span style={{ display: 'block', fontSize: 11, color: MUTED, marginTop: 4, lineHeight: 1.5 }}>{f.hint}</span>}
               </Wrap>
