@@ -19,7 +19,7 @@ lives in three places, each able to do more than the last:
 | | Where it runs | What it can reach | Status |
 |---|---|---|---|
 | **1. In the app** | Protected Central itself | Every screen of the app: forms, campaigns, posts, contacts, workflows, Video Studio | **Built (testing site)** — docked panel, voice, press with OK |
-| **2. Protron for Chrome** | A Chrome extension the customer installs | Every tab in their Chrome, signed in as them: Google Sheets, Gmail, job sites, LinkedIn, any web form | Planned |
+| **2. Protron for Chrome** | A Chrome extension the customer installs | Every tab in their Chrome, signed in as them: Google Sheets, Gmail, job sites, LinkedIn, any web form | **Built (testing, loaded by hand)** — `docs/claude/extension.md` |
 | **3. Protron Desktop** | A Mac / Windows app the customer installs | Their whole computer: desktop apps, files, any window | Planned, last |
 
 Phone calls are a fourth channel that needs no install: **built** (see below).
@@ -51,7 +51,7 @@ Still on the testing site only (`docs/INCUBATOR.md`: `protron-acts`,
 `protron-hands`, `protron-live`). It goes to live with **Promote testing to
 live** when you say so.
 
-## Phase 2 — Protron for Chrome
+## Phase 2 — Protron for Chrome (built 2026-12-10, testing; not yet in the Web Store)
 
 The same right-hand side panel Chrome gives the Claude extension
 (`chrome.sidePanel`), signed in to the customer's Protected Central account,
@@ -187,9 +187,11 @@ before use and recorded after.
 2. Try it on the testing site; then Promote testing to live when you are happy.
 3. Email campaigns end-to-end by voice, checked on the real Campaign wizard
    (an e2e test that drives it with a scripted conversation).
-4. Agent runs record + `agent_steps` and `live_talk_minutes` meters (once you
-   agree the numbers).
+4. **Done for the extension**: the record of what it did (30 days) and the
+   `agent_steps` meter (proposed numbers in the plans table, pending your OK).
+   Still to do: a `live_talk_minutes` meter.
 5. WhatsApp Business Platform channel (Inbox + campaigns).
 6. Connect Google Sheets (official access).
-7. Protron for Chrome — side panel, tabs, forms, Sheets, job applications.
+7. **Built**: Protron for Chrome — side panel, tabs, forms, Sheets, job
+   applications. Next: try it on real sites, then the Chrome Web Store.
 8. Protron Desktop.

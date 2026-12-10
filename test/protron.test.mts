@@ -22,6 +22,7 @@
  *       short spoken replies
  *   P20 2026-12-10 brief: docked prefs, a press with the customer's OK
  *       (press_after_ok — the one sensitive action), and a spoken yes or no
+ *   P21 Protron for Chrome: site policies and the browser action check
  */
 const store = new Map<string, string>();
 const ls = {
@@ -491,6 +492,33 @@ const owner = { isClient: false, isOwner: true };
   ok('P20 a yes that asks for a change, a question or a long sentence answers nothing',
     ['Yes but change the subject first', 'Yes?', 'what about a different subject', 'yes I think so and also my sister runs a bakery downtown in the city centre'].every(t => Ap.spokenAnswer(t) === ''));
   ok('P20 small talk answers nothing', ['The weather is nice', ''].every(t => Ap.spokenAnswer(t) === ''));
+}
+
+/* P21 — Protron for Chrome (2026-12-10): what it may do on other sites, and where */
+{
+  const G = await import('../src/services/protron/browserAgent.ts');
+  ok('P21 ordinary sites start at submit (sends still wait for a yes)', ['www.linkedin.com', 'docs.google.com', 'boards.greenhouse.io', 'www.indeed.com'].every(h => G.defaultPolicy(h) === 'submit'));
+  ok('P21 banks, payments, sign-in, password managers and government start at never',
+    ['www.paypal.com', 'online.bankofamerica.com', 'mybank.co.uk', 'accounts.google.com', 'login.microsoftonline.com', 'www.irs.gov', 'www.gov.uk', 'vault.bitwarden.com', 'dashboard.stripe.com', 'secure.chase.com'].every(h => G.defaultPolicy(h) === 'never'));
+  ok('P21 a word inside another word is not caught (bank aside: anything with bank in it is held back)', G.defaultPolicy('taxjar.com') === 'submit' && G.defaultPolicy('authors.example.com') === 'submit');
+  ok('P21 the customer\'s own choice wins; a page with no host is never', G.policyFor('www.paypal.com', { 'www.paypal.com': 'read' }) === 'read' && G.policyFor('', {}) === 'never' && G.hostOf('chrome://settings') === '');
+  const chk = (call: unknown, host = 'www.example.com', policy: 'never' | 'read' | 'fill' | 'submit' = 'submit') => G.checkBrowserCall(call, host, policy);
+  ok('P21 an unknown action is refused', !chk({ name: 'run_script', args: { code: 'x' } }).ok);
+  ok('P21 an unknown setting is refused', !chk({ name: 'scroll', args: { to: 'down', fast: true } }).ok);
+  ok('P21 read-only sites: reading yes, filling no', chk({ name: 'read_page', args: {} }, 'a.com', 'read').ok && !chk({ name: 'fill_form', args: { fields: { a: 'b' } } }, 'a.com', 'read').ok);
+  ok('P21 fill sites: no press_after_ok', !chk({ name: 'press_after_ok', args: { label: 'Submit application', what: 'Sends it' } }, 'a.com', 'fill').ok);
+  ok('P21 never sites: nothing but done', !chk({ name: 'read_page', args: {} }, 'www.paypal.com', 'never').ok && chk({ name: 'done', args: { summary: 'Stopped' } }, 'www.paypal.com', 'never').ok);
+  ok('P21 press is only for buttons that open or move; Submit is press_after_ok', chk({ name: 'press', args: { label: 'Next' } }).ok && !chk({ name: 'press', args: { label: 'Submit application' } }).ok);
+  const apply = chk({ name: 'press_after_ok', args: { label: 'Submit application', what: 'Sends your application to Acme' } });
+  ok('P21 submitting an application waits for the customer\'s yes, and says so', apply.ok && apply.tier === 'yes' && /Submit application/.test(apply.confirmText ?? '') && /yes/.test(apply.confirmText ?? ''));
+  ok('P21 paying, signing in or deleting is refused even as press_after_ok', ['Pay now', 'Sign out', 'Delete account', 'Add payment method'].every(l => !chk({ name: 'press_after_ok', args: { label: l, what: 'x' } }).ok));
+  ok('P21 only https addresses, and never a bank', !chk({ name: 'open_tab', args: { url: 'http://example.com' } }).ok && !chk({ name: 'open_tab', args: { url: 'https://www.paypal.com/' } }).ok && chk({ name: 'open_tab', args: { url: 'https://www.indeed.com/jobs' } }).ok);
+  ok('P21 sheet_write works only on Google Sheets, from a cell like A1', !chk({ name: 'sheet_write', args: { range: 'A1', rows: [['x']] } }).ok && chk({ name: 'sheet_write', args: { range: 'b7', rows: [['x']] } }, 'docs.google.com').ok && !chk({ name: 'sheet_write', args: { range: 'A0', rows: [['x']] } }, 'docs.google.com').ok);
+  const small = chk({ name: 'sheet_write', args: { range: 'A1', rows: [['a', 'b'], ['c', 'd']] } }, 'docs.google.com');
+  const big = chk({ name: 'sheet_write', args: { range: 'A1', rows: Array.from({ length: 6 }, () => ['1', '2', '3', '4']) } }, 'docs.google.com');
+  ok('P21 a small sheet write runs; more than 20 cells waits for a yes', small.ok && small.tier === 'now' && big.ok && big.tier === 'yes' && /24 cells/.test(big.confirmText ?? ''));
+  ok('P21 fill_form box keys are checked, values are text', !chk({ name: 'fill_form', args: { fields: { 'a b<': 'x' } } }).ok && !chk({ name: 'fill_form', args: { fields: {} } }).ok && chk({ name: 'fill_form', args: { fields: { 'email': 'ann@example.com' } } }).ok);
+  ok('P21 the model is offered only what the site allows', !/^- (fill_form|press|press_after_ok)\(/m.test(G.describeBrowserActions('read')) && /^- fill_form\(/m.test(G.describeBrowserActions('fill')) && !/^- press_after_ok\(/m.test(G.describeBrowserActions('fill')) && /^- press_after_ok\([^\n]*customer’s yes/m.test(G.describeBrowserActions('submit')));
 }
 
 console.log(out.join('\n'));

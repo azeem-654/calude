@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Protron for Chrome",
+  "short_name": "Protron",
+  "description": "Protron, your AI business manager from Protected Central, in Chrome's side panel: fills forms, types into Google Sheets and drafts applications while you talk. Nothing is sent until you say yes.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvfyM8brrz7A2i43FvUTIJDGOGsEDriuJhH1U7ZPjH4YWzGjAgvEu1sOpsc5nZUVGXBmwd0orjLFOq1N9/9obM91LHM4wPdc1Yy3Fq/Iuh578DvCVIbjPZcpzRlH+4XvLbt//Aug1xwCsgrAC/qajm9KNdMVn8Fk30Kqvu9pdIl52BuxVp2pYxJL2Wjy16BPK3xSHWnIohtcYOGncDsv6P4XCpTsd51mAUQIadm0lNA4TIPSf2kX+OMBWfh4lpl1ufh5y1ypXVo6/bXAMneioroqo9gXzd8tuRm+l+aIQKwi2/ZMVlpG0FRPiS3wXRbmwehsABj17LBDIep7CnqxrdQIDAQAB",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": {
+    "default_title": "Open Protron",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
+  },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["sidePanel", "tabs", "scripting", "storage", "debugger"],
+  "host_permissions": ["<all_urls>"],
+  "externally_connectable": {
+    "matches": [
+      "https://app.protectedcentral.com/*",
+      "https://testing.protectedcentral.com/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ]
+  }
+}

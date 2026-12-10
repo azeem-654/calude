@@ -50,7 +50,8 @@ export type MeterId =
   | 'long_videos' | 'ai_shorts' | 'video_minutes' | 'render_minutes' | 'video_storage_gb'
   | 'login_addresses'
   | 'hosted_emails'
-  | 'voice_minutes';
+  | 'voice_minutes'
+  | 'agent_steps';
 
 /*   daily      like monthly, per UTC day — only for a cap that protects
  *              something shared (the platform's sending key), where a month's
@@ -112,6 +113,15 @@ export const METERS: Meter[] = [
      the minutes that remain. */
   { id: 'voice_minutes', label: 'AI phone call minutes', one: 'minute', kind: 'monthly', group: 'Phone', unit: 'min',
     counted: 'The length of every call your AI voice agent answers or makes, rounded up to the minute. Your phone carrier (Twilio) bills its own charges separately.' },
+  /* Protron for Chrome (routes/extension.ts): each action it carries out on
+     another website — a box filled, a button pressed, a tab opened. Each one
+     follows an AI reading of the page (counted as an AI credit too), and a
+     page with nothing readable is sent as a screenshot, so a step costs the
+     operator about 0.5–3 US cents. Checked before a turn, recorded after the
+     step ran. Numbers per plan are the docs/PROTRON-ROADMAP.md proposal,
+     pending the owner's approval. */
+  { id: 'agent_steps', label: 'Protron for Chrome steps', one: 'step', kind: 'monthly', group: 'AI writing',
+    counted: 'Each action Protron for Chrome carries out for you on another website — a box filled, a button pressed, a tab opened.' },
 ];
 
 export const meterOf = (id: string): Meter | undefined => METERS.find(m => m.id === id);
@@ -197,6 +207,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 1,
       hosted_emails: 300,
       voice_minutes: 60,
+      agent_steps: 300,
     },
   },
   {
@@ -212,6 +223,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 5,
       hosted_emails: 500,
       voice_minutes: 200,
+      agent_steps: 1_000,
     },
   },
   {
@@ -235,6 +247,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 40,
       hosted_emails: 2_000,
       voice_minutes: 900,
+      agent_steps: 6_000,
     },
   },
   {
@@ -251,6 +264,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 25,
       hosted_emails: 1_000,
       voice_minutes: 600,
+      agent_steps: 3_000,
     },
   },
   {
@@ -268,6 +282,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 100,
       hosted_emails: 2_000,
       voice_minutes: 1_500,
+      agent_steps: 10_000,
     },
   },
   {
@@ -284,6 +299,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: UNLIMITED,
       hosted_emails: 2_000,
       voice_minutes: 1_500,
+      agent_steps: 10_000,
     },
   },
   /*
@@ -316,6 +332,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 1,
       hosted_emails: 150,
       voice_minutes: 30,
+      agent_steps: 150,
     },
   },
   {
@@ -331,6 +348,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 5,
       hosted_emails: 300,
       voice_minutes: 60,
+      agent_steps: 300,
     },
   },
   {
@@ -346,6 +364,7 @@ export const PLAN_DEFS: PlanDef[] = [
       login_addresses: 15,
       hosted_emails: 500,
       voice_minutes: 120,
+      agent_steps: 600,
     },
   },
 ];
@@ -402,6 +421,7 @@ export const TRIAL_LIMITS: Limits = {
   hosted_emails: 50,
   /* Enough to ring yourself and hear it work a few times. */
   voice_minutes: 10,
+  agent_steps: 50,
 };
 export const TRIAL_NAME = 'Free trial';
 
@@ -662,6 +682,7 @@ export function comparison(plans: PlanDef[] = CARD_PLANS()): CompareGroup[] {
       all('Email from your own mailbox or provider'),
       meter('hosted_emails', 'Emails a day from your domain hosted here'),
       meter('voice_minutes', 'AI phone call minutes, on your own Twilio number'),
+      meter('agent_steps', 'Protron for Chrome steps on other websites'),
     ] },
     { name: 'White-label and reselling', rows: [
       all('Your name, logo and colours on every workspace'),

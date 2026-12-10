@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import ProtronChrome from './ProtronChrome';
+import { featureReady } from '../../services/features';
 import type { ReactNode, ReactElement } from 'react';
 import { User, Bell, Shield, CreditCard, Globe, Palette, Save, Mail, MessageSquare, CheckCircle, XCircle, Loader, Eye, EyeOff, RefreshCw, Send, Phone, Zap, Inbox, ChevronRight, FlaskConical, Flame, Clock, TrendingUp, Sliders, Play, Square, Users, ShieldCheck, Server, Activity, KeyRound, Webhook } from 'lucide-react';
 import Header from '../Layout/Header';
@@ -1124,6 +1126,7 @@ export default function Settings() {
 
           {activeTab === 'integrations' && (
             <>
+            {featureReady('protron-chrome') && <div style={{ marginBottom: 16 }}><ProtronChrome /></div>}
             <div style={{ backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e6e9f0', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', padding: '24px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', marginTop: 0, marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid #f1f5f9' }}>Third-Party Integrations</h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>

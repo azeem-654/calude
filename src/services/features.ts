@@ -58,6 +58,9 @@ const REHEARSING = new Set<string>([
   /* 2026-12-10 — built and waiting for a first real call on testing: the
      Twilio number, the AI answering and calling out, the call log. */
   'phone-calls',     // AI phone calls (Customer Support → Voice → Phone calls). Off: the voice agent screen says calls are not switched on here
+  /* 2026-12-10 — Phase 2 of docs/PROTRON-ROADMAP.md: the extension is loaded
+     by hand until it is in the Chrome Web Store. */
+  'protron-chrome',  // Protron for Chrome (Settings → Integrations). Off: the card is not shown
 ]);
 
 /**
@@ -69,7 +72,7 @@ const PARKED = new Set<string>([
 ]);
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
-  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls';
+  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

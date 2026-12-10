@@ -159,12 +159,15 @@ export const AI_CALLERS: Record<string, AiCaller> = {
   'routes/commerce.ts': { tools: ['text'], gate: 'aiBudget' },
   'routes/intake.ts': { tools: ['text', 'vision', 'transcription'], gate: 'aiBudget' },
   'routes/live.ts': { tools: ['live_voice'], gate: 'aiBudget' },
+  /* The phone agent: the same live voice, bridged to a Twilio call. */
+  'routes/voiceCalls.ts': { tools: ['live_voice'], gate: 'aiBudget' },
   'routes/mailbox.ts': { tools: ['vision'], gate: 'aiBudget' },
   'routes/projects.ts': { tools: ['text'], gate: 'aiBudget' },
   'routes/video.ts': { tools: ['text', 'video_watch'], gate: 'aiBudget' },
 
   'routes/ai.ts': { tools: ['text', 'vision'], gate: 'inline' },
   'routes/protron.ts': { tools: ['speech'], gate: 'inline' },
+  'routes/extension.ts': { tools: ['text', 'vision'], gate: 'aiBudget' },
 
   'lib/autopilotWrite.ts': {
     tools: ['text'], gate: 'caller', from: ['autopilotTick.ts', 'lib/projectAgents.ts', 'routes/autopilot.ts'],

@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -b",
+    "build:extension": "tsc --noEmit -p extension/tsconfig.json && node scripts/build-extension.mjs",
     "domains": "node scripts/attach-domains.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test:moderation": "npx --yes tsx worker/test/moderation.test.mts",

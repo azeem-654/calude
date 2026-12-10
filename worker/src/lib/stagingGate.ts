@@ -90,6 +90,12 @@ export async function stagingGate(req: Request, env: Env, url: URL): Promise<{ s
   }
   if (url.pathname.startsWith('/api/') && /webhook|sms-inbound/.test(url.pathname)) return { setCookie: null };
   if (url.pathname === '/api/video-file.php' || url.pathname === '/api/problem-fix.php') return { setCookie: null };
+  /* Protron for Chrome (routes/extension.ts): the extension cannot carry the
+     lock's cookie, and every call there needs a device token (or, for
+     pair_finish — sent with X-PC-Extension: 1 — a one-time code a tester
+     already past the lock made, rate-limited per address) — and the app's own
+     actions still need a session, which the lock already let through. */
+  if (url.pathname === '/api/extension.php' && (/^Bearer\s+pcx_/i.test(req.headers.get('Authorization') ?? '') || req.headers.get('X-PC-Extension') === '1')) return { setCookie: null };
 
   const want = await expected(env);
   /* A lock with an unreadable setting stays shut: open by mistake is the failure that matters. */

@@ -21,6 +21,7 @@ import { handleProtron } from './routes/protron';
 import { handleSupportReport } from './routes/supportReport';
 import { handleLive } from './routes/live';
 import { handleVoice, handleVoiceStatus, handleVoiceStream, handleVoiceWebhook } from './routes/voiceCalls';
+import { handleExtension } from './routes/extension';
 import { handleHostedMail } from './routes/hostedMail';
 import { receive as receiveHostedMail } from './lib/hostedMail';
 import { handleSecurity } from './routes/security';
@@ -273,6 +274,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/voice-status-webhook.php': handleVoiceStatus,
   '/api/voice-stream-webhook.php': handleVoiceStream,
   '/api/voice.php': handleVoice,
+  '/api/extension.php': handleExtension,
 
   '/api/track.php': handleTrack,
   '/api/unsubscribe.php': handleUnsubscribe,

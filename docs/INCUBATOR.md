@@ -151,6 +151,18 @@ Platform services shows it Working), or SerpApi carrying review reads on its
 own — a refused Maps key now hands over to SerpApi (`serpReviews.ts`); the
 Reviews e2e at 390 and 1280 on testing. The others: the owner asks for them.
 
+### `protron-chrome` — Protron for Chrome (since 2026-12-10)
+
+Settings → Integrations → **Protron for Chrome** (`src/components/Settings/ProtronChrome.tsx`):
+connecting a browser, the browsers connected, what Protron did in them. The
+extension itself (`extension/`) is loaded by hand until it is in the Chrome
+Web Store; its server route works on any host for a paired browser
+(docs/claude/extension.md). On live the card is not shown.
+
+Before release: the extension in the Chrome Web Store, tried by the owner on
+a real Google Sheet, a real job application (stopping at Submit) and a
+contact form; the plan steps approved (OWNER-CHECKLIST row 74).
+
 ### `phone-calls` — AI phone calls on the workspace's Twilio (since 2026-12-10)
 
 Customer Support → Voice → **Phone calls** (`src/components/Engagement/PhoneCalls.tsx`):

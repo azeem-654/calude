@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protron</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <!-- Connect: the browser is not paired yet (or its token was revoked). -->
+  <section id="connect" class="screen connect" hidden>
+    <img src="robot.webp" alt="" width="112" height="112" class="robot-big">
+    <h1>Protron for Chrome</h1>
+    <p class="lead">Protron works in your own tabs — forms, Google Sheets, job applications — while you talk. Nothing is sent until you say yes.</p>
+    <div id="connect-note" class="note" role="status" hidden></div>
+    <ol class="how">
+      <li>Open <b>Protected Central</b></li>
+      <li>Go to <b>Settings → Integrations → Protron for Chrome</b></li>
+      <li>Press <b>Connect this browser</b></li>
+    </ol>
+    <button id="open-app" class="btn primary" type="button">Open Protected Central</button>
+
+    <details id="by-code" class="by-code">
+      <summary>Or type the code it shows</summary>
+      <form id="pair-form" novalidate>
+        <label for="code">Connection code</label>
+        <input id="code" data-field="code" autocomplete="off" spellcheck="false" maxlength="12" placeholder="K7QX-29MD" inputmode="latin">
+        <div id="code-err" class="field-err" data-error="1" hidden></div>
+        <label for="host">Your account is on</label>
+        <select id="host"></select>
+        <input id="local-origin" placeholder="http://localhost:8787" hidden aria-label="Local address">
+        <div id="pair-err" class="field-err" data-error="1" hidden></div>
+        <button id="pair" class="btn primary" type="submit">Connect</button>
+      </form>
+    </details>
+  </section>
+
+  <!-- Chat: the conversation, the site's policy, the mic. -->
+  <section id="chat" class="screen chat" hidden>
+    <header class="bar">
+      <img src="robot.webp" alt="" width="36" height="36" class="robot">
+      <div class="who">
+        <div class="name">Protron</div>
+        <div id="workspace" class="sub"></div>
+      </div>
+      <button id="voice-toggle" class="icon-btn" type="button" aria-pressed="true" title="Speak replies out loud">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="mute" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6"/></svg>
+      </button>
+      <button id="new-chat" class="icon-btn" type="button" title="Start a new task">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button id="disconnect" class="icon-btn" type="button" title="Disconnect this browser">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
+      </button>
+    </header>
+
+    <div class="site">
+      <span id="site-host" class="host">—</span>
+      <label class="chip" id="policy-chip" data-policy="never">
+        <span class="sr">What Protron may do on this site</span>
+        <select id="policy" aria-label="What Protron may do on this site">
+          <option value="never">Never here</option>
+          <option value="read">Read only</option>
+          <option value="fill">May fill in</option>
+          <option value="submit">May submit, with your yes</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="log" class="log" aria-live="polite"></div>
+
+    <footer class="dock">
+      <div id="steps-left" class="steps-left"></div>
+      <button id="stop" class="btn stop" type="button" hidden>Stop</button>
+      <button id="mic" class="mic" type="button" aria-label="Talk to Protron" data-state="idle">
+        <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+      </button>
+      <p id="mic-hint" class="hint">Just talk — I do the clicking and typing. Nothing is sent until you say yes.</p>
+      <form id="say" class="say">
+        <input id="text" autocomplete="off" placeholder="Or type to Protron…" aria-label="Type to Protron">
+        <button class="btn send" type="submit">Send</button>
+      </form>
+    </footer>
+  </section>
+  <script src="panel.js"></script>
+</body>
+</html>

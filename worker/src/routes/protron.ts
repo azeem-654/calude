@@ -104,7 +104,7 @@ export function speechModels(names: string[]): string[] {
 const voiceRest = new Map<string, number>();
 
 /** Text → the AI voice, as the browser wants it ({ success, audio, rate }), or why not. Metered like any AI request. */
-async function voiceReply(env: Env, accountId: string, text: string, voice: { name: string; direction: string }): Promise<Response> {
+export async function voiceReply(env: Env, accountId: string, text: string, voice: { name: string; direction: string }): Promise<Response> {
   const phi = phiRefusal(findPhi(text), 'the voice');
   if (phi) return fail(phi, 200, { code: 'phi' });
   const capped = await capRefusal(env, accountId);

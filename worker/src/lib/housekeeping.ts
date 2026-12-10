@@ -98,6 +98,10 @@ export async function runHousekeeping(env: Env): Promise<HousekeepingReport> {
   await sweep('DELETE FROM crm_delivery_log WHERE created_at < ?', daysAgo(KEEP_DAYS.delivery));
   await sweep('DELETE FROM crm_automation_log WHERE created_at < ?', daysAgo(KEEP_DAYS.automation));
   await sweep('DELETE FROM crm_agent_runs WHERE created_at < ?', daysAgo(KEEP_DAYS.agentRuns));
+  /* Protron for Chrome's record of what it did on other sites (routes/extension.ts): 30 days. */
+  await sweep('DELETE FROM crm_browser_steps WHERE at < ?', daysAgo(30));
+  await sweep('DELETE FROM crm_browser_runs WHERE created_at < ?', daysAgo(30));
+  await sweep('DELETE FROM crm_extension_pairings WHERE expires_at < ?', daysAgo(1));
   await sweep('DELETE FROM crm_ticks WHERE at < ?', daysAgo(KEEP_DAYS.ticks));
   await sweep('DELETE FROM crm_rate_limits WHERE window_start < ?', daysAgo(KEEP_DAYS.rateLimits));
   await sweep('DELETE FROM crm_audit_events WHERE at < ?', daysAgo(KEEP_DAYS.audit));

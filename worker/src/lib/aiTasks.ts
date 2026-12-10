@@ -136,6 +136,10 @@ export const MODULES: Record<string, { label: string; task: AiTask }> = {
      the offline draft of a live conversation. Flash writes this well. */
   'protron-plan': { label: 'Protron — business workspace instruction', task: 'write' },
   'protron-voice': { label: 'Protron — spoken replies', task: 'chat' },
+  /* Protron for Chrome (routes/extension.ts): reads a web page's shape and
+     plans the next few actions as JSON. A page with nothing readable comes
+     with a screenshot, and that turn asks for vision instead. */
+  'protron-browser': { label: 'Protron for Chrome — working on websites', task: 'write' },
   'strategy': { label: 'Marketing strategy & plans', task: 'reason' },
   'workflows': { label: 'Workflow builder', task: 'reason' },
   'pipeline': { label: 'Sales pipeline AI', task: 'reason' },
