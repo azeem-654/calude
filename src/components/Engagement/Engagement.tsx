@@ -18,7 +18,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bug, UserRound, MessageSquare, Ticket as TicketIcon, FileText, BookOpen, Code2, Settings as SettingsIcon, LayoutDashboard, Loader, RefreshCw, Users, Mic, Inbox, CalendarCheck, Send, Monitor } from 'lucide-react';
+import { Bug, UserRound, MessageSquare, Ticket as TicketIcon, FileText, BookOpen, Code2, Settings as SettingsIcon, LayoutDashboard, Loader, RefreshCw, Users, Mic, Inbox, CalendarCheck, Send, Monitor, Copy } from 'lucide-react';
+import { usePhone } from '../../services/phone';
+import { embedSnippet, listOf } from '../../services/engagement';
 import { ProtronMark, type IconLike } from '../Protron/ProtronAvatar';
 import { useApp } from '../../context/AppContext';
 import {
@@ -91,7 +93,11 @@ export default function Engagement() {
   const isOwner = !!session && session.user.accountId == null && session.user.role === 'agency';
   const tabs = isOwner ? [TABS[0], OWNER_TAB, FIXES_TAB, ...TABS.slice(1)] : TABS;
   const tab: Tab = tabs.some(t => t.id === asked) ? (asked as Tab) : 'overview';
-  const setTab = (id: Tab) => setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+  const setTab = (id: Tab, extra: Record<string, string> = {}) => setParams(id === 'overview' ? {} : { tab: id, ...extra }, { replace: true });
+  /* A phone picks the section from a list instead (build-4 audit: the owner
+     looked for Widgets for over 90 s — the scrolling row hid 9 of 15 tabs off
+     the screen's edge with no sign there were more). */
+  const phone = usePhone();
   /* On a phone the tabs are one row that scrolls (mobile.css): fifteen of them
      wrapped into five rows and pushed the screen 470px down (mobile audit #30).
      The open one is brought into view, opened by a link or picked. */
@@ -214,7 +220,19 @@ export default function Engagement() {
         </button>
       </div>
 
-      <div role="tablist" ref={tabStrip} className="eg-tabs" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
+      {phone && (
+        <label className="eg-tab-pick" style={{ display: 'grid', gap: 5, marginBottom: 16, fontSize: 12, fontWeight: 700, color: MUTED }}>
+          Section
+          <select value={tab} onChange={e => setTab(e.target.value as Tab)} data-testid="eg-section"
+            style={{ minHeight: 44, padding: '0 12px', border: `1px solid ${LINE}`, borderRadius: 10, background: '#fff', color: INK, fontSize: 15, fontWeight: 700, fontFamily: 'inherit' }}>
+            {tabs.map(({ id, label }) => {
+              const n = id === 'inbox' ? inboxBadge : id === 'live' ? (counts?.liveWaiting ?? 0) : id === 'tickets' ? (counts?.openTickets ?? 0) : id === 'submissions' ? (counts?.newSubmissions ?? 0) : 0;
+              return <option key={id} value={id}>{label}{n > 0 ? ` (${n})` : ''}</option>;
+            })}
+          </select>
+        </label>
+      )}
+      {!phone && <div role="tablist" ref={tabStrip} className="eg-tabs" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
         {tabs.map(({ id, label, icon: Ic }) => {
           const on = tab === id;
           const badge = id === 'inbox' ? inboxBadge
@@ -238,10 +256,11 @@ export default function Engagement() {
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {tab === 'overview' && (
         <div style={{ display: 'grid', gap: 18 }}>
+          <ChatOnSiteCard onOpen={hasOne => setTab('widgets', hasOne ? {} : { new: '1' })} />
           <EngageSetup onGo={t => setTab(t as Tab)} />
 
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))' }}>
@@ -344,7 +363,7 @@ export default function Engagement() {
       {tab === 'submissions' && <EngageSubmissions />}
       {tab === 'agents' && <EngageBuilder kind="agent" onChange={() => void refresh()} />}
       {tab === 'knowledge' && <EngageBuilder kind="article" onChange={() => void refresh()} />}
-      {tab === 'widgets' && <EngageBuilder kind="widget" onChange={() => void refresh()} />}
+      {tab === 'widgets' && <EngageBuilder kind="widget" startNew={params.get('new') === '1'} onChange={() => void refresh()} />}
       {tab === 'meetings' && <EngageMeetings />}
       {tab === 'delivery' && <EngageDelivery />}
       {tab === 'voice' && (
@@ -358,6 +377,59 @@ export default function Engagement() {
         <div style={{ display: 'grid', gap: 16 }}>
           <EngageSettings />
           <LeadRoutingPanel />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Put chat on your website", first on the Overview (build-4 audit, job 4):
+ * the one line most owners come here for was the 11th of 13 tabs. With a live
+ * chat window it shows that line to copy; with none it opens Widgets on a new
+ * one. Reads the real list — nothing is made until the owner saves.
+ */
+function ChatOnSiteCard({ onOpen }: { onOpen: (hasOne: boolean) => void }) {
+  const { addNotification } = useApp();
+  const [key, setKey] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    void listOf('widget').then(r => {
+      if (!alive) return;
+      const rows = (r.success ? r.items ?? [] : []) as Record<string, unknown>[];
+      const live = rows.find(w => w.status === 'live' && w.public_key) ?? rows.find(w => w.public_key);
+      setKey(live ? String(live.public_key) : null);
+    }).catch(() => { if (alive) setKey(null); });
+    return () => { alive = false; };
+  }, []);
+  const snippet = key ? embedSnippet(key) : '';
+  return (
+    <div data-testid="chat-on-site" style={{ background: '#fff', border: `1px solid ${LINE}`, borderRadius: 16, padding: '16px 18px', display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(91,70,229,0.1)', color: ACCENT, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Code2 size={17} /></span>
+        <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+          <h3 style={{ fontSize: 15, fontWeight: 800, color: INK, margin: 0 }}>Put chat on your website</h3>
+          <p style={{ fontSize: 12.5, color: MUTED, margin: '2px 0 0', lineHeight: 1.5 }}>
+            {key ? 'Paste this line just before </body> on every page of your site.' : 'Make your chat window, then paste one line into your site.'}
+          </p>
+        </div>
+        {key === undefined ? <Loader size={14} className="spin" /> : (
+          <button type="button" onClick={() => onOpen(!!key)} style={{ padding: '9px 14px', borderRadius: 10, border: key ? `1px solid ${LINE}` : 'none', background: key ? '#fff' : ACCENT, color: key ? INK : '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            {key ? 'Change how it looks' : 'Make my chat window'}
+          </button>
+        )}
+      </div>
+      {key && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input readOnly value={snippet} aria-label="Chat embed code" onFocus={e => e.currentTarget.select()}
+            style={{ flex: '1 1 240px', minWidth: 0, padding: '8px 10px', border: `1px solid ${LINE}`, borderRadius: 8, fontSize: 11.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: MUTED, background: '#f8fafc' }} />
+          <button type="button" onClick={() => {
+            void navigator.clipboard.writeText(snippet)
+              .then(() => addNotification('Copied. Paste it before </body> on your site.', 'success'))
+              .catch(() => addNotification('Could not copy — select it from the box instead.', 'error'));
+          }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 13px', borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <Copy size={13} /> Copy code
+          </button>
         </div>
       )}
     </div>

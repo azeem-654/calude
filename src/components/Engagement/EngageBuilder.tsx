@@ -142,7 +142,7 @@ const SPECS: Record<Kind, { title: string; blurb: string; nameKey: string; field
 
 const snake = (k: string) => k.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
 
-export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange: () => void }) {
+export default function EngageBuilder({ kind, onChange, startNew = false }: { kind: Kind; onChange: () => void; startNew?: boolean }) {
   const { addNotification } = useApp();
   const spec = SPECS[kind];
   const [items, setItems] = useState<Record<string, unknown>[]>([]);
@@ -157,7 +157,8 @@ export default function EngageBuilder({ kind, onChange }: { kind: Kind; onChange
     setLoading(false);
   }, [kind]);
 
-  useEffect(() => { void load(); setDraft(null); }, [load]);
+  /* startNew: opened from Overview's "Make my chat window" — the form, not an empty list. */
+  useEffect(() => { void load(); setDraft(startNew ? {} : null); }, [load, startNew]);
 
   /* A widget names the agent that answers it. Without this choice on the
      screen a widget made here had no agent at all, and its chat could only

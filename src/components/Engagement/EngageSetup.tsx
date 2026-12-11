@@ -111,7 +111,8 @@ export default function EngageSetup({ onGo }: { onGo: (tab: string) => void }) {
     <div style={{ background: '#fff', border: `1px solid ${LINE}`, borderRadius: 16, padding: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
         <h3 style={{ fontSize: 16, fontWeight: 800, color: INK, margin: 0, flex: 1 }}>Getting this working</h3>
-        <span style={{ fontSize: 12.5, color: MUTED, fontWeight: 700 }}>{doneCount} of {steps.length}</span>
+        {/* Nothing until the first read is back: it said "0 of 0" first (build-4 audit). */}
+        {steps.length > 0 && <span style={{ fontSize: 12.5, color: MUTED, fontWeight: 700 }}>{doneCount} of {steps.length}</span>}
         <button onClick={() => void read()} disabled={busy} style={{
           display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 11px',
           border: `1px solid ${LINE}`, borderRadius: 8, background: '#fff', color: INK,

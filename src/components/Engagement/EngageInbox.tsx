@@ -65,6 +65,8 @@ export default function EngageInbox({ conversations, onChange, onRows }: {
   const { addNotification } = useApp();
   const [params] = useSearchParams();
   const [openId, setOpenId] = useState(() => params.get('c') ?? '');
+  /* Closed here, before the list comes back from the server: the row says so at once. */
+  const [closedNow, setClosedNow] = useState<Set<string>>(() => new Set());
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [tickets, setTickets] = useState<{ reference: string; subject: string; status: string }[]>([]);
@@ -259,13 +261,14 @@ export default function EngageInbox({ conversations, onChange, onRows }: {
         <div style={{ ...card, overflow: 'hidden', maxHeight: '70vh', overflowY: 'auto' }} data-testid="inbox-list">
           {conversations.map(c => {
             const on = c.id === openId;
-            const waiting = !!c.needsHumanSince && c.status === 'open';
+            const closed = c.status === 'closed' || closedNow.has(c.id);
+            const waiting = !closed && !!c.needsHumanSince && c.status === 'open';
             const unread = on ? 0 : Number(c.unread ?? 0);
             return (
               <button key={c.id} onClick={() => setOpenId(c.id)} data-conversation={c.id} style={{
                 display: 'block', width: '100%', textAlign: 'left', padding: '12px 14px',
                 border: 'none', borderBottom: `1px solid ${LINE}`, cursor: 'pointer', fontFamily: 'inherit',
-                background: on ? 'rgba(91,70,229,0.06)' : '#fff',
+                background: on ? 'rgba(91,70,229,0.06)' : '#fff', opacity: closed && !on ? 0.6 : 1,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                   {waiting
@@ -277,6 +280,9 @@ export default function EngageInbox({ conversations, onChange, onRows }: {
                   <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
                     {waiting && (
                       <span style={{ fontSize: 10, fontWeight: 800, color: '#b42318' }}>WAITING</span>
+                    )}
+                    {closed && (
+                      <span data-closed="" style={{ fontSize: 10, fontWeight: 800, color: MUTED }}>CLOSED</span>
                     )}
                     {unread > 0 && (
                       <span aria-label={`${unread} unread`} data-unread={unread} style={{
@@ -329,9 +335,24 @@ export default function EngageInbox({ conversations, onChange, onRows }: {
                       <CornerUpLeft size={12} /> Give back to AI
                     </button>
                   )}
-                  <button onClick={() => void (async () => { await setConversation(openId, 'closed'); onChange(); refreshSupport(); })()} style={ghost}>
-                    Close
-                  </button>
+                  {/* Close used to set the status and change nothing on screen
+                      (build-4 audit): now the row is marked CLOSED and the
+                      thread is put away, with a word saying so. */}
+                  {detail?.status === 'closed' || closedNow.has(openId) ? (
+                    <span data-testid="thread-closed" style={{ fontSize: 12, fontWeight: 800, color: MUTED, alignSelf: 'center' }}>Closed</span>
+                  ) : (
+                    <button onClick={() => void (async () => {
+                      const id = openId;
+                      const r = await setConversation(id, 'closed');
+                      if (!r.success) { addNotification(String(r.error ?? 'Could not close the conversation.'), 'error'); return; }
+                      setClosedNow(prev => new Set(prev).add(id));
+                      addNotification('Conversation closed.', 'success');
+                      setOpenId('');
+                      onChange(); refreshSupport();
+                    })()} style={ghost}>
+                      Close
+                    </button>
+                  )}
                 </span>
               </div>
 
