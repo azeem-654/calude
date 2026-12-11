@@ -141,12 +141,19 @@ for (const m of methods) {
 }
 
 /* ── 2 · Every validate / test-connection button on every Settings tab ── */
-const settingsTabs = ['Email & SMS', 'API Validation', 'Integrations', 'Email Deliverability', 'Infrastructure', 'Domains & Email', 'Security & Privacy', 'Platform services'];
+/* Email & SMS holds three tabs of its own (Mailbox, Sending domain &
+   deliverability, SMS) since the build-4 audit; they are reached by address. */
+const settingsTabs = ['Email & SMS', 'Email & SMS → SMS', 'API Validation', 'Integrations', 'Email & SMS → Sending domain', 'Infrastructure', 'Security & Privacy', 'Platform services'];
+const byAddress = { 'Email & SMS → SMS': 'sms', 'Email & SMS → Sending domain': 'deliverability' };
 for (const t of settingsTabs) {
-  await p.goto(`${B}/settings`, { waitUntil: 'networkidle' });
-  const tab = p.getByRole('button', { name: new RegExp(`^${t}`) }).first();
-  if (!(await tab.count())) { ok(`Settings → ${t} exists`, false, 'tab not found'); continue; }
-  await tab.click();
+  if (byAddress[t]) {
+    await p.goto(`${B}/settings?tab=${byAddress[t]}`, { waitUntil: 'networkidle' });
+  } else {
+    await p.goto(`${B}/settings`, { waitUntil: 'networkidle' });
+    const tab = p.getByRole('button', { name: new RegExp(`^${t}`) }).first();
+    if (!(await tab.count())) { ok(`Settings → ${t} exists`, false, 'tab not found'); continue; }
+    await tab.click();
+  }
   await settle();
   await resetDeadEnds();
   const buttons = p.getByRole('button', { name: /^(Save & validate|Validate|Test connection|Check connection|Check what)/i });
@@ -211,7 +218,8 @@ if (other0()) {
   await settle();
   await p.getByRole('button', { name: 'Message', exact: false }).last().click();
   await p.locator('[data-field="link"]').fill('javascript:alert(1)');
-  await p.getByRole('button', { name: 'Send', exact: true }).click();
+  /* Scoped to the compose panel: the docked Protron panel has a Send of its own. */
+  await p.locator('#su-compose').getByRole('button', { name: 'Send', exact: true }).click();
   await settle();
   ok('Sign-ups: a bad message link is refused at a box on screen', (await deadEnds()).length === 0, JSON.stringify(await deadEnds()));
 }
@@ -223,7 +231,7 @@ await resetDeadEnds();
 await p.goto(`${B}/reputation`, { waitUntil: 'networkidle' });
 await settle();
 await p.getByRole('button', { name: /Find your business on Google|Reputation settings/ }).first().click();
-const repDialog = p.getByRole('dialog');
+const repDialog = p.getByRole('dialog', { name: 'Reputation setup' }); // by name: the docked Protron panel is a dialog too
 await repDialog.getByRole('button', { name: /Review Sources/ }).click();
 await repDialog.locator('[data-field="rep.search"]').fill('');
 await repDialog.getByRole('button', { name: /^Search/ }).click();

@@ -187,3 +187,15 @@ every option of every choice on the mailbox form, validates empty and filled,
 sweeps the validate buttons on the Settings tabs, and plants a dead end to
 prove the guard catches one. **When you add a form or a refusal, tag both
 ends, and add the form to that test.**
+
+## Deleting an account leaves nothing in the browser (2026-12-11)
+
+After **Delete permanently**, `signedOutAfterDelete()` (services/auth.ts)
+clears the session, the local workspaces, support traces and the remembered
+"Continue as …" sign-in, and the sign-in page says "Your account has been
+deleted." — it used to offer the deleted account and say the session had
+ended. The button is grey until DELETE is typed. The public steps, what is
+deleted and what is kept are at `/delete-account` (`DELETE_ACCOUNT` in
+`Site/legalText.ts`, written from `routes/security.ts` and
+`lib/closeWorkspace.ts` — change one, change it); it is Google Play's "Delete
+account URL", in the sitemap and `PUBLIC_HEADS`, and `/privacy` links to it.

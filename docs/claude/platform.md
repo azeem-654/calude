@@ -708,6 +708,21 @@ is retried once, then the page says it "didn't load". The page prints
 Android's code and the failing address (`?why=&code=&url=`) and logs
 `PCShell` lines. A `testing` build has WebView debugging on (`chrome://inspect`).
 A change here needs a new Android build; the web app does not.
+**Downloads (2026-12-11, needs build 5):** a WebView saves nothing by
+itself, so "Download PNG" did nothing in the app. `ShellDownloads.java`
+(hand-written like `MainActivity`/`ShellWebViewClient`) adds
+`window.PCShellFiles.save(base64, name, mime)` and a DownloadListener:
+Android 10+ saves through MediaStore to Pictures or Downloads › Protected
+Central (no storage permission); older phones, or a failed save, get the share
+sheet through the manifest's FileProvider (cache-path); http(s) files go to
+DownloadManager with that host's cookies. Only the app's own https pages may
+save, 40 MB at most. The web side (`services/nativeDownloads.ts`, installed by
+`NativeBridge`) hands every `<a download>` on a `blob:`/`data:` address to the
+bridge at the click — callers revoke the address straight after `a.click()`,
+so it wraps `HTMLAnchorElement.prototype.click` as well as listening for taps.
+Nothing changes in a browser or in an app older than build 5. The Java was
+compile-checked against the Android 14 API with Capacitor/androidx stubs; no
+Android SDK here, so a phone build is the real test.
 
 ### OpenAI keys (2026-11-14)
 
@@ -876,3 +891,15 @@ records a `voice.call` event on their timeline, once.
 (no account in CI); audio recording is deliberately off (transcripts only); no
 answering-machine detection; no booking tool on calls (it takes a message);
 Twilio's signature on the WebSocket handshake is not checked (the token is).
+
+## Customer Support — the chat code first, a section list on a phone (2026-12-11)
+
+Build-4 audit: an owner looked for the chat widget code for over 90 s (Widgets
+was the 11th of 13 tabs). Overview now opens with **Put chat on your website**
+(`ChatOnSiteCard` in Engagement.tsx): with a chat window it shows the one line
+to copy; with none, **Make my chat window** opens Widgets on a new one
+(`?tab=widgets&new=1`, `EngageBuilder startNew`). On a phone (`usePhone`) the
+tab row is a **Section** list instead of a row that scrolled out of sight.
+"Getting this working" shows no count until its first read (it said "0 of 0").
+Conversations: **Close** marks the row CLOSED at once, puts the thread away and
+says so; an open closed thread says "Closed".

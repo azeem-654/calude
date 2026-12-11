@@ -91,3 +91,10 @@ text or draw a mask.
   `thumbPlan` the engine paints, on the customer's own video posters. Used
   from AI Video Studio and the Shorts wizard — `docs/claude/video-studio.md`
   says how.
+
+- **Dialogs (2026-12-11, build-4 audit).** The gallery's dialogs are portalled
+  to `<body>`, outside `.dz-gallery`, so `.dz-overlay` carries the `--dz-*`
+  tokens too — without them every `var(--dz-ink)` background was empty and
+  "Use this template", "Create design" and the selected format chip were white
+  on white in light mode. The overlay's `right` is `var(--pt-dock-w, 0px)`, so
+  a docked Protron panel no longer covers the dialog's main button.

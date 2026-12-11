@@ -352,3 +352,21 @@ checks every template key exists.
   D1, needs a `VITE_BASE=/` build: owner vs customer on API and direct URL,
   the right snapshot into the right workspace and nowhere else) and
   `test:security` cover it.
+
+## 2026-12-11 — build-4 audit fixes (top bar, Settings)
+
+- **Every top-bar menu carries `.pc-menu`** — each group panel (Customers…),
+  the bell, tasks and appointments trays — so dark mode draws them solid, not
+  the cards' glass. The account menu's first line is `accountName()`
+  (`services/greetingName.ts`: a real name, else the business, else nothing);
+  with neither, the address is the only line. The badge reads **Agency** only
+  for `runsClients`, **Client** for a client login, nothing for a single
+  business. Protron's `gatherFacts` uses the same "named after the address"
+  rule, so it no longer opens "Hi aiautomationapp+…!".
+- **Settings → Email & SMS is one area with three tabs** — Mailbox, Sending
+  domain & deliverability (`Deliverability` + `DigitalSetupTab`), SMS
+  (`EmailArea` in Settings.tsx). The tab is still `?tab=`: `email-sms` (or
+  none) Mailbox, `deliverability` and `digital-setup` the domain tab (the
+  latter scrolled to the domains bought here), `sms` SMS — every old link
+  lands right. The menu lost "Email Deliverability" and "Domains & Email";
+  Protron's `SETTINGS_TABS` names the tabs as "Email & SMS → …".

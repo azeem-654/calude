@@ -297,3 +297,17 @@ things the screens promised were not done.
   the link and the guest's time, not-yet-due and booked-inside-window left
   alone, switched off sends nothing, reschedule clears it, owner cancel
   emails once, another account cannot cancel.
+
+## 2026-12-11 — a new account's booking page (build-4 audit)
+
+- Scheduling's auto-publish restarts its 1.2 s wait on every schedule change;
+  once a publish has waited 4 s it goes at once (`pubSince`), because a
+  schedule updated again and again kept "Publishing booking page…" up for
+  minutes on live. Not reproduced locally (publishes in ~2 s), so the
+  screen also says the link works once it reads live, and **Open Page**
+  publishes first when the page is not live yet, then opens it.
+- The link is one line, without `https://`, cut with an ellipsis (`title`
+  holds the whole address); Copy Link copies all of it.
+- The calendar's availability dot hangs 7px under the centre with the number
+  raised 3px (`.bkp-day[data-open]`), not 5px off the rim — it touched the
+  digits at 46px and sat on them in a 36px phone cell.
