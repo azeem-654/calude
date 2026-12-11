@@ -63,8 +63,9 @@ export default function FindProspects({ onClose, onImported }: {
   const [version, setVersion] = useState(0);
 
   return (
+    /* right: clear of the docked Protron panel, which covered the Close button. */
     <div role="dialog" aria-label="Find businesses" style={{
-      position: 'fixed', inset: 0, background: 'rgba(16,24,40,0.45)', zIndex: 200,
+      position: 'fixed', inset: 0, right: 'var(--pt-dock-w, 0px)', background: 'rgba(16,24,40,0.45)', zIndex: 200,
       display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
       padding: 'clamp(12px, 4vw, 44px) clamp(12px, 4vw, 24px)', overflowY: 'auto',
     }}>
