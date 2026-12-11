@@ -1,7 +1,8 @@
 # Build-4 audit fixes — hand-off (2026-12-11)
 
 From `docs/audit/2026-12-06-build4-results.md` (branch `local/results`). Work is on
-`staging` (testing.protectedcentral.com); nothing was promoted to live, and the Play
+`staging` (testing.protectedcentral.com) and, since the third session, **live**
+(promoted 2026-12-11 at the owner's word, `main` at `1e066340`); the Play
 Console, `review@protectedcentral.com` and the owner's account were not touched.
 
 ## What changed
@@ -53,7 +54,7 @@ Not changed, with why:
 
 ## For Google Play
 
-Set Data safety's **Delete account URL** to **https://protectedcentral.com/delete-account** once testing is promoted to live (`OWNER-CHECKLIST.md`).
+Set Data safety's **Delete account URL** to **https://protectedcentral.com/delete-account** — **testing was promoted to live on 2026-12-11 (third session), so this can be done now** (`OWNER-CHECKLIST.md`).
 
 ## The owner's product requests — built (2026-12-11, second session)
 
