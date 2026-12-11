@@ -225,7 +225,7 @@ export default function DeliverabilityReport() {
           ) : (
             <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#94a3b8', lineHeight: 1.6 }}>
               No placement test has been run. This is the only measurement that says where your mail
-              actually lands — run one from Settings → Email Deliverability → Verification &amp; placement.
+              actually lands — run one from Settings → Email & SMS → Sending domain & deliverability → Verification &amp; placement.
             </p>
           )}
         </div>

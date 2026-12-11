@@ -42,7 +42,7 @@ const GUIDES: Guide[] = [
     title: 'Setting up SPF, DKIM and DMARC',
     blurb: 'The one-off job that has the biggest effect.',
     body: [
-      'Go to **Settings → Email Deliverability → Reputation & authentication**, enter your sending domain and press **Check records**. Whatever is missing or wrong is explained there.',
+      'Go to **Settings → Email & SMS → Sending domain & deliverability → Reputation & authentication**, enter your sending domain and press **Check records**. Whatever is missing or wrong is explained there.',
       '**SPF** lists which servers may send as your domain. You may publish only one SPF record — if you already have one, merge in the new mechanisms rather than adding a second, because two records is a permanent failure that receivers act on.',
       '**DKIM** signs each message with a key. The key comes from whoever sends your mail (your SMTP provider); copy the selector and public key from their dashboard. A DKIM record with an empty `p=` means the key has been revoked and every signature will fail.',
       '**DMARC** tells receivers what to do when SPF or DKIM fails, and sends you reports. Start at `p=none` — that reports without affecting delivery. After a couple of weeks of clean reports, move to `p=quarantine`.',
@@ -69,7 +69,7 @@ const GUIDES: Guide[] = [
       'When a message is permanently rejected — the mailbox does not exist — the address goes on the suppression list immediately and is never sent to again.',
       'This is deliberate and it is not optional. Repeatedly emailing addresses that bounce is the single clearest signal to a provider that a sender is not maintaining their list, and it is the fastest way to have all of your mail filtered.',
       'Suppression is enforced at the point every outbound email passes through, so it applies to single sends, sequences and campaigns alike. A blocked send is recorded in the contact history with the reason.',
-      'You can view, add to and remove from the list in **Settings → Email Deliverability**. Removing an address is occasionally right — a mailbox that was full and is now fixed — but treat it as an exception.',
+      'You can view, add to and remove from the list in **Settings → Email & SMS → Sending domain & deliverability**. Removing an address is occasionally right — a mailbox that was full and is now fixed — but treat it as an exception.',
     ],
   },
   {

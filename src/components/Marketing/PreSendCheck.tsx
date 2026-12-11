@@ -157,7 +157,7 @@ export default function PreSendCheck({ audience, subject, body, onProceed, onCan
             <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#94a3b8', lineHeight: 1.5 }}>
               {seeds.length
                 ? `Send this exact message to your ${seeds.length} seed mailbox${seeds.length === 1 ? '' : 'es'} first. Check where it lands before committing the full ${willSend.length}.`
-                : 'No seed mailboxes configured. Add them in Settings → Email Deliverability → Warmup & providers to test placement before a big send.'}
+                : 'No seed mailboxes configured. Add them in Settings → Email & SMS → Sending domain & deliverability → Warmup & providers to test placement before a big send.'}
             </p>
           </div>
           {seeds.length > 0 && (

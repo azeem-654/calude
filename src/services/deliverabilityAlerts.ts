@@ -156,7 +156,7 @@ export function evaluateRules(contacts: Contact[]): Candidate[] {
         rule: 'bounces-critical', severity: 'critical',
         title: `Bounce rate at ${metrics.bounceRate}%`,
         detail: 'Above 5%, receiving servers start throttling or rejecting outright. This is the fastest way to lose a sending reputation.',
-        action: 'Run a bulk verification on the whole list before the next send: Settings → Email Deliverability → Verification & placement.',
+        action: 'Run a bulk verification on the whole list before the next send: Settings → Email & SMS → Sending domain & deliverability → Verification & placement.',
       });
     } else if (metrics.bounceRate > settings.bounceThreshold) {
       out.push({
@@ -213,7 +213,7 @@ export function evaluateRules(contacts: Contact[]): Candidate[] {
       rule: 'no-domain', severity: 'info',
       title: 'No sending domain configured',
       detail: 'Without it, SPF, DKIM and DMARC cannot be checked, and those are the foundation of reaching an inbox at all.',
-      action: 'Set your sending domain in Settings → Email Deliverability, then press Check records.',
+      action: 'Set your sending domain in Settings → Email & SMS → Sending domain & deliverability, then press Check records.',
       fix: { label: 'Set the domain', to: '/settings?tab=deliverability' },
     });
   }
@@ -364,7 +364,7 @@ export async function checkBlacklistAlert(): Promise<Alert | null> {
     severity: 'critical',
     title: `${settings.sendingDomain} is on ${res.data.listedCount} blacklist${res.data.listedCount === 1 ? '' : 's'}`,
     detail: `Listed on ${lists}. While listed, a large share of your mail will be rejected before it is ever seen.`,
-    action: 'Use the delisting links in Settings → Email Deliverability. Fix the cause first, or you will be relisted within days.',
+    action: 'Use the delisting links in Settings → Email & SMS → Sending domain & deliverability. Fix the cause first, or you will be relisted within days.',
     at: new Date().toISOString(),
     read: false,
   };

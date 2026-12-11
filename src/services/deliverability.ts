@@ -693,7 +693,7 @@ export function preSendCheck(
 
   if (!settings.sendingDomain) {
     issues.push({ level: 'info', title: 'No sending domain set',
-      detail: 'Set it in Settings → Email Deliverability so SPF, DKIM and DMARC can be checked automatically.' });
+      detail: 'Set it in Settings → Email & SMS → Sending domain & deliverability so SPF, DKIM and DMARC can be checked automatically.' });
   }
 
   return {

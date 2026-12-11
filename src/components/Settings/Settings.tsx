@@ -296,7 +296,7 @@ function MailboxWarmupCard() {
 
 /* ─── Email & SMS tab ─── */
 
-function EmailSMSTab() {
+function EmailSMSTab({ section }: { section: 'mailbox' | 'sms' }) {
   const { addNotification } = useApp();
   const [sms, setSMS] = useState<SmsConfig>(loadSMS);
   const [smsStatus, setSmsStatus] = useState<TestStatus>('idle');
@@ -408,6 +408,7 @@ function EmailSMSTab() {
       {/* Which of the owner's mailboxes the install writes from — sign-in
           codes, trial emails, the digest. Owner only; the server refuses
           anyone else (routes/systemMail.ts). */}
+      {section === 'mailbox' && <>
       {getSession()?.user?.accountId == null && getSession()?.user?.role === 'agency' && (
         <div style={{ marginBottom: 20 }}><SystemMailCard /></div>
       )}
@@ -424,8 +425,9 @@ function EmailSMSTab() {
       <RouteCheck />
       <DeliveryCheck />
       <DiagnosticsCard />
+      </>}
 
-      {card(
+      {section === 'sms' && card(
         <>
           {sectionHead(<MessageSquare size={20} color="#0d9488" />, 'SMS Provider', 'Send and receive SMS messages through your CRM')}
           <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
@@ -513,12 +515,61 @@ function EmailSMSTab() {
         </>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+      {section === 'sms' && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
         <button onClick={() => { void persistSms().then(r => addNotification(r.success ? 'SMS sender saved on the server.' : (r.error ?? 'Could not save.'), r.success ? 'success' : 'error')); }}
           style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.35)' }}>
           <Save size={16} /> Save SMS Settings
         </button>
+      </div>}
+    </div>
+  );
+}
+
+/*
+ * Email & SMS is one area with three tabs (build-4 audit, failure 4): the
+ * menu had "Email & SMS", "Email Deliverability" and "Domains & Email" as
+ * three entries for one job. The tab is still the address's ?tab=, so every
+ * old link lands on the right one: deliverability and digital-setup both open
+ * the sending-domain tab (digital-setup scrolled to the domains bought here),
+ * sms the SMS tab, anything else the mailbox.
+ */
+const EMAIL_TAB_IDS = ['email-sms', 'deliverability', 'digital-setup', 'sms'] as const;
+type EmailSub = 'mailbox' | 'domain' | 'sms';
+const emailSubFor = (tab: string | null): EmailSub =>
+  tab === 'sms' ? 'sms' : tab === 'deliverability' || tab === 'digital-setup' ? 'domain' : 'mailbox';
+
+function EmailArea({ tab, onTab }: { tab: string | null; onTab: (id: string) => void }) {
+  const sub = emailSubFor(tab);
+  const domainsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tab === 'digital-setup') domainsRef.current?.scrollIntoView({ block: 'start' });
+  }, [tab]);
+  const subs: { id: EmailSub; tab: string; label: string }[] = [
+    { id: 'mailbox', tab: 'email-sms', label: 'Mailbox' },
+    { id: 'domain', tab: 'deliverability', label: 'Sending domain & deliverability' },
+    { id: 'sms', tab: 'sms', label: 'SMS' },
+  ];
+  return (
+    <div>
+      {/* Wraps rather than scrolls: on a phone a scrolling row hid "SMS" past the edge. */}
+      <div role="tablist" aria-label="Email & SMS" data-testid="email-tabs"
+        style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
+        {subs.map(x => (
+          <button key={x.id} type="button" role="tab" aria-selected={sub === x.id} onClick={() => onTab(x.tab)}
+            style={{ flexShrink: 0, padding: '8px 14px', borderRadius: 999, border: '1px solid', borderColor: sub === x.id ? '#17191c' : '#e2e5ea', background: sub === x.id ? '#17191c' : '#fff', color: sub === x.id ? '#fff' : '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: 'inherit' }}>
+            {x.label}
+          </button>
+        ))}
       </div>
+      {sub === 'mailbox' && <div className="pc-firm-fields"><EmailSMSTab section="mailbox" /></div>}
+      {sub === 'sms' && <div className="pc-firm-fields"><EmailSMSTab section="sms" /></div>}
+      {sub === 'domain' && (
+        <>
+          <Deliverability />
+          {/* Domains bought through the project wizard, their DNS and mailboxes. */}
+          <div ref={domainsRef} style={{ marginTop: 24, scrollMarginTop: 80 }}><DigitalSetupTab /></div>
+        </>
+      )}
     </div>
   );
 }
@@ -894,14 +945,9 @@ const tabs = [
   { id: 'billing', label: 'Billing', icon: CreditCard },
   { id: 'security', label: 'Security & Privacy', icon: Shield },
   { id: 'team', label: 'Team & Permissions', icon: Users },
-  { id: 'deliverability', label: 'Email Deliverability', icon: ShieldCheck },
   /* Domains, DNS and mailbox provisioning — the accounts that let the app set a
      client up rather than hand them instructions. */
   { id: 'infrastructure', label: 'Infrastructure', icon: Server },
-  /* Domains bought through the project wizard: their DNS, their mailboxes, and
-     — for the install owner alone — the provider account, the prices and every
-     provisioning job. One tab because they are one subject. */
-  { id: 'digital-setup', label: 'Domains & Email', icon: Globe },
   /* What the schedule did while nobody was watching — the only place that can
      answer it, because it runs on the server. */
   { id: 'automation', label: 'Automation', icon: Activity },
@@ -930,7 +976,10 @@ export default function Settings() {
   /* A customer handed a link to ?tab=platform lands on the default tab, not on
      an empty owner screen. */
   const visibleTabs = tabs.filter(t => !('ownerOnly' in t) || isInstallOwner());
-  const activeTab = visibleTabs.some(t => t.id === asked) ? asked! : 'email-sms';
+  /* The old Email Deliverability and Domains & Email links (and ?tab=sms) open
+     the matching tab inside Email & SMS. */
+  const activeTab = (EMAIL_TAB_IDS as readonly string[]).includes(asked ?? '') ? 'email-sms'
+    : visibleTabs.some(t => t.id === asked) ? asked! : 'email-sms';
   const setActiveTab = (id: string) =>
     setParams(id === 'email-sms' ? {} : { tab: id }, { replace: true });
 
@@ -1043,7 +1092,7 @@ export default function Settings() {
 
         {/* Content */}
         <div ref={panelRef} style={{ flex: '999 1 320px', minWidth: 0 }}>
-          {activeTab === 'email-sms' && <div className="pc-firm-fields"><EmailSMSTab /></div>}
+          {activeTab === 'email-sms' && <EmailArea tab={asked} onTab={setActiveTab} />}
           {/* The AI Sales Agent's prospect search used to have a key card here
               that held a Places key per browser. It searches on the owner's
               Google Maps key now, set once in Platform services. */}
@@ -1194,8 +1243,6 @@ export default function Settings() {
 
           {activeTab === 'team' && <TeamPermissions />}
 
-          {activeTab === 'deliverability' && <Deliverability />}
-
           {activeTab === 'security' && (
             <>
               <SecurityCenter />
@@ -1223,7 +1270,6 @@ export default function Settings() {
             </>
           )}
           {activeTab === 'infrastructure' && <InfrastructurePanel />}
-          {activeTab === 'digital-setup' && <DigitalSetupTab />}
           {activeTab === 'automation' && <AutomationPanel />}
         </div>
       </div>

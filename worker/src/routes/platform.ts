@@ -307,7 +307,7 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
       detail: r?.connected ? `Connected (${r.provider}). The balance is yours to keep funded.` : 'Not connected: domain checkout refuses orders.',
       checkedAt: r?.status === 'ok' ? r.updatedAt : null,
       lastError: r?.lastError ?? '',
-      where: { label: 'Settings → Domains & Email → Owner only', tab: 'digital-setup' },
+      where: { label: 'Settings → Email & SMS → Sending domain & deliverability → Owner only', tab: 'digital-setup' },
     });
     const managed = ['registrar', 'dns', 'mailbox'].map(k => row(k)).filter((x): x is ProviderRow => !!x?.connected);
     services.push({

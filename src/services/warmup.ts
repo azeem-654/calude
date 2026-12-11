@@ -476,7 +476,7 @@ export async function runWarmup(): Promise<WarmupRun> {
 
   const seeds = loadSeeds();
   if (!seeds.length) {
-    return { sent: 0, skipped: 0, notes: ['Warmup is on but there are no seed mailboxes to send to. Add a few in Settings → Email Deliverability.'] };
+    return { sent: 0, skipped: 0, notes: ['Warmup is on but there are no seed mailboxes to send to. Add a few in Settings → Email & SMS → Sending domain & deliverability.'] };
   }
 
   const d = today();

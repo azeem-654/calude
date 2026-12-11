@@ -55,7 +55,7 @@ export const MODULE_NOTES: Record<string, string> = {
 
 /** The commonest stuck points, with the real way out. */
 export const TROUBLESHOOTING: string[] = [
-  'Email will not send → Settings → Email & SMS: connect a mailbox (SMTP) or a provider; then Settings → Email Deliverability checks SPF/DKIM/DMARC.',
+  'Email will not send → Settings → Email & SMS: connect a mailbox (SMTP) or a provider; then Settings → Email & SMS → Sending domain & deliverability checks SPF/DKIM/DMARC.',
   '"The AI is not available on this install right now" → the install\'s AI key is not set up; this is the operator\'s to fix, not the customer\'s. Use the Help button to tell support.',
   '"…limit reached" or "your plan allows…" → that allowance is used up for this month; Plan & billing shows usage and upgrades.',
   'A prospect search found nothing → widen the place (a region instead of a suburb) or describe the business differently ("plumbers" rather than "emergency drain specialists").',

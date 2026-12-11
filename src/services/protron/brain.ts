@@ -369,7 +369,7 @@ export function offlineTurn(text: string, ctx: Pick<TurnContext, 'who' | 'path'>
     };
   }
   if (/\bdeliverab|\bspf\b|\bdkim\b|\bdmarc\b/.test(lower) && settingsTabsFor(ctx.who).includes('deliverability')) {
-    return { reply: `${note} SPF, DKIM and DMARC are checked in Settings → Email Deliverability.`, actions: [{ name: 'open_settings', args: { tab: 'deliverability' } }], suggestions: [] };
+    return { reply: `${note} SPF, DKIM and DMARC are checked in Settings → Email & SMS → Sending domain & deliverability.`, actions: [{ name: 'open_settings', args: { tab: 'deliverability' } }], suggestions: [] };
   }
   const open = /\b(?:open|go to|take me to|show me|where is|where are|navigate to)\s+(?:the\s+)?(.{2,60}?)[.?!]*$/i.exec(t);
   const subject = (open?.[1] ?? '').replace(/\b(screen|page|module|section|tab)\b/gi, '').trim();

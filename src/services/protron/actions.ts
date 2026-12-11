@@ -225,16 +225,17 @@ export interface ActionDef {
 /** Settings panels a login may open. Platform services is the owner's alone (Settings.tsx). */
 export const SETTINGS_TABS: { id: string; label: string; what: string; ownerOnly?: boolean }[] = [
   { id: 'profile', label: 'Profile', what: 'your name, company, logo and time zone' },
-  { id: 'email-sms', label: 'Email & SMS', what: 'connecting a mailbox (SMTP), Resend, Mailtrap or Twilio for sending' },
+  { id: 'email-sms', label: 'Email & SMS → Mailbox', what: 'connecting a mailbox (SMTP), Resend or Mailtrap for sending' },
+  { id: 'sms', label: 'Email & SMS → SMS', what: 'Twilio or another SMS provider for texts' },
   { id: 'notifications', label: 'Notifications', what: 'which alerts reach you' },
   { id: 'api-validation', label: 'API Validation', what: 'checking third-party keys you have entered' },
   { id: 'integrations', label: 'Integrations', what: 'Google Calendar, WordPress and other connected services' },
   { id: 'billing', label: 'Billing', what: 'payment processors for your own shop and invoices' },
   { id: 'security', label: 'Security & Privacy', what: 'password, 2-step sign-in, sessions and data export' },
   { id: 'team', label: 'Team & Permissions', what: 'inviting teammates and what each may do' },
-  { id: 'deliverability', label: 'Email Deliverability', what: 'SPF, DKIM, DMARC and sending reputation' },
+  { id: 'deliverability', label: 'Email & SMS → Sending domain & deliverability', what: 'SPF, DKIM, DMARC and sending reputation' },
   { id: 'infrastructure', label: 'Infrastructure', what: 'sending domains and mailbox pools' },
-  { id: 'digital-setup', label: 'Domains & Email', what: 'buying a domain and a mailbox on it' },
+  { id: 'digital-setup', label: 'Email & SMS → Sending domain & deliverability', what: 'buying a domain and a mailbox on it' },
   { id: 'platform', label: 'Platform services', what: 'the install owner\'s provider keys', ownerOnly: true },
 ];
 

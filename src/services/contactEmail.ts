@@ -31,7 +31,7 @@ function deliverabilityGate(email: string, opts: SendOptions): { ok: boolean; re
 
   const suppressed = findSuppression(addr);
   if (suppressed) {
-    return { ok: false, reason: `Blocked: ${addr} is on the suppression list (${suppressed.reason.replace('_', ' ')}). Remove it in Settings → Email Deliverability to send again.` };
+    return { ok: false, reason: `Blocked: ${addr} is on the suppression list (${suppressed.reason.replace('_', ' ')}). Remove it in Settings → Email & SMS → Sending domain & deliverability to send again.` };
   }
 
   // The warmup ramp is a real ceiling, not a chart: once today's allowance for

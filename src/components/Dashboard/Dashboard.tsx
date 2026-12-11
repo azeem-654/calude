@@ -692,7 +692,7 @@ export default function Dashboard() {
         addNotification(`${a.title} — ${a.action}`, a.severity === 'critical' ? 'error' : 'info');
       }
       if (res.raised.length > 3) {
-        addNotification(`${res.raised.length - 3} more deliverability alert${res.raised.length - 3 > 1 ? 's' : ''} — see Settings → Email Deliverability`, 'info');
+        addNotification(`${res.raised.length - 3} more deliverability alert${res.raised.length - 3 > 1 ? 's' : ''} — see Settings → Email & SMS → Sending domain & deliverability`, 'info');
       }
       const bl = await checkBlacklistAlert();
       if (bl) addNotification(`${bl.title} — ${bl.action}`, 'error');
