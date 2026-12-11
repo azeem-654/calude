@@ -239,7 +239,12 @@ html[data-theme="dark"] .bkp {
 .bkp-week span { text-align: center; font-size: 11px; font-weight: 700; color: var(--bk-mute); text-transform: uppercase; letter-spacing: .08em; padding: 4px 0 6px; }
 .bkp-day { position: relative; aspect-ratio: 1; width: 100%; max-width: 46px; justify-self: center; border-radius: 50%; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--bk-mute); cursor: default; display: grid; place-items: center; padding: 0; }
 .bkp-day[data-open] { background: var(--bk-accent-fill); color: var(--bk-text); font-weight: 700; cursor: pointer; }
-.bkp-day[data-open]::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--bk-accent); }
+/* The dot hangs a fixed distance under the number, not 5px off the circle's
+   rim: a 36px phone cell put the rim-anchored dot on the digits, and at 46px it
+   touched them (build-4 audit). The number rides 3px high on an open day so
+   the pair stays centred in the circle. */
+.bkp-day[data-open] { padding-bottom: 6px; }
+.bkp-day[data-open]::after { content: ''; position: absolute; top: calc(50% + 7px); left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--bk-accent); }
 .bkp-day[data-open]:hover { background: color-mix(in srgb, var(--bk-accent) 32%, var(--bk-mix)); }
 .bkp-day[data-today] { box-shadow: inset 0 0 0 1.5px var(--bk-accent-line); }
 .bkp-day[data-on] { background: var(--bk-accent) !important; color: var(--bk-accent-ink) !important; box-shadow: 0 0 22px -4px color-mix(in srgb, var(--bk-accent) 70%, transparent); }

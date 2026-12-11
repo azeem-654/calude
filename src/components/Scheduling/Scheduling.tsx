@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Calendar, Clock, Link, Settings, Check, Copy, Trash2,
   Globe, Plus, Zap, Layers, CloudUpload, Mail, MessageSquare, Upload, LayoutTemplate,
@@ -73,6 +73,24 @@ export default function Scheduling() {
   const [pubState, setPubState] = useState<'idle' | 'saving' | 'published' | 'local' | 'refused'>('idle');
   const [pubError, setPubError] = useState('');
   const pubTimer = useRef<number | undefined>(undefined);
+  /* When the waiting publish was first asked for. Each change restarts the
+     1.2 s wait, so a schedule updated again and again (a sync just after
+     sign-up) kept "Publishing booking page…" up for minutes on live (build-4
+     audit, screen 17); after 4 s of waiting it goes at once. */
+  const pubSince = useRef(0);
+  const scheduleRef = useRef(schedule);
+  scheduleRef.current = schedule;
+  const publishNow = useCallback(async (): Promise<boolean> => {
+    const token = getSession()?.token;
+    if (!token) { setPubState('local'); return false; }
+    window.clearTimeout(pubTimer.current);
+    setPubState('saving');
+    const res = await publishBookingConfig(token, scheduleRef.current);
+    pubSince.current = 0;
+    setPubError(res.error ?? '');
+    setPubState(res.ok ? 'published' : 'refused');
+    return res.ok;
+  }, []);
 
   const auto: SchedulingAutomations = { ...DEFAULT_AUTOMATIONS, ...(schedule.automations ?? {}) };
   const eventTypes: EventType[] = schedule.eventTypes ?? [];
@@ -106,11 +124,9 @@ export default function Scheduling() {
     if (!schedule.slug || schedule.slug === 'meeting') return;   // the effect above is about to give it one
     setPubState('saving');
     window.clearTimeout(pubTimer.current);
-    pubTimer.current = window.setTimeout(async () => {
-      const res = await publishBookingConfig(token, schedule);
-      setPubError(res.error ?? '');
-      setPubState(res.ok ? 'published' : 'refused');
-    }, 1200);
+    if (!pubSince.current) pubSince.current = Date.now();
+    const wait = Date.now() - pubSince.current > 4000 ? 0 : 1200;
+    pubTimer.current = window.setTimeout(() => { void publishNow(); }, wait);
     return () => window.clearTimeout(pubTimer.current);
     /* Keyed on what the schedule says, not the object: a sync after a booking
        arrived handed over an equal schedule again and again, each one
@@ -214,23 +230,35 @@ export default function Scheduling() {
 
         {/* Booking link card */}
         <div style={{ ...CARD, padding: '20px 24px', marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, flex: '1 1 240px' }}>
             <div style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0, background: '#17191c', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(23,25,28,0.25)' }}>
               <Link size={19} color="white" />
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', marginBottom: 3 }}>Your Booking Page</div>
-              {/* An address has no spaces in it, so it has to be told it may
-                  break — otherwise one long URL widens the whole page. */}
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#17191c', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', backgroundColor: '#eceef1', padding: '3px 10px', borderRadius: 999, display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere' }}>{publicUrl}</div>
+              {/* One line, cut with an ellipsis, without the https:// — broken
+                  "anywhere" inside a round pill it read as a jumble on a phone
+                  (build-4 audit). Copy Link hands over the whole address. */}
+              <div title={publicUrl} data-testid="booking-url" style={{ fontSize: 12, fontWeight: 600, color: '#17191c', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', backgroundColor: '#eceef1', padding: '3px 10px', borderRadius: 999, display: 'block', width: 'fit-content', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{publicUrl.replace(/^https?:\/\//, '')}</div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={copyLink}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', border: `1px solid ${copiedLink ? '#bbf7d0' : '#e2e8f0'}`, borderRadius: 9, backgroundColor: copiedLink ? '#f0fdf4' : 'white', color: copiedLink ? '#16a34a' : '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s' }}>
               {copiedLink ? <Check size={14} /> : <Copy size={14} />} {copiedLink ? 'Copied!' : 'Copy Link'}
             </button>
-            <a href={publicUrl} target="_blank" rel="noopener noreferrer"
+            {/* Not live yet: publish first, then open — the link opened onto
+                "does not exist" or hung while the first publish waited. */}
+            <a href={publicUrl} target="_blank" rel="noopener noreferrer" data-testid="open-booking-page"
+              onClick={e => {
+                if (pubState === 'published') return;
+                e.preventDefault();
+                const w = window.open('', '_blank');
+                void publishNow().then(ok => {
+                  if (ok && w) w.location.href = publicUrl;
+                  else { w?.close(); if (!ok) addNotification('The booking page is not published yet — see the message under the link.', 'error'); }
+                });
+              }}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', border: 'none', borderRadius: 9, backgroundColor: '#17191c', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', textDecoration: 'none', boxShadow: '0 1px 2px rgba(16,24,40,0.08)' }}>
               Open Page
             </a>
@@ -240,7 +268,7 @@ export default function Scheduling() {
         {/* Publish state */}
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 14, fontSize: 12.5, fontWeight: 600, color: pubState === 'published' ? '#16a34a' : pubState === 'local' || pubState === 'refused' ? '#b45309' : '#64748b' }}>
           <CloudUpload size={14} />
-          {pubState === 'saving' ? 'Publishing booking page…'
+          {pubState === 'saving' ? 'Publishing booking page… The link above works once this says it is live.'
             : pubState === 'published' ? 'Booking page live — visitors see your latest settings, and their bookings appear here automatically.'
             : pubState === 'local' ? 'Sign in again to publish the booking page — until then the link above does not work.'
             /* The server's own reason ("taken by another workspace", "lowercase
