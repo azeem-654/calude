@@ -89,8 +89,14 @@ const clean = (s: unknown, max = 160): string => (typeof s === 'string' ? s.repl
 const real = (s: unknown): string => { const v = clean(s, 80); return v && !PLACEHOLDER_NAMES.test(v) ? v : ''; };
 
 export function gatherFacts(src: FactSources): KnownFacts {
-  const fullName = clean(src.name, 80);
   const email = clean(src.email, 160).toLowerCase();
+  /* A code-only sign-up is named after its address ("aiautomationapp+build4"),
+     and Protron opened "Hi audit+b4!" (build-4 audit). Same rule as the
+     greeting (services/greetingName.ts): that is no name at all. */
+  const given = clean(src.name, 80);
+  const local = email.split('@')[0] ?? '';
+  const addressy = !given || /[+@._\d]/.test(given.split(/\s+/)[0]) || (given.toLowerCase() === local && given === given.toLowerCase());
+  const fullName = addressy ? '' : given;
   const domain = emailDomain(email);
   const b = src.business ?? { name: '', about: '' };
   const named: [string, KnownFacts['businessFrom']][] = [

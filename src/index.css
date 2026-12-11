@@ -786,7 +786,9 @@ html[data-theme="dark"] .pc-plan-cta {
 
 /* Menus that open over the page are solid, not the cards' glass: "Good
    evening" showed through the Customers switcher (audit 2026-12-05). The
-   doubled class out-ranks the card rule above. */
+   doubled class out-ranks the card rule above. That fix reached the workspace
+   switcher only; the Customers pill's panel (every group panel) and the bell,
+   tasks and appointments trays carry .pc-menu too since the build-4 audit. */
 html[data-theme="dark"] .app-shell .pc-menu.pc-menu { background: #f7ede9 !important; }
 /* A field's outline as visible as in light mode. Inverted, the light-mode
    #e2e8f0 hairline came out as dark on a dark card and the widget form's

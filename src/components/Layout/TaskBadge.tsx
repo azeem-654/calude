@@ -67,7 +67,7 @@ export default function TaskBadge({ style }: { style: React.CSSProperties }) {
       </button>
 
       {open && (
-        <div role="menu" aria-label="Deal tasks" style={{
+        <div role="menu" aria-label="Deal tasks" className="pc-menu" style={{
           position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 300, width: 340, maxWidth: 'calc(100vw - 24px)',
           background: '#fff', borderRadius: 18, padding: 8, boxShadow: '0 16px 40px -8px rgba(23,25,28,0.22)',
         }}>

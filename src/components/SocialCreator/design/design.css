@@ -2,7 +2,10 @@
    the 1px #e6e9f0 borders, 12–16px radii. Every layout collapses to one
    column under 760px and nothing is wider than its container. */
 
-.dz-gallery, .dz-page { --dz-ink: #17191c; --dz-muted: #64748b; --dz-line: #e6e9f0; --dz-accent: #5b46e5; color: var(--dz-ink); min-width: 0; }
+/* .dz-overlay too: the dialogs are portalled to <body>, outside .dz-gallery, and without
+   the tokens there every var(--dz-ink) background resolved to nothing — the primary
+   buttons and the selected chip were white on white in light mode (build-4 audit). */
+.dz-gallery, .dz-page, .dz-overlay { --dz-ink: #17191c; --dz-muted: #64748b; --dz-line: #e6e9f0; --dz-accent: #5b46e5; color: var(--dz-ink); min-width: 0; }
 .dz-gallery { display: grid; gap: 14px; margin-bottom: 28px; grid-template-columns: minmax(0, 1fr); }
 .dz-gallery > * { min-width: 0; }
 .dz-gal-head { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
@@ -54,7 +57,9 @@ html[data-theme="dark"] .dz-btn.primary:not(:disabled) { background: linear-grad
 .dz-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; color: inherit; flex-shrink: 0; }
 .dz-icon:disabled { opacity: .35; }
 
-.dz-overlay { position: fixed; inset: 0; z-index: 1200; background: rgba(15,17,21,.6); display: grid; place-items: center; padding: 16px; }
+/* right: the docked Protron panel's width, as the help launcher keeps — at 1280 the
+   dialog's main button sat under the panel (build-4 check). */
+.dz-overlay { position: fixed; inset: 0; right: var(--pt-dock-w, 0px); z-index: 1200; background: rgba(15,17,21,.6); display: grid; place-items: center; padding: 16px; }
 .dz-modal { background: #fff; border-radius: 18px; width: min(560px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
 .dz-modal.wide { width: min(1040px, 100%); }
 .dz-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--dz-line); }

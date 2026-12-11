@@ -18,6 +18,7 @@ import { NAV_GROUPS, activeGroupId, isItemActive, runsClients } from './navModel
 import { watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { loadSubAccounts, activeAccount, switchAccount, activeBranding } from '../../services/tenancy';
 import { getSession, logout } from '../../services/auth';
+import { accountName } from '../../services/greetingName';
 import { enterApp, getTheme, leaveApp, toggleTheme } from '../../services/theme';
 import { LogoMark } from '../shared/Logo';
 import AiBloom from '../shared/AiBloom';
@@ -228,13 +229,19 @@ export default function TopNav() {
 
   /* The agency screens, in the menus only for somebody who runs clients (navModel runsClients). */
   const agencyWork = runsClients(isInstallOwner, session?.user.accountId);
+  /* Name (or business) first and the address once; with neither, the address
+     is the only line. The badge says what the account is only where that
+     matters: an agency that runs clients, or a client of one — a single
+     business read "AGENCY" (build-4 audit, failure 3). */
+  const shownName = accountName();
+  const badge = isClient ? 'Client' : agencyWork ? 'Agency' : '';
   const userCard = (
     <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
       <UserFace size={32} />
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#17191c' }}>{session?.user.name || 'User'}</div>
-        <div style={{ fontSize: 11.5, color: '#5c6066', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session?.user.email}</div>
-        <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isClient ? '#eceff9' : '#e9f4e6', color: isClient ? '#3e63dd' : '#3f9142', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isClient ? 'Client' : 'Agency'}</span>
+      <div style={{ minWidth: 0 }} data-testid="account-card">
+        <div style={{ fontSize: 13.5, fontWeight: 700, color: '#17191c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownName || session?.user.email || 'Your account'}</div>
+        {shownName && <div style={{ fontSize: 11.5, color: '#5c6066', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session?.user.email}</div>}
+        {badge && <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isClient ? '#eceff9' : '#e9f4e6', color: isClient ? '#3e63dd' : '#3f9142', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{badge}</span>}
       </div>
     </div>
   );
@@ -493,7 +500,7 @@ export default function TopNav() {
                   }}
                 >
                 <div
-                  className="nav-panel"
+                  className="nav-panel pc-menu"
                   role="menu"
                   aria-label={group.label}
                   style={{
@@ -649,7 +656,7 @@ export default function TopNav() {
           </button>
 
           {bellOpen && (
-            <div role="menu" aria-label="Notifications" style={{
+            <div role="menu" aria-label="Notifications" className="pc-menu" style={{
               position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 300,
               width: 320, maxWidth: 'calc(100vw - 24px)',
               backgroundColor: '#fff', borderRadius: 18, padding: 8,
