@@ -30,6 +30,7 @@ import StandingBanner from './components/shared/StandingBanner';
 import StagingBanner from './components/shared/StagingBanner';
 import { LogoMark } from './components/shared/Logo';
 import ReportProblemHost from './components/shared/ReportProblemHost';
+import BusinessSetup from './components/Onboarding/BusinessSetup';
 import HelpLauncher from './components/shared/HelpLauncher';
 import TrialBar from './components/shared/TrialBar';
 import CornerHelp from './components/shared/CornerHelp';
@@ -322,6 +323,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
       {phone && <Suspense fallback={null}><MobileShell /></Suspense>}
       <SitePlanHandoff isClient={isClient} />
       <AppSumoHandoff isClient={isClient} />
+      {/* A new account's two questions: business type and what first (E1). */}
+      <BusinessSetup />
       <DueWorkRunner />
       <ProspectSync />
       <NativeBridge />

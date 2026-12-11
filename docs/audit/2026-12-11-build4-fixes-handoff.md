@@ -55,23 +55,54 @@ Not changed, with why:
 
 Set Data safety's **Delete account URL** to **https://protectedcentral.com/delete-account** once testing is promoted to live (`OWNER-CHECKLIST.md`).
 
-## The owner's product requests — plans, not built (waiting for a yes)
+## The owner's product requests — built (2026-12-11, second session)
 
-### A. Sign-up asks the business type, then shows only matching features (E1)
-1. After the code is accepted, one screen asks two one-tap questions: **What kind of business?** (home services, health, beauty & wellness, professional services, shop/restaurant, agency, something else) and **What first?** (up to two of: more customers, faster replies, online booking, social posts). It also asks for **name and business name**, which ends the email-as-name problem at the root. "Skip" keeps today's app.
-2. Store `businessType` and `goals` on the workspace. `crm_workspaces.industry` already exists, from `/signup?industry=`.
-3. A **Settings → Features** page with every module, an on/off switch and one line on what it is for. The defaults come from the business type (the E1 table). Hidden is never removed: a switch brings a module back, and so does a link to it.
-4. `navModel.allModules()` filters by the shown list, on desktop and on the phone Menu. Agency screens show only for "agency" (as `runsClients` does now).
-5. Words and defaults per type (booking default, contact fields) as a second step.
-- **Cost:** ~2 sessions. One new column and one screen; the menu is already one list with flags.
-- **Risk:** existing accounts must keep everything (they default to "all shown").
+The owner said "build them all at once". All three are on `staging`; details in
+`docs/claude/app-ui.md` (A, B) and `docs/claude/platform.md` (C).
+
+### A. Sign-up asks the business type, then shows only matching features
+- After the sign-up form succeeds, one screen asks: first and last name (filled
+  from the password form when it had a real name), business name, **What kind
+  of business?** (home services, health, beauty & wellness, professional
+  services, shop or restaurant, agency, something else) and **What first?**
+  (up to two). **Skip — show everything** keeps today's app.
+- The menus (top bar, More, phone Menu) start without what that kind of
+  business does not use; a goal keeps its modules. Hidden is only hidden:
+  search finds it, its address works, and opening it puts it back.
+- **Settings → Features**: a switch per module, the business type with "Use its
+  starting set", and "Show everything".
+- Existing accounts are not asked and keep everything. Accounts made by tests,
+  invites or the API are not asked either (only the sign-up form marks a
+  browser). Site-plan and AppSumo buyers are not asked: they already chose.
+- Not done from the plan: per-type words and defaults (booking default,
+  contact fields) — the plan's "second step".
 
 ### B. Quick "Add customer"
-- The Contacts "Add" opens a small form with **Name** and **Email** (phone optional) and **Save**. An **Advanced options** link opens today's full form (stage, owner, address, source, tags) with what was typed carried over.
-- The same quick form serves the top bar's "+" → Contacts and the phone's Contacts screen.
-- **Cost:** about half a session. **Test:** `test:forms` gets the quick form (a refusal names its box).
+- Contacts → Add opens **Name, Email, Phone (optional), Save**. **Advanced
+  options** shows the full form with what was typed kept. Edit still shows
+  everything. The top bar's "+" has **Add customer**, straight to the form.
+- The form now sits above the trial's welcome card (which covered Save) and
+  clear of the docked Protron panel.
 
 ### C. Simpler help
-- The help panel opens on **one line ("What's wrong?")** and **Submit**. "Add more details / attach a screenshot" expands the rest (steps, screenshot, which screen — the screen is still filled in automatically).
-- Submitting with one line still creates the ticket or Problem-fix report exactly as today.
-- **Cost:** about half a session, in `HelpLauncher` / the Report a problem sheet.
+- **Report a problem** opens on **What's wrong?** and **Submit**, with "A
+  screenshot of this screen goes with it · Don't send it" under the box. **Add
+  more details, a voice note or a screenshot** shows the rest. One line makes
+  the same ticket as before.
+- Not changed: the help button's own widget (`public/widget.js`, the same file
+  on customers' websites) — its ticket form is unchanged.
+
+### Checked
+- Typecheck; `test:protron`; `test:forms` on a fresh database **86/86** (the
+  report-sheet checks now open it folded, and a server refusal naming a folded
+  box must unfold it).
+- The real app (local Worker + D1) at 390 and 1280, dark: sign-up through the
+  form → the questions (name carried over at 390, an address-like name left
+  blank), both refusals name their box, Continue stores the type and hides
+  Video Studio/Blog/Shop for home services with "Online booking" + "More
+  customers"; the More panel and the phone Menu drop them; opening
+  `/blog-automation` by address put it back; a Features switch survives a
+  reload; not asked again after reload or Skip. Quick add: 3 boxes → Advanced
+  11 with the name kept → saved and listed; "+" → Add customer works, also
+  while on Contacts. Report sheet folded, empty Submit refused, unfolds to the
+  kinds and voice. No `pageerror`, no sideways scroll anywhere.

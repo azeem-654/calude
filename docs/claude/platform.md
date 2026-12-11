@@ -278,6 +278,11 @@ longer fails a report — the ticket is saved and the answer says so.
 **The Report a problem button and fixes by Claude Code** (2026-11-25,
 `lib/problemFix.ts`, `routes/problemFix.ts` → `/api/problem-fix.php`,
 migration 0108, `shared/ReportProblemHost.tsx`, `Engagement/EngageFixes.tsx`).
+The sheet opens on **one line ("What's wrong?") and Submit** (2026-12-11);
+the kinds, the screenshot preview, the voice note and own pictures are under
+"Add more details". The screenshot still goes by default, and the folded view
+says so with its own "Don't send it"; a server refusal naming a folded box
+unfolds the sheet. Same ticket, same fix path.
 Signed in, a **Report a problem** pill sits just left of the help launcher —
 placed by measuring `.pc-launch-app` (or the owner's placeholder,
 `data-pc-help-placeholder`), hidden while an `aria-modal` dialog is open, not

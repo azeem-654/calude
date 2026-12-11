@@ -354,9 +354,10 @@ await settle();
 await p.getByTestId('report-problem-button').click();
 const sheet = p.getByTestId('protron-report');
 await sheet.waitFor({ timeout: 15_000 });
-for (const f of ['report.kind', 'report.description', 'report.voice', 'report.pictures']) {
-  ok(`Report a problem: the sheet shows ${f}`, await sheet.locator(`[data-field="${f}"]`).isVisible());
-}
+/* It opens on one line and Submit (2026-12-11); the rest is under "Add more details". */
+ok('Report a problem: the sheet opens on the description box', await sheet.locator('[data-field="report.description"]').isVisible());
+ok('Report a problem: …with the voice note and pictures folded away',
+  !(await sheet.locator('[data-field="report.voice"]').isVisible()) && !(await sheet.locator('[data-field="report.pictures"]').isVisible()));
 /* The screenshot is taken first; Send waits for it. */
 await p.waitForFunction(() => !document.querySelector('[data-testid="protron-report-send"]')?.hasAttribute('disabled'), null, { timeout: 30_000 }).catch(() => {});
 await sheet.getByTestId('protron-report-send').click();
@@ -375,6 +376,11 @@ for (const [field, error] of [['report.description', 'Say what went wrong, in a 
   await p.unroute('**/api/support-report.php');
   ok(`Report a problem: a refusal at ${field} lands on a box on screen`,
     (await deadEnds()).length === 0 && (await sheet.innerText()).includes(error), JSON.stringify(await deadEnds()));
+}
+/* A refusal at a folded-away box (voice, pictures) must unfold the sheet —
+   the checks above pass only if it did — and every box is then on screen. */
+for (const f of ['report.kind', 'report.description', 'report.voice', 'report.pictures']) {
+  ok(`Report a problem: unfolded, the sheet shows ${f}`, await sheet.locator(`[data-field="${f}"]`).isVisible());
 }
 await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
 

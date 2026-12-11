@@ -21,6 +21,13 @@ export function greetingName(): string {
 
 /** The signed-in person's name, or '' when it is only their address's first part. */
 function realName(): string {
+  /* Typed on the sign-up questions or Settings → Profile: theirs, so it wins
+     over whatever the login was created with. */
+  try {
+    const p = JSON.parse(localStorage.getItem('crm_profile') || 'null') as { firstName?: string; lastName?: string } | null;
+    const typed = `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim();
+    if (typed && !/[@+]/.test(typed)) return typed;
+  } catch { /* nothing saved */ }
   const u = getSession()?.user;
   const name = (u?.name ?? '').trim();
   const local = (u?.email ?? '').split('@')[0].toLowerCase();

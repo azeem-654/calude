@@ -16,9 +16,16 @@
  * Three kinds (owner, 2026-11-28): a bug, an improvement to a feature they
  * use, or a new feature. Same sheet, same path to a fix; the kind changes the
  * words here and the time the customer is told it will take (server side).
+ *
+ * One line first (owner, 2026-12-11): the sheet opens on "What's wrong?" and
+ * Submit. The kinds, the screenshot preview, the voice note and their own
+ * pictures fold behind "Add more details". The screenshot is still taken on
+ * opening and still goes by default, but the folded view says so in a line
+ * with its own "Don't send it" — sending a picture nobody saw would break the
+ * rule above. A one-line report is the same ticket and the same fix path.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Clock, ImagePlus, Loader, Mic, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, Clock, ImagePlus, Loader, Mic, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
 import { captureScreen, preparePicture, sendReport, type ReportResult } from '../../services/supportReport';
 import { transcribe } from '../../services/intake';
 
@@ -62,6 +69,7 @@ export default function ReportProblem({ initial, onClose, onSent }: {
   const [shotError, setShotError] = useState('');
   const [text, setText] = useState(initial);
   const [kind, setKind] = useState<Kind>('bug');
+  const [more, setMore] = useState(false);
   const k = KINDS.find(x => x.id === kind) ?? KINDS[0];
   const [own, setOwn] = useState<string[]>([]);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -169,101 +177,134 @@ export default function ReportProblem({ initial, onClose, onSent }: {
     /* A voice note alone is enough to send; its words, when they could be
        written out, are already in the box. */
     const words = text.trim() || (voiceNote ? 'Voice note — please listen to the recording.' : '');
-    if (words.length < 5) { setError({ message: `${kind === 'bug' ? 'Say what went wrong' : 'Say what you would like'}, in a sentence or two — or record a voice note.`, field: 'report.description' }); area.current?.focus(); return; }
+    if (words.length < 5) { setError({ message: `${kind === 'bug' ? 'Say what went wrong' : 'Say what you would like'}, in a few words${more ? ' — or record a voice note' : ''}.`, field: 'report.description' }); area.current?.focus(); return; }
     setSending(true);
     setError(null);
     const withShot = shotState === 'ready' && !!shot;
     const r = await sendReport({ description: words, screenshot: withShot ? shot : '', pictures: own, audio: voiceNote?.b64, audioMime: voiceNote?.mime, kind });
     setSending(false);
-    if (!r.ok) { setError({ message: r.message, field: r.field }); return; }
+    if (!r.ok) {
+      if (r.field && r.field !== 'report.description') setMore(true);
+      setError({ message: r.message, field: r.field });
+      return;
+    }
     onSent(r.message, withShot, r);
   };
 
-  return (
-    <div className="pt-report" role="dialog" aria-label="Report a bug or request a feature" data-testid="protron-report">
-      <div className="pt-report-head">
-        <b><Camera size={16} /> Report a bug or request a feature</b>
-        <button type="button" className="pt-icon" aria-label="Close the report" title="Close" onClick={onClose}><X size={16} /></button>
-      </div>
-      <div className="pt-report-kinds" role="radiogroup" aria-label="What are you sending?" data-field="report.kind">
-        {KINDS.map(x => (
-          <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} className="pt-report-kind" data-on={kind === x.id || undefined}
-            data-testid={`report-kind-${x.id}`} onClick={() => setKind(x.id)}>{x.label}</button>
-        ))}
-      </div>
-      <p className="pt-report-sub">{kind === 'bug'
-        ? 'Stuck, or found a bug? Tell us what went wrong — type it or record a voice note.'
-        : 'Tell us what you would like — type it or record a voice note.'} It goes straight to our team with a screenshot of this screen and becomes a ticket; you can follow it from the Report button and by email.</p>
-      {/* The owner's promise (2026-11-28); the worker's FIX_ETA says the same time. */}
-      <p className="pt-report-promise" data-testid="report-promise"><Clock size={14} aria-hidden="true" />
-        <span>We start on it right away. Our technical team is always live, fixing problems and building new features for you — this is not a wait of days or months. Expect an update in about half an hour; at most it takes an hour or two.</span></p>
-
-      <div className="pt-report-shot" data-state={shotState}>
-        {shotState === 'taking' && <span className="pt-report-wait"><Loader size={15} className="spin" /> Taking a screenshot of your screen…</span>}
-        {shotState === 'ready' && <img src={shot} alt="Screenshot of your screen that will be sent" />}
-        {shotState === 'failed' && <span className="pt-report-wait">{shotError}</span>}
-        {shotState === 'removed' && <span className="pt-report-wait">No screenshot of the screen will be sent.</span>}
-        <span className="pt-report-shot-actions">
-          {shotState !== 'taking' && <button type="button" className="pt-btn" onClick={() => void take()}><RotateCcw size={13} /> {shotState === 'ready' ? 'Retake' : 'Take screenshot'}</button>}
-          {shotState === 'ready' && <button type="button" className="pt-btn" onClick={() => { setShot(''); setShotState('removed'); }}><Trash2 size={13} /> Don’t send it</button>}
-        </span>
-      </div>
-
-      <div className="pt-report-voice" data-field="report.voice">
-        {voice === 'recording' ? (
-          <button type="button" className="pt-btn pt-btn-rec" onClick={stopVoice} data-testid="report-voice-stop">
-            <Square size={13} /> Stop recording · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
-          </button>
-        ) : voice === 'writing' ? (
-          <span className="pt-report-wait"><Loader size={14} className="spin" /> Writing out what you said…</span>
-        ) : voiceNote ? (
-          <span className="pt-report-voice-row">
-            <audio controls src={voiceNote.url} preload="metadata" />
-            <button type="button" className="pt-btn" onClick={dropVoice}><Trash2 size={13} /> Remove</button>
-          </span>
-        ) : canRecord ? (
-          <button type="button" className="pt-btn" onClick={() => void startVoice()} disabled={voice === 'asking'} data-testid="report-voice">
-            <Mic size={14} /> {voice === 'asking' ? 'Allow the microphone…' : 'Record a voice note'}
-          </button>
-        ) : (
-          <small className="pt-report-note">This browser cannot record a voice note — please type the problem.</small>
-        )}
-        {voiceMsg && <small className="pt-report-note" role="status">{voiceMsg}</small>}
-      </div>
-
-      <label className="pt-report-label" htmlFor="pt-report-text">{k.ask}</label>
-      <textarea id="pt-report-text" ref={area} data-field="report.description" className="pt-input pt-report-text" rows={4} maxLength={4000}
+  const line = (
+    <>
+      <label className="pt-report-label" htmlFor="pt-report-text">{more ? k.ask : 'What’s wrong?'}</label>
+      <textarea id="pt-report-text" ref={area} data-field="report.description" className="pt-input pt-report-text" rows={more ? 4 : 2} maxLength={4000}
+        data-short={!more || undefined}
         value={text} onChange={e => setText(e.target.value)}
-        placeholder={k.placeholder}
+        onKeyDown={e => { if (!more && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
+        placeholder={more ? k.placeholder : 'e.g. Save on a contact does nothing'}
         aria-invalid={error?.field === 'report.description' || undefined}
         onPaste={e => {
           const pics = [...e.clipboardData.files].filter(f => /^image\//.test(f.type));
-          if (pics.length) { e.preventDefault(); void addFiles(pics); }
+          if (pics.length) { e.preventDefault(); setMore(true); void addFiles(pics); }
         }} />
+    </>
+  );
 
-      <div className="pt-report-own" data-field="report.pictures">
-        {own.map((src, i) => (
-          <span key={i} className="pt-report-thumb">
-            <img src={src} alt={`Your picture ${i + 1}`} />
-            <button type="button" aria-label={`Remove picture ${i + 1}`} onClick={() => setOwn(list => list.filter((_, j) => j !== i))}><X size={12} /></button>
-          </span>
-        ))}
-        {own.length < MAX_OWN && (
-          <button type="button" className="pt-btn" onClick={() => file.current?.click()}><ImagePlus size={14} /> Add your own screenshot</button>
-        )}
-        <input ref={file} type="file" accept="image/*" multiple hidden
-          onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(fs); }} />
+  return (
+    <div className="pt-report" role="dialog" aria-label="Report a problem" data-testid="protron-report" data-more={more || undefined}>
+      <div className="pt-report-head">
+        <b><Camera size={16} /> {more ? 'Report a bug or request a feature' : 'Report a problem'}</b>
+        <button type="button" className="pt-icon" aria-label="Close the report" title="Close" onClick={onClose}><X size={16} /></button>
       </div>
-      <small className="pt-report-note">You can also paste a screenshot into the box. Please leave out passwords and patient details.</small>
+
+      {!more && (
+        <>
+          {line}
+          <p className="pt-report-quiet" data-testid="report-shot-line">
+            {shotState === 'taking' && <><Loader size={12} className="spin" /> Taking a screenshot of this screen…</>}
+            {shotState === 'ready' && <>A screenshot of this screen goes with it. <button type="button" className="pt-link" onClick={() => { setShot(''); setShotState('removed'); }}>Don’t send it</button></>}
+            {shotState === 'removed' && <>No screenshot will be sent. <button type="button" className="pt-link" onClick={() => void take()}>Take one</button></>}
+            {shotState === 'failed' && <>No screenshot could be taken — the words are enough.</>}
+          </p>
+          <button type="button" className="pt-link pt-report-more" aria-expanded={false} data-testid="report-more" onClick={() => setMore(true)}>
+            <ChevronDown size={13} aria-hidden="true" /> Add more details, a voice note or a screenshot
+          </button>
+        </>
+      )}
+
+      {more && (
+        <>
+          <div className="pt-report-kinds" role="radiogroup" aria-label="What are you sending?" data-field="report.kind">
+            {KINDS.map(x => (
+              <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} className="pt-report-kind" data-on={kind === x.id || undefined}
+                data-testid={`report-kind-${x.id}`} onClick={() => setKind(x.id)}>{x.label}</button>
+            ))}
+          </div>
+          {line}
+
+          <div className="pt-report-shot" data-state={shotState}>
+            {shotState === 'taking' && <span className="pt-report-wait"><Loader size={15} className="spin" /> Taking a screenshot of your screen…</span>}
+            {shotState === 'ready' && <img src={shot} alt="Screenshot of your screen that will be sent" />}
+            {shotState === 'failed' && <span className="pt-report-wait">{shotError}</span>}
+            {shotState === 'removed' && <span className="pt-report-wait">No screenshot of the screen will be sent.</span>}
+            <span className="pt-report-shot-actions">
+              {shotState !== 'taking' && <button type="button" className="pt-btn" onClick={() => void take()}><RotateCcw size={13} /> {shotState === 'ready' ? 'Retake' : 'Take screenshot'}</button>}
+              {shotState === 'ready' && <button type="button" className="pt-btn" onClick={() => { setShot(''); setShotState('removed'); }}><Trash2 size={13} /> Don’t send it</button>}
+            </span>
+          </div>
+
+          <div className="pt-report-voice" data-field="report.voice">
+            {voice === 'recording' ? (
+              <button type="button" className="pt-btn pt-btn-rec" onClick={stopVoice} data-testid="report-voice-stop">
+                <Square size={13} /> Stop recording · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+              </button>
+            ) : voice === 'writing' ? (
+              <span className="pt-report-wait"><Loader size={14} className="spin" /> Writing out what you said…</span>
+            ) : voiceNote ? (
+              <span className="pt-report-voice-row">
+                <audio controls src={voiceNote.url} preload="metadata" />
+                <button type="button" className="pt-btn" onClick={dropVoice}><Trash2 size={13} /> Remove</button>
+              </span>
+            ) : canRecord ? (
+              <button type="button" className="pt-btn" onClick={() => void startVoice()} disabled={voice === 'asking'} data-testid="report-voice">
+                <Mic size={14} /> {voice === 'asking' ? 'Allow the microphone…' : 'Record a voice note'}
+              </button>
+            ) : (
+              <small className="pt-report-note">This browser cannot record a voice note — please type the problem.</small>
+            )}
+            {voiceMsg && <small className="pt-report-note" role="status">{voiceMsg}</small>}
+          </div>
+
+          <div className="pt-report-own" data-field="report.pictures">
+            {own.map((src, i) => (
+              <span key={i} className="pt-report-thumb">
+                <img src={src} alt={`Your picture ${i + 1}`} />
+                <button type="button" aria-label={`Remove picture ${i + 1}`} onClick={() => setOwn(list => list.filter((_, j) => j !== i))}><X size={12} /></button>
+              </span>
+            ))}
+            {own.length < MAX_OWN && (
+              <button type="button" className="pt-btn" onClick={() => file.current?.click()}><ImagePlus size={14} /> Add your own screenshot</button>
+            )}
+            <input ref={file} type="file" accept="image/*" multiple hidden
+              onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(fs); }} />
+          </div>
+          <small className="pt-report-note">You can also paste a screenshot into the box. Please leave out passwords and patient details.</small>
+        </>
+      )}
 
       {error && <p className="pt-report-error" role="alert">{error.message}</p>}
 
       <div className="pt-report-foot">
         <button type="button" className="pt-btn" onClick={onClose} disabled={sending}>Cancel</button>
-        <button type="button" className="pt-btn pt-btn-primary" onClick={() => void send()} disabled={sending || shotState === 'taking' || voice === 'writing' || voice === 'asking'} data-testid="protron-report-send">
-          {sending ? <><Loader size={14} className="spin" /> Sending…</> : <><Send size={14} /> {kind === 'bug' ? 'Send report' : 'Send request'}</>}
+        {/* Only the folded view may send while the screenshot is still being
+            taken: it then goes without one rather than making them wait. */}
+        <button type="button" className="pt-btn pt-btn-primary" onClick={() => void send()} disabled={sending || (more && shotState === 'taking') || voice === 'writing' || voice === 'asking'} data-testid="protron-report-send">
+          {sending ? <><Loader size={14} className="spin" /> Sending…</> : <><Send size={14} /> {more ? (kind === 'bug' ? 'Send report' : 'Send request') : 'Submit'}</>}
         </button>
       </div>
+      {/* The owner's promise (2026-11-28); the worker's FIX_ETA says the same time. */}
+      <p className="pt-report-promise" data-testid="report-promise" data-short={!more || undefined}><Clock size={14} aria-hidden="true" />
+        {more
+          ? <span>It becomes a ticket you can follow from the Report button and by email. We start on it right away. Our technical team is always live, fixing problems and building new features for you — this is not a wait of days or months. Expect an update in about half an hour; at most it takes an hour or two.</span>
+          : <span>It becomes a ticket for our team. Expect an update in about half an hour.</span>}
+      </p>
     </div>
   );
 }

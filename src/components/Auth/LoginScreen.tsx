@@ -16,6 +16,7 @@ import AutopilotScene from '../shared/AutopilotScene';
 import WorksWith from '../shared/WorksWith';
 import { isWhiteLabelHost } from '../../services/hosts';
 import { pendingAppsumo } from '../AppSumo/pending';
+import { markAskBusiness } from '../../services/businessSetup';
 import './auth.css';
 
 /**
@@ -67,6 +68,19 @@ function GoogleG() {
  * not — but where both are possible the intent wins.
  */
 export type AuthIntent = 'signin' | 'signup';
+
+/**
+ * Somebody just made an account here: the app asks them the business-type
+ * questions once (Onboarding/BusinessSetup.tsx). Not a site-plan or AppSumo
+ * buyer — they already said what they came for, and their own next step
+ * opens straight away. Marked on the sign-up form's success rather than
+ * guessed from the account's age, so an account made any other way (a test,
+ * an invite, the owner's tools) is never interrupted.
+ */
+function markNewSignup(): void {
+  if (pendingPlan() || pendingAppsumo()) return;
+  markAskBusiness();
+}
 
 /**
  * "Sign in instantly" from the code email lands on /login with the address and
@@ -186,6 +200,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
     setBusy(true); setError('');
     const r = await googleStart(hint);
     if (!r.ok || !r.url) { setBusy(false); setError(r.error || 'Google sign-in is not available right now.'); return; }
+    if (mode === 'register') markNewSignup();
     /* `assign`, not `replace`: the browser's Back button is how somebody who
        changed their mind at Google's screen gets back to this form. */
     window.location.assign(r.url);
@@ -288,7 +303,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
         if (locked && regCode.length !== 6) { setError('Enter the six-digit code from your email.'); return; }
         const res = await register(email.trim(), password, name.trim(), regCode);
         if (res.needsCode) { setRegStep('code'); setNotice(res.message || 'Check your email for a six-digit code.'); setNoticeOk(true); return; }
-        if (res.ok) { onAuthed(); return; }
+        if (res.ok) { markNewSignup(); onAuthed(); return; }
         setError(res.error || 'Could not create the account.');
         return;
       }

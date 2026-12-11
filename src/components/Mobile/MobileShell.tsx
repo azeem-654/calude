@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bug, CalendarCheck, ChevronRight, Cloud, CloudOff, Crosshair, Home, ListChecks, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
 import { NAV_GROUPS, runsClients } from '../Layout/navModel';
+import { isHidden, BUSINESS_SETUP_EVENT } from '../../services/businessSetup';
 import { getSession, logout } from '../../services/auth';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../../services/theme';
 import { supportSummary, watchSupport, type SupportPulse } from '../../services/supportPulse';
@@ -136,17 +137,25 @@ function MenuSheet({ pathname, pulse, onClose, go }: { pathname: string; pulse: 
      hides. AI Prospecting is a lit button of its own on the desktop bar, not a
      row in any group, so the phone puts it under AI Autopilot (audit #24).
      Dashboard is Home on a phone; the row opens the full dashboard (#27). */
+  const [featuresTick, setFeaturesTick] = useState(0);
+  useEffect(() => {
+    const on = () => setFeaturesTick(n => n + 1);
+    window.addEventListener(BUSINESS_SETUP_EVENT, on);
+    return () => window.removeEventListener(BUSINESS_SETUP_EVENT, on);
+  }, []);
   const groups = useMemo(() => NAV_GROUPS.map(g => ({
     ...g,
     items: [
       ...g.items
         .filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isOwner))
         .filter(i => !(i.forAgencies && !runsClients(isOwner, getSession()?.user.accountId)))
+        .filter(i => !isHidden(i.path))
         .filter(i => i.path !== '/settings' && !(isOwner && OWNER_BLOCK.has(i.path)))
         .map(i => (i.path === '/' ? { ...i, path: '/?full=1', label: 'Full dashboard', icon: LayoutDashboard } : i)),
       ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: 'AI Prospecting', icon: Crosshair }] : []),
     ],
-  })).filter(g => g.items.length > 0), [isClient, isOwner]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- featuresTick: Settings → Features changed what is shown
+  })).filter(g => g.items.length > 0), [isClient, isOwner, featuresTick]);
 
   /* The help widget loads on its own after the page; the row waits for it
      rather than missing for the whole visit (audit #25). */

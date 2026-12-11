@@ -310,13 +310,12 @@ const RECIPES: Record<string, Recipe> = {
       await h.say('Adding a contact takes seconds');
       await h.fast(4);
       await h.click(btn(p, /^Add Contact$/));
-      await h.click(p.getByPlaceholder('John Smith'));
+      /* The quick Add customer form: a name, an email, Save. */
+      await h.click(p.locator('#qc-name'));
       await h.type('Jordan Example', 40);
-      await h.click(p.getByPlaceholder('john@example.com'));
+      await h.click(p.locator('#qc-email'));
       await h.type('jordan@northwind.example', 26);
-      await h.click(p.getByPlaceholder('Acme Inc.'));
-      await h.type('Northwind Studio', 30);
-      await h.click(p.getByRole('button', { name: /^Add Contact$/ }).locator('visible=true').last());
+      await h.click(p.locator('[role="dialog"]').getByRole('button', { name: 'Save', exact: true }));
       await h.pause(600);
       await h.fast(1);
 

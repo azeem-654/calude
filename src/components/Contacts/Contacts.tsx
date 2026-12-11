@@ -4,7 +4,7 @@ import AICampaignBadge from '../shared/AICampaignBadge';
 import { Users, Plus, Search, Mail, Phone, Trash2, Edit2, Filter, Download, Upload, Tag, X, Eye, Merge, Activity, UserCircle2, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { usePhone } from '../../services/phone';
 import { ProtronMark } from '../Protron/ProtronAvatar';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Header from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
 import {
@@ -58,6 +58,11 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
     website: initial?.website || '',
     assignedTo: initial?.assignedTo || '',
   });
+  /* A new contact starts with the three boxes people actually fill in; the
+     owner found the eleven-box form too much for "add Jane". The same `form`
+     state backs both views, so opening Advanced keeps what was typed. Editing
+     always shows everything — those fields may already hold values. */
+  const [advanced, setAdvanced] = useState(!!initial);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,13 +82,38 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
   const inp: React.CSSProperties = { width: '100%', padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxSizing: 'border-box' };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: 'clamp(18px, 5vw, 28px)', width: '560px', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
+    /* Above the corner cards (CornerHelp, z 890): the trial's welcome card sat
+       over this form's Save once Advanced made it taller. aria-modal also
+       hides the Report a problem pill while it is open. */
+    <div style={{ position: 'fixed', inset: 0, right: 'var(--pt-dock-w, 0px)', backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div role="dialog" aria-modal="true" aria-label={initial ? 'Edit contact' : 'Add customer'} style={{ backgroundColor: 'white', borderRadius: '16px', padding: 'clamp(18px, 5vw, 28px)', width: '560px', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', margin: 0 }}>{initial ? 'Edit Contact' : 'Add New Contact'}</h2>
+          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', margin: 0 }}>{initial ? 'Edit Contact' : 'Add customer'}</h2>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, padding: 6, display: 'flex', cursor: 'pointer' }}><X size={16} color="#64748b" /></button>
         </div>
         <form onSubmit={handleSubmit}>
+          {!advanced && (
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {[
+                { label: 'Name *', key: 'name', placeholder: 'Jane Smith', required: true, auto: 'name' },
+                { label: 'Email', key: 'email', placeholder: 'jane@example.com', type: 'email', auto: 'email' },
+                { label: 'Phone (optional)', key: 'phone', placeholder: '+1 (555) 000-0000', type: 'tel', auto: 'tel' },
+              ].map(({ label, key, placeholder, type, required, auto }, i) => (
+                <div key={key}>
+                  <label htmlFor={`qc-${key}`} style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>{label}</label>
+                  <input id={`qc-${key}`} data-field={key} required={required} type={type || 'text'} placeholder={placeholder}
+                    autoComplete={auto} autoFocus={i === 0}
+                    value={(form as Record<string, string>)[key] || ''}
+                    onChange={e => setForm(prev => ({ ...prev, [key]: e.target.value }))} style={inp} />
+                </div>
+              ))}
+              <button type="button" onClick={() => setAdvanced(true)} aria-expanded={false}
+                style={{ justifySelf: 'start', border: 'none', background: 'none', padding: 0, color: '#2563eb', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                Advanced options (company, status, tags, source…)
+              </button>
+            </div>
+          )}
+          {advanced && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '14px' }}>
             {[
               { label: 'Full Name *', key: 'name', placeholder: 'John Smith', required: true },
@@ -115,9 +145,10 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
               <input placeholder="VIP, Referral" value={form.tags} onChange={e => setForm(prev => ({ ...prev, tags: e.target.value }))} style={inp} />
             </div>
           </div>
+          )}
           <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
             <button type="button" onClick={onClose} style={{ padding: '9px 16px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', backgroundColor: 'white', color: '#374151' }}>Cancel</button>
-            <button type="submit" style={{ padding: '9px 16px', border: 'none', borderRadius: '9px', fontSize: '13px', cursor: 'pointer', backgroundColor: '#17191c', color: 'white', fontWeight: 600, boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>{initial ? 'Save Changes' : 'Add Contact'}</button>
+            <button type="submit" style={{ padding: '9px 16px', border: 'none', borderRadius: '9px', fontSize: '13px', cursor: 'pointer', backgroundColor: '#17191c', color: 'white', fontWeight: 600, boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>{initial ? 'Save Changes' : 'Save'}</button>
           </div>
         </form>
       </div>
@@ -164,6 +195,8 @@ export default function Contacts() {
   const { contacts, addContact, updateContact, deleteContact, bulkImportContacts, addNotification, customFieldDefs, addCustomFieldDefs, pipelines, updatePipeline, appointments, updateAppointment } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  /* `?add=1` opens the quick Add customer form — the top bar's "+" menu
+     links here so adding one person is one tap from anywhere. */
   const [showModal, setShowModal] = useState(false);
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [profileContact, setProfileContact] = useState<Contact | null>(null);
@@ -199,6 +232,18 @@ export default function Contacts() {
   /* ── Part 5: lists, merge, ownership ── */
   const actor = useMemo(() => currentActor(), []);
   const navigate = useNavigate();
+  const location = useLocation();
+  // An effect rather than the initial state: the "+" menu can be used while
+  // Contacts is already open, which re-renders without remounting. The flag
+  // is dropped from the address once read so a refresh does not reopen it.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('add') !== '1') return;
+    setShowModal(true);
+    q.delete('add');
+    const rest = q.toString();
+    navigate(location.pathname + (rest ? `?${rest}` : ''), { replace: true });
+  }, [location.search, location.pathname, navigate]);
   /* A phone gets cards, not a fourteen-column table (mobile audit 2026-12-03,
      #8/#9: 1 of 15 columns showed and the row actions were off-screen), and
      the filters and tools fold behind one button (#11). */

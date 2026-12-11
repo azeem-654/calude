@@ -370,3 +370,36 @@ checks every template key exists.
   latter scrolled to the domains bought here), `sms` SMS — every old link
   lands right. The menu lost "Email Deliverability" and "Domains & Email";
   Protron's `SETTINGS_TABS` names the tabs as "Email & SMS → …".
+
+## 2026-12-11 — business type, Features, quick Add customer
+
+- **The sign-up questions** (`Onboarding/BusinessSetup.tsx`, mounted in
+  App.tsx): first and last name, business name, **What kind of business?**
+  (seven, one tap) and **What first?** (up to two). Asked only after the
+  sign-up form succeeds in this browser (`LoginScreen` `markNewSignup` →
+  `pc_ask_business`, a day), never for a site-plan or AppSumo buyer, a client
+  login, the install owner or a white-label host, and not over
+  `/autopilot?new|plan` or `/appsumo`. An account made any other way (tests,
+  invites, the API) is never asked. Skip keeps everything and is not asked
+  again. The name goes to `crm_profile` (which `greetingName`/`accountName`
+  now read first) and the workspace's `contactName`; the type, as words, to
+  its `industry` unless the site's `?industry=` already set one.
+- **Which modules the menus show**: `services/businessSetup.ts`,
+  `crm_business_setup` (per workspace, synced). `START_HIDDEN` per type minus
+  what the goals need (`GOAL_SHOWS`); `ALWAYS_SHOWN` (Dashboard, AI
+  Autopilot, Contacts, Inbox, Settings, Billing) can never be hidden. Hidden
+  means out of the top bar, "More" and the phone Menu only (`isHidden` in
+  TopNav and MobileShell): search still finds it, the address works, and
+  opening it by any route puts it back (`revealPath`, TopNav). No record =
+  everything shown, so existing accounts are untouched. "Agency" makes
+  `runsClients` true (the agency screens show before the first client).
+- **Settings → Features** (`?tab=features`, `FeaturesPanel.tsx`): a switch per
+  module the login could see, the kind of business with "Use its starting
+  set", and "Show everything".
+- **Quick Add customer**: Contacts' add form opens on Name, Email, Phone
+  (`#qc-*`) and Save; "Advanced options" shows the full form with what was
+  typed kept (one `form` state). Editing always shows the full form. The
+  top bar's "+" → **Add customer** is `/contacts?add=1` (read by an effect, so
+  it works while Contacts is open; the flag is cleared). The dialog is
+  `aria-modal`, z 1000 (above the corner cards' 890) and clear of the docked
+  Protron panel (`right: var(--pt-dock-w)`).

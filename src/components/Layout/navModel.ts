@@ -18,6 +18,7 @@
 import { loadSubAccounts } from '../../services/tenancy';
 import { featureReady } from '../../services/features';
 import { canJoinAffiliate } from '../../services/nativeApp';
+import { saidAgency } from '../../services/businessSetup';
 import {
   MessageSquare,
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
@@ -72,6 +73,9 @@ export interface NavItem {
     owner always; anybody else once they run a workspace besides their own. */
 export function runsClients(isOwner: boolean, ownAccountId: string | null | undefined): boolean {
   if (isOwner) return true;
+  /* Said "Agency" at sign-up (services/businessSetup.ts): they came to run
+     clients, so the screens for it are there before the first client is. */
+  if (saidAgency()) return true;
   /* The caller passes its own id: this file is loaded by Protron's action
      registry and its tests, which must not pull the session module in. */
   const own = ownAccountId ?? '';

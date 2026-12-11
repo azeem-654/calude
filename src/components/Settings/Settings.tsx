@@ -1,8 +1,9 @@
+import FeaturesPanel from './FeaturesPanel';
 import { useState, useEffect, useRef } from 'react';
 import ProtronChrome from './ProtronChrome';
 import { featureReady } from '../../services/features';
 import type { ReactNode, ReactElement } from 'react';
-import { User, Bell, Shield, CreditCard, Globe, Palette, Save, Mail, MessageSquare, CheckCircle, XCircle, Loader, Eye, EyeOff, RefreshCw, Send, Phone, Zap, Inbox, ChevronRight, FlaskConical, Flame, Clock, TrendingUp, Sliders, Play, Square, Users, ShieldCheck, Server, Activity, KeyRound, Webhook } from 'lucide-react';
+import { User, Bell, Shield, CreditCard, Globe, Palette, Save, Mail, MessageSquare, CheckCircle, XCircle, Loader, Eye, EyeOff, RefreshCw, Send, Phone, Zap, Inbox, ChevronRight, FlaskConical, Flame, Clock, TrendingUp, Sliders, Play, Square, Users, ShieldCheck, Server, Activity, KeyRound, Webhook, ToggleRight } from 'lucide-react';
 import Header from '../Layout/Header';
 import TeamPermissions from './TeamPermissions';
 import Deliverability from './Deliverability';
@@ -936,6 +937,8 @@ function DigitalSetupTab() {
 const tabs = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'email-sms', label: 'Email & SMS', icon: Mail },
+  /* Which modules the menus show (FeaturesPanel.tsx, services/businessSetup.ts). */
+  { id: 'features', label: 'Features', icon: ToggleRight },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'api-validation', label: 'API Validation', icon: FlaskConical },
   { id: 'integrations', label: 'Integrations', icon: Globe },
@@ -1172,6 +1175,7 @@ export default function Settings() {
           )}
 
           {activeTab === 'webhooks' && <WebhooksPanel />}
+          {activeTab === 'features' && <FeaturesPanel onSaved={msg => addNotification(msg)} />}
 
           {activeTab === 'integrations' && (
             <>

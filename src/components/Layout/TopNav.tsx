@@ -19,6 +19,7 @@ import { watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { loadSubAccounts, activeAccount, switchAccount, activeBranding } from '../../services/tenancy';
 import { getSession, logout } from '../../services/auth';
 import { accountName } from '../../services/greetingName';
+import { isHidden, revealPath, BUSINESS_SETUP_EVENT } from '../../services/businessSetup';
 import { enterApp, getTheme, leaveApp, toggleTheme } from '../../services/theme';
 import { LogoMark } from '../shared/Logo';
 import AiBloom from '../shared/AiBloom';
@@ -58,6 +59,16 @@ export default function TopNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const currentGroup = activeGroupId(location.pathname);
+  /* The menus re-read which modules are shown when Settings → Features or
+     the sign-up questions change them; a module opened by a link comes back
+     onto the menu (services/businessSetup.ts, "hidden is never removed"). */
+  const [, setFeaturesTick] = useState(0);
+  useEffect(() => {
+    const on = () => setFeaturesTick(n => n + 1);
+    window.addEventListener(BUSINESS_SETUP_EVENT, on);
+    return () => window.removeEventListener(BUSINESS_SETUP_EVENT, on);
+  }, []);
+  useEffect(() => { revealPath(location.pathname); }, [location.pathname]);
   const here = `${location.pathname}${location.search}`;
   const openId = openGroup?.where === here ? openGroup.id : null;
   const openPanel = (id: string | null) => setOpenGroup(id ? { id, where: here } : null);
@@ -355,7 +366,10 @@ export default function TopNav() {
           const items = group.items
             .filter(i => !(i.agencyOnly && isClient))
             .filter(i => !(i.ownerOnly && !isInstallOwner))
-            .filter(i => !(i.forAgencies && !agencyWork));
+            .filter(i => !(i.forAgencies && !agencyWork))
+            /* Switched off in Settings → Features, or never on for this kind
+               of business (services/businessSetup.ts). Search still finds it. */
+            .filter(i => !isHidden(i.path));
           if (items.length === 0) return null;
           /* AI Prospecting has a pill of its own beside AI Autopilot, so the
              Customers pill is not lit as well while it is open. */
@@ -551,7 +565,7 @@ export default function TopNav() {
         {(() => {
           const folded = NAV_GROUPS
             .filter(g => g.id !== 'home' && g.id !== 'autopilot')
-            .map(g => ({ ...g, items: g.items.filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isInstallOwner)).filter(i => !(i.forAgencies && !agencyWork)) }))
+            .map(g => ({ ...g, items: g.items.filter(i => !(i.agencyOnly && isClient)).filter(i => !(i.ownerOnly && !isInstallOwner)).filter(i => !(i.forAgencies && !agencyWork)).filter(i => !isHidden(i.path)) }))
             .filter(g => g.items.length > 0 || g.path);
           const open = openId === 'more';
           const on = folded.some(g => g.id === currentGroup) && !onProspecting;
@@ -771,7 +785,7 @@ function QuickCreate() {
     { label: 'New AI Autopilot business workspace', desc: 'Describe it in a sentence', to: '/autopilot?new=1', icon: Sparkles },
     { label: 'Find prospects', desc: 'AI Prospecting, live', to: '/prospecting', icon: Crosshair },
     { label: 'New email campaign', desc: 'Write, schedule and send', to: '/marketing?new=campaign', icon: Send },
-    { label: 'Contacts', desc: 'Add or import people', to: '/contacts', icon: Users },
+    { label: 'Add customer', desc: 'Name and email, that is all', to: '/contacts?add=1', icon: Users },
     { label: 'Calendar', desc: 'Book a meeting', to: '/calendar', icon: CalIcon },
   ];
   return (

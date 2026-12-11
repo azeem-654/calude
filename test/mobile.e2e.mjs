@@ -91,9 +91,11 @@ async function seed(who) {
   await go(page, '/contacts');
   for (const n of ['TEST Alpha Person', 'TEST Bravo Longname Withaveryverylongsurname', 'TEST Charlie']) {
     await page.getByRole('button', { name: 'Add Contact' }).first().click();
-    await page.getByPlaceholder('John Smith').fill(n);
-    await page.getByPlaceholder('john@example.com').fill(`${n.split(' ')[1].toLowerCase()}@example.com`);
-    await page.getByPlaceholder('+1 (555) 000-0000').fill('+1 555 010 2030');
+    /* The quick Add customer form first (name, email, phone); the company is under Advanced options. */
+    await page.locator('#qc-name').fill(n);
+    await page.locator('#qc-email').fill(`${n.split(' ')[1].toLowerCase()}@example.com`);
+    await page.locator('#qc-phone').fill('+1 555 010 2030');
+    await page.getByRole('button', { name: /Advanced options/ }).click();
     await page.getByPlaceholder('Acme Inc.').fill('TEST Company, With A Comma And A Long Name Inc');
     await page.locator('form button[type="submit"]').click();
     await page.waitForTimeout(400);
