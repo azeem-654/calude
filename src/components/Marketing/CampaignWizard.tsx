@@ -1,4 +1,4 @@
-import { activeAccount } from '../../services/tenancy';
+import { activeAccount, templateBusinessName } from '../../services/tenancy';
 import { cachedMailboxes, hasSendRoute } from '../../services/mailboxStore';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -1964,10 +1964,14 @@ function StepReview({ state, counts, contacts, listAudience, listName, onLaunch 
    nobody here makes (audit E6-9: "TaskFlow… Summer Product Launch 2025"). */
 function briefExample(): string {
   const a = activeAccount();
-  const biz = (a?.businessName || a?.name || '').trim();
+  /* templateBusinessName answers "Your Business" for the default "My workspace"
+     label, which read as "A spring offer from My workspace" (build-4 audit):
+     with no real name the example names nobody. */
+  const own = templateBusinessName();
+  const biz = own === 'Your Business' ? '' : own;
   const trade = (a?.industry || '').trim().toLowerCase();
-  const who = biz || (trade ? `our ${trade} business` : 'us');
-  return `e.g. A spring offer from ${who}: 10% off any job booked before the end of the month, for customers who have used us before.`;
+  const who = biz ? ` from ${biz}` : trade ? ` from our ${trade} business` : '';
+  return `e.g. A spring offer${who}: 10% off any job booked before the end of the month, for customers who have used us before.`;
 }
 
 export default function CampaignWizard({ contacts, onClose, onAdd, editCampaign, initialListId }: {

@@ -77,14 +77,17 @@ export default function SiteFunnel() {
         </div>
       </div>
       <p style={{ margin: '6px 0 12px', fontSize: 13, color: MUTED, lineHeight: 1.55 }}>
-        Different people at each step of protectedcentral.com → Find my solution → sign-up → first output. Each percentage is the share of the step above it.
+        Different people at each step of protectedcentral.com → Find my solution → sign-up → first output. Each percentage is the share of the step above it; a step with more people than the one above (people can sign up without the plan questions) shows none.
       </p>
       {error && <p role="alert" style={{ color: '#991b1b', fontSize: 13.5 }}>{error}</p>}
       {!data && !error && <p style={{ color: MUTED, fontSize: 13.5, display: 'flex', gap: 6, alignItems: 'center' }}><Loader size={14} className="spin" /> Reading…</p>}
       {data && (
         <div style={{ display: 'grid', gap: 6 }} data-testid="site-funnel">
           {data.steps.map(s => {
-            const share = SIDE.has(s.event) || !prev ? '' : `${Math.round((s.visitors / Math.max(1, prev)) * 100)}%`;
+            /* People join part-way (a sign-up from the menu never saw the plan
+               questions), so a step can hold more than the one above; a share
+               over 100% ("Opened sign-up 560%", build-4 audit) measured nothing. */
+            const share = SIDE.has(s.event) || !prev || s.visitors > prev ? '' : `${Math.round((s.visitors / prev) * 100)}%`;
             if (!SIDE.has(s.event)) prev = s.visitors;
             return (
               <div key={s.event} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(80px, 2fr) 56px 46px', gap: 10, alignItems: 'center', fontSize: 13 }}>
