@@ -264,7 +264,9 @@ export default function ContactProfile({ contact, onClose }: Props) {
   const BAR_H = 65;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 400, display: 'flex', backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
+    /* right: clear of the docked Protron panel, which covered "Close contact"
+       at 1024 wide (test:mobile, owner at 1024×768). */
+    <div style={{ position: 'fixed', inset: 0, right: 'var(--pt-dock-w, 0px)', zIndex: 400, display: 'flex', backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={contact.name} data-testid="contact-panel"
         style={phone
           ? { width: '100%', height: '100%', backgroundColor: 'white', display: 'block', overflowY: 'auto', overscrollBehavior: 'contain' }
