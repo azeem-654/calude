@@ -234,7 +234,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
   const isEditor = location.pathname.startsWith('/social-creator/editor');
 
   /* The Trust Center is public on every host, signed in or not. */
-  if (['/security', '/changelog', '/privacy', '/refund-policy', '/cookie-policy', '/terms-of-service', '/affiliate-terms', '/growth-service-terms', '/pricing', '/appsumo'].includes(location.pathname)) {
+  if (['/security', '/changelog', '/privacy', '/delete-account', '/refund-policy', '/cookie-policy', '/terms-of-service', '/affiliate-terms', '/growth-service-terms', '/pricing', '/appsumo'].includes(location.pathname)) {
     return (
       <Routes>
         <Route path="/pricing" element={<PricingPage />} />
@@ -244,6 +244,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
         <Route path="/security" element={<TrustCenter />} />
         <Route path="/changelog" element={<Changelog />} />
         <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+        <Route path="/delete-account" element={<LegalPage doc="deletion" />} />
         <Route path="/refund-policy" element={<LegalPage doc="refunds" />} />
         <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
         <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
@@ -413,6 +414,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/security" element={<TrustCenter />} />
           <Route path="/changelog" element={<Changelog />} />
           <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/delete-account" element={<LegalPage doc="deletion" />} />
           <Route path="/refund-policy" element={<LegalPage doc="refunds" />} />
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
@@ -769,6 +771,7 @@ function AppTrees() {
           <Route path="/security" element={<TrustCenter />} />
           <Route path="/changelog" element={<Changelog />} />
           <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/delete-account" element={<LegalPage doc="deletion" />} />
           <Route path="/refund-policy" element={<LegalPage doc="refunds" />} />
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
@@ -822,6 +825,7 @@ function AppTrees() {
           <Route path="/security" element={<TrustCenter />} />
           <Route path="/changelog" element={<Changelog />} />
           <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/delete-account" element={<LegalPage doc="deletion" />} />
           <Route path="/refund-policy" element={<LegalPage doc="refunds" />} />
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />

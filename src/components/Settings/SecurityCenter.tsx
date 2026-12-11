@@ -25,7 +25,7 @@ import {
   beginTwoStep, deleteAccount, disableTwoStep, enableTwoStep, exportWorkspace, fetchSecurity, revokeOtherSessions,
   revokeSession, EVENT_LABEL, type SecurityOverview,
 } from '../../services/security';
-import { logout } from '../../services/auth';
+import { logout, signedOutAfterDelete } from '../../services/auth';
 
 const CARD: React.CSSProperties = {
   backgroundColor: 'white', borderRadius: 18, border: '1px solid #e6e9f0',
@@ -411,13 +411,17 @@ export default function SecurityCenter() {
                 <input value={delText} onChange={e => setDelText(e.target.value)} placeholder="DELETE" aria-label="Type DELETE" name="confirm-delete-word" autoComplete="off" autoCapitalize="characters" spellCheck={false} data-lpignore="true" data-1p-ignore="" style={{ ...INPUT, width: 120 }} />
                 {ov.account.passwordSet && <input value={delPw} onChange={e => setDelPw(e.target.value)} type="password" placeholder="Password" aria-label="Password" style={{ ...INPUT, width: 170 }} />}
                 {ov.account.mfaEnabled && <input value={delCode} onChange={e => setDelCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" aria-label="Code" style={{ ...INPUT, width: 130 }} />}
-                <button type="button" style={{ ...BTN, background: '#b91c1c', color: '#fff', borderColor: '#b91c1c' }} disabled={delText !== 'DELETE' || busy === 'delete'} onClick={async () => {
+                {/* Grey until DELETE is typed: the red one looked pressable while disabled (build-4 audit, screen 12). */}
+                <button type="button" style={delText !== 'DELETE' || busy === 'delete'
+                  ? { ...BTN, background: '#f1f5f9', color: '#94a3b8', borderColor: '#e2e8f0', cursor: 'not-allowed' }
+                  : { ...BTN, background: '#b91c1c', color: '#fff', borderColor: '#b91c1c' }} disabled={delText !== 'DELETE' || busy === 'delete'} onClick={async () => {
                   setBusy('delete');
                   const r = await deleteAccount(delPw, delCode);
                   setBusy('');
                   if (!r.ok) { setMsg({ ok: false, text: r.data.error ?? 'Could not delete the account.' }); return; }
-                  void logout();
-                  window.location.href = import.meta.env.BASE_URL || '/';
+                  signedOutAfterDelete();
+                  /* The sign-in page on every host, where the notice is said (a signed-out "/" is the site on some). */
+                  window.location.href = `${(import.meta.env.BASE_URL || '/').replace(/\/$/, '')}/login`;
                 }}>Delete permanently</button>
                 <button type="button" style={BTN} onClick={() => { setDelOpen(false); setDelText(''); setDelPw(''); setDelCode(''); }}><X size={14} /> Cancel</button>
               </div>

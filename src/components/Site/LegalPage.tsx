@@ -7,7 +7,7 @@
  * (PolicyPage), with a contents list and anchored sections so a support reply
  * can link to one. The words are in legalText.ts.
  */
-import { AFFILIATE_TERMS, COOKIES, GROWTH_TERMS, GROWTH_TERMS_UPDATED, LEGAL_UPDATED, PRIVACY, PRIVACY_CONTACT, REFUNDS, REFUNDS_UPDATED, TERMS, type LegalSection } from './legalText';
+import { AFFILIATE_TERMS, COOKIES, DELETE_ACCOUNT, DELETE_ACCOUNT_UPDATED, GROWTH_TERMS, GROWTH_TERMS_UPDATED, LEGAL_UPDATED, PRIVACY, PRIVACY_CONTACT, REFUNDS, REFUNDS_UPDATED, TERMS, type LegalSection } from './legalText';
 import { usePageTitle } from '../../services/pageTitle';
 
 const INK = '#17191c';
@@ -21,6 +21,8 @@ const DOCS = {
   growth: { title: 'Growth Service Terms', sections: GROWTH_TERMS, updated: GROWTH_TERMS_UPDATED },
   refunds: { title: 'Refund Policy', sections: REFUNDS, updated: REFUNDS_UPDATED },
   cookies: { title: 'Cookie Policy', sections: COOKIES, updated: REFUNDS_UPDATED },
+  /* Google Play's "Delete account URL" (legalText.ts, DELETE_ACCOUNT). */
+  deletion: { title: 'Delete your account', sections: DELETE_ACCOUNT, updated: DELETE_ACCOUNT_UPDATED },
 } satisfies Record<string, { title: string; sections: LegalSection[]; updated: string }>;
 
 export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
@@ -46,7 +48,7 @@ export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: INK }}>
               <span style={{ color: MUTED, fontWeight: 700 }}>{n + 1}.</span> {s.title}
             </h2>
-            {s.body.map((p, i) => <p key={i} style={{ margin: '10px 0 0', fontSize: 14, color: '#374151', lineHeight: 1.75 }}>{p}</p>)}
+            {s.body.map((p, i) => <p key={i} style={{ margin: '10px 0 0', fontSize: 14, color: '#374151', lineHeight: 1.75 }}>{linked(p)}</p>)}
             {s.list && (
               <ul style={{ margin: '10px 0 0', paddingLeft: 22, display: 'grid', gap: 6 }}>
                 {s.list.map(li => <li key={li} style={{ fontSize: 14, color: '#374151', lineHeight: 1.7 }}>{li}</li>)}
@@ -58,6 +60,7 @@ export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
         <p style={{ margin: '32px 0 0', paddingTop: 18, borderTop: `1px solid ${LINE}`, fontSize: 13, color: MUTED, lineHeight: 1.7 }}>
           Contact: <a href={`mailto:${PRIVACY_CONTACT}`} style={{ color: '#4c39d1' }}>{PRIVACY_CONTACT}</a>
           {' · '}<a href="/privacy" style={{ color: '#4c39d1' }}>Privacy Policy</a>
+          {' · '}<a href="/delete-account" style={{ color: '#4c39d1' }}>Delete your account</a>
           {' · '}<a href="/terms-of-service" style={{ color: '#4c39d1' }}>Terms of Service</a>
           {' · '}<a href="/terms" style={{ color: '#4c39d1' }}>Acceptable Use</a>
           {' · '}<a href="/refund-policy" style={{ color: '#4c39d1' }}>Refund Policy</a>
@@ -67,4 +70,12 @@ export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
       </article>
     </div>
   );
+}
+
+/* The one address the policies mention in running text, made a link. */
+const DELETE_ADDR = 'protectedcentral.com/delete-account';
+function linked(p: string): React.ReactNode {
+  const at = p.indexOf(DELETE_ADDR);
+  if (at < 0) return p;
+  return <>{p.slice(0, at)}<a href="/delete-account" style={{ color: '#4c39d1' }}>{DELETE_ADDR}</a>{p.slice(at + DELETE_ADDR.length)}</>;
 }

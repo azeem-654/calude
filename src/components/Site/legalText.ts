@@ -118,7 +118,7 @@ export const PRIVACY: LegalSection[] = [
   {
     id: 'rights', title: 'Your choices and rights',
     body: [
-      'In Settings → Security & Privacy you can download your workspace information, see and sign out the devices signed in to your account, and delete your account together with every workspace you own. You can disconnect any connected service where you set it up.',
+      'In Settings → Security & Privacy you can download your workspace information, see and sign out the devices signed in to your account, and delete your account together with every workspace you own. You can disconnect any connected service where you set it up. The steps for deleting your account, and what is kept afterwards, are at protectedcentral.com/delete-account.',
       `Depending on where you live, you may also have the right to ask what we hold about you, to correct it, to object to or restrict its use, or to complain to a data-protection authority. Email ${PRIVACY_CONTACT} and we will respond within one month.`,
     ],
   },
@@ -475,6 +475,78 @@ export const COOKIES: LegalSection[] = [
     id: 'control', title: 'Your choices',
     body: [
       'Because these cookies are needed to sign in, there is no switch to turn them off inside the app; blocking them in your browser means you cannot stay signed in. You can delete them at any time in your browser\'s settings.',
+    ],
+  },
+];
+
+/*
+ * /delete-account — the page Google Play's Data safety form links to (its
+ * "Delete account URL"; build-4 audit, the Play section). Play wants the
+ * steps, what is deleted and what is kept and for how long, on a page anyone
+ * can open without signing in. Every line is what the code does:
+ * routes/security.ts `delete_account` (a team member's login and Protron
+ * threads; an owner's every workspace through lib/closeWorkspace.ts, which
+ * deletes every table keyed by the workspace, its stored files included, and
+ * keeps the rows named in its KEEP set), and the clean-up periods in the
+ * Privacy Policy's "How long we keep it". Change one, change this.
+ */
+export const DELETE_ACCOUNT_UPDATED = '11 December 2026';
+export const DELETE_ACCOUNT: LegalSection[] = [
+  {
+    id: 'steps', title: 'How to delete your account',
+    body: [
+      'You can delete your Protected Central account yourself, at any time, on the website or in the Protected Central app:',
+    ],
+    list: [
+      'Sign in at app.protectedcentral.com, or open the Protected Central app.',
+      'Open Settings → Security & Privacy. In the app, tap Menu, then Settings, then Security & Privacy.',
+      'If you want a copy of your information first, press Download beside "Export this workspace".',
+      'Under "Delete your account", press Delete…, type DELETE, enter your password (and a code from your authenticator app if you use 2-step sign-in), and press Delete permanently.',
+    ],
+  },
+  {
+    id: 'cannot-sign-in', title: 'If you cannot sign in',
+    body: [
+      `Email ${PRIVACY_CONTACT} from the address your account uses and ask for it to be deleted. We check that the request comes from the account holder and delete the account within one month.`,
+    ],
+  },
+  {
+    id: 'deleted', title: 'What is deleted',
+    body: [
+      'Deleting is immediate and cannot be undone. If you own your account, it removes your sign-in and every workspace you own, with everything in them:',
+    ],
+    list: [
+      'contacts, deals, tasks, notes and imported lists;',
+      'emails, campaigns, chats, tickets, forms and their answers, and bookings;',
+      'designs, videos, pictures and other files you uploaded or made here (a very large workspace\'s files can take a few minutes more to clear);',
+      'connected mailboxes, calendars, payment and other service connections, and the passwords and keys saved for them;',
+      'your workspaces\' email delivery logs, automation logs and security activity.',
+    ],
+  },
+  {
+    id: 'team', title: 'If you are a team member',
+    body: [
+      'If you joined someone else\'s workspace, deleting your account removes your sign-in and your conversations with Protron, the assistant. The workspace and its information belong to its owner and stay with them.',
+    ],
+  },
+  {
+    id: 'kept', title: 'What is kept, and for how long',
+    body: [
+      'A few records are kept after deletion, because the law or the safety of the service needs them:',
+    ],
+    list: [
+      'A record that the account was deleted — the email address, the time, and the network address and device it was done from — in our security log. Security records are deleted after 180 days.',
+      'Billing records, such as invoices and payments for a plan, for as long as tax law requires.',
+      'Records of domains or set-up services bought through the app, which we need to account for what was bought.',
+      'Records of content our moderation refused to send or publish.',
+      'For medical billing customers only: the log of who opened which claim, which the US HIPAA rules ask us to keep for six years. It holds claim numbers, not patient details.',
+      'Database restore points held by our hosting provider for recovery from a fault. They are replaced as they age and are gone within 30 days.',
+    ],
+  },
+  {
+    id: 'retention', title: 'How long logs are kept for everyone',
+    body: [
+      'Even for accounts that are not deleted, operational logs are removed automatically: security activity after 180 days, email delivery logs after 30 days, and automation step logs after 14 days. The Privacy Policy explains everything we handle and why.',
     ],
   },
 ];

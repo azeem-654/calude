@@ -259,6 +259,21 @@ export async function checkSession(): Promise<'ok' | 'ended' | 'unknown'> {
   return 'unknown';
 }
 
+/**
+ * The account was just deleted (Settings → Security & Privacy). Leave nothing
+ * of it in this browser — including the "Continue as …" offer, which still
+ * named the deleted account — and say why the sign-in page is showing, rather
+ * than "Your session ended" (build-4 audit). No logout call and no last save:
+ * there is no account left on the server to save to.
+ */
+export function signedOutAfterDelete() {
+  setSession(null);
+  try { forgetLocalWorkspaces(); } catch { /* storage off */ }
+  forgetSupportTraces();
+  forgetSignIn();
+  try { sessionStorage.setItem(SIGNED_OUT_REASON, 'Your account has been deleted.'); } catch { /* storage off */ }
+}
+
 /* ── Bootstrap: create the first (agency) owner ── */
 /**
  * Create an ordinary account on an install that already has an owner.

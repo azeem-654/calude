@@ -75,6 +75,7 @@ export const PUBLIC_HEADS: Record<string, PageHead> = {
   '/security': { title: 'Security — Protected Central', description: 'How Protected Central protects accounts and data: sign-in, encryption of stored credentials, tenancy, backups and how to report a vulnerability.' },
   '/changelog': { title: 'Changelog — Protected Central', description: 'What has changed in Protected Central, newest first.' },
   '/privacy': { title: 'Privacy Policy — Protected Central', description: 'What personal information Protected Central handles, why, who else processes it, how long it is kept and the choices you have.' },
+  '/delete-account': { title: 'Delete your account — Protected Central', description: 'How to delete a Protected Central account, what is deleted, and what is kept afterwards and for how long.' },
   '/refund-policy': { title: 'Refund Policy — Protected Central', description: 'Refunds for Protected Central plans bought in the app and through AppSumo, and what a refund changes on your account.' },
   '/cookie-policy': { title: 'Cookie Policy — Protected Central', description: 'The cookies Protected Central sets, what each one is for, and how long it lasts.' },
   '/terms-of-service': { title: 'Terms of Service — Protected Central', description: 'The terms for using Protected Central.' },
