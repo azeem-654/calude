@@ -74,8 +74,10 @@ The owner said "build them all at once". All three are on `staging`; details in
 - Existing accounts are not asked and keep everything. Accounts made by tests,
   invites or the API are not asked either (only the sign-up form marks a
   browser). Site-plan and AppSumo buyers are not asked: they already chose.
-- Not done from the plan: per-type words and defaults (booking default,
-  contact fields) — the plan's "second step".
+- **Second step, built (third session)**: per-type words and defaults —
+  Contacts says patients / clients / customers, the quick Add form gains
+  Address or Company, and an untouched booking page starts as that business's
+  appointment (`docs/claude/app-ui.md`).
 
 ### B. Quick "Add customer"
 - Contacts → Add opens **Name, Email, Phone (optional), Save**. **Advanced

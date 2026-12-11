@@ -4,19 +4,23 @@
  * its address, its data and search all stay (services/businessSetup.ts).
  *
  * The business type is here too, so somebody who skipped the sign-up
- * questions, or answered them wrong, can start from a type's set later.
+ * questions, or answered them wrong, can start from a type's set later —
+ * its menus, its word for the people they serve, and (if untouched) its
+ * booking page.
  */
 import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { NAV_GROUPS, runsClients } from '../Layout/navModel';
 import { getSession } from '../../services/auth';
 import {
-  ALWAYS_SHOWN, BUSINESS_SETUP_EVENT, BUSINESS_TYPES, defaultHidden, loadBusinessSetup, saveBusinessSetup, setHidden,
+  ALWAYS_SHOWN, BUSINESS_SETUP_EVENT, BUSINESS_TYPES, defaultHidden, loadBusinessSetup, saveBusinessSetup, setHidden, bookingDefaultsFor,
   type BusinessType,
 } from '../../services/businessSetup';
+import { useApp } from '../../context/AppContext';
 
 export default function FeaturesPanel({ onSaved }: { onSaved: (msg: string) => void }) {
   const [, setTick] = useState(0);
+  const { schedule, updateSchedule } = useApp();
   useEffect(() => {
     const on = () => setTick(n => n + 1);
     window.addEventListener(BUSINESS_SETUP_EVENT, on);
@@ -42,7 +46,11 @@ export default function FeaturesPanel({ onSaved }: { onSaved: (msg: string) => v
     if (!type) return;
     const goals = setup?.goals ?? [];
     saveBusinessSetup({ businessType: type, goals, hidden: defaultHidden(type, goals), at: new Date().toISOString() });
-    onSaved(`Menus set for ${BUSINESS_TYPES.find(t => t.id === type)?.label.toLowerCase() ?? 'your business'}.`);
+    /* Same rule as the sign-up questions: the booking page follows only while
+       nobody has changed it, so this never overwrites a page they made. */
+    const booking = bookingDefaultsFor(type, schedule);
+    if (booking) updateSchedule(booking);
+    onSaved(`Menus${booking ? ', words and booking page' : ' and words'} set for ${BUSINESS_TYPES.find(t => t.id === type)?.label.toLowerCase() ?? 'your business'}.`);
   };
   const showAll = () => {
     saveBusinessSetup({ ...(setup ?? { businessType: '', goals: [], at: '' }), hidden: [], at: new Date().toISOString() });
@@ -73,6 +81,9 @@ export default function FeaturesPanel({ onSaved }: { onSaved: (msg: string) => v
             <RotateCcw size={13} /> Show everything
           </button>
         </div>
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
+          The kind of business also sets what Contacts calls the people you serve (patients, clients or customers) and, if you have not changed it yet, your booking page's starting appointment.
+        </p>
       </div>
 
       {groups.map(g => (

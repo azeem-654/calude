@@ -396,6 +396,21 @@ checks every template key exists.
 - **Settings → Features** (`?tab=features`, `FeaturesPanel.tsx`): a switch per
   module the login could see, the kind of business with "Use its starting
   set", and "Show everything".
+- **Words and defaults per kind of business** (`BUSINESS_PROFILES` in
+  `businessSetup.ts`, read through `services/useBusinessWords.ts`): Contacts
+  calls the people patients (health), clients (beauty, professional, agency)
+  or customers (home services, shop) — the subtitle, both Add buttons, the
+  form's title and the "+" menu item. The menu entry stays **Contacts** so
+  search, Protron and help keep one name. The quick Add form gains one box
+  that business always asks: Address (home services) or Company
+  (professional, agency). The booking page takes that type's starting
+  appointment (home services "Free estimate", 60 min, at your address;
+  health 30 min; beauty 45 min; professional "Consultation"; agency
+  "Strategy call"; shop none) **only while it is still the stock "30 Minute
+  Meeting"** (`bookingDefaultsFor`) — at the sign-up questions and at
+  Features' "Use its starting set", which never overwrites a page they made.
+  No type (old accounts, Skip, "Something else") keeps today's exact words,
+  which `test:mobile` and the site clips click by name.
 - **Quick Add customer**: Contacts' add form opens on Name, Email, Phone
   (`#qc-*`) and Save; "Advanced options" shows the full form with what was
   typed kept (one `form` state). Editing always shows the full form. The

@@ -24,8 +24,9 @@ import { getSession } from '../../services/auth';
 import { activeAccount, getActiveAccountId, updateSubAccount } from '../../services/tenancy';
 import { isWhiteLabelHost } from '../../services/hosts';
 import { accountName } from '../../services/greetingName';
+import { useApp } from '../../context/AppContext';
 import {
-  BUSINESS_TYPES, GOALS, MAX_GOALS, defaultHidden, loadBusinessSetup, saveBusinessSetup,
+  BUSINESS_TYPES, GOALS, MAX_GOALS, defaultHidden, loadBusinessSetup, saveBusinessSetup, bookingDefaultsFor,
   askBusinessPending, clearAskBusiness,
   type BusinessType, type Goal,
 } from '../../services/businessSetup';
@@ -57,6 +58,7 @@ export default function BusinessSetup() {
 
 function SetupDialog({ onDone }: { onDone: () => void }) {
   const acct = activeAccount();
+  const { schedule, updateSchedule } = useApp();
   /* The password form asks for a full name; a code or Google sign-up may
      have none, or only the address's first part (accountName says which). */
   const given = (() => { const n = accountName(); return n && n !== (acct?.businessName ?? '').trim() ? n : ''; })();
@@ -100,6 +102,10 @@ function SetupDialog({ onDone }: { onDone: () => void }) {
       ...(businessName ? { businessName } : {}),
     });
     saveBusinessSetup({ businessType: type, goals, hidden: defaultHidden(type, goals), at: new Date().toISOString() });
+    /* The booking page starts as this business would offer it (a plumber's
+       free estimate at the house) — only while it is still the stock one. */
+    const booking = bookingDefaultsFor(type, schedule);
+    if (booking) updateSchedule(booking);
     clearAskBusiness();
     onDone();
   };

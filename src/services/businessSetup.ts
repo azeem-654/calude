@@ -79,6 +79,75 @@ const GOAL_SHOWS: Record<Goal, string[]> = {
   social: ['/social-creator', '/video-studio'],
 };
 
+/*
+ * ── Words and starting defaults per kind of business ──
+ * The plan's second step (owner, 2026-12-11): a dentist adds a patient, a
+ * salon a client, a plumber a customer — and a plumber's booking page should
+ * offer a free estimate at the house, not a "30 Minute Meeting" on video.
+ * Only the noun for the people on the Contacts screen changes; the menu still
+ * says Contacts, so search, Protron and the help pages keep one name for it.
+ * No type chosen (every account made before today, Skip, "Something else")
+ * keeps today's words exactly.
+ */
+export interface BusinessProfile {
+  /** The people they serve: singular, lower case. */
+  person: string;
+  people: string;
+  /** The booking page they start with; null leaves the default alone (a shop takes no bookings). */
+  booking: { title: string; duration: number; description: string; location: string } | null;
+  /** One box the quick Add form shows after Name, Email and Phone — the one this business always asks. */
+  quickField: 'address' | 'company' | null;
+}
+
+export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
+  'home-services': {
+    person: 'customer', people: 'customers', quickField: 'address',
+    booking: { title: 'Free estimate', duration: 60, description: 'Pick a time for us to come out, look at the job and give you a price.', location: 'At your address' },
+  },
+  health: {
+    person: 'patient', people: 'patients', quickField: null,
+    booking: { title: 'Appointment', duration: 30, description: 'Book an appointment with us.', location: 'At our practice' },
+  },
+  beauty: {
+    person: 'client', people: 'clients', quickField: null,
+    booking: { title: 'Appointment', duration: 45, description: 'Book your next appointment.', location: 'At our studio' },
+  },
+  professional: {
+    person: 'client', people: 'clients', quickField: 'company',
+    booking: { title: 'Consultation', duration: 30, description: 'Book a consultation to talk through what you need.', location: 'Video Call' },
+  },
+  shop: { person: 'customer', people: 'customers', quickField: null, booking: null },
+  agency: {
+    person: 'client', people: 'clients', quickField: 'company',
+    booking: { title: 'Strategy call', duration: 30, description: 'Book a call to talk about your marketing.', location: 'Video Call' },
+  },
+  other: { person: 'contact', people: 'contacts', quickField: null, booking: null },
+};
+
+/** The chosen kind of business's profile, or null when none was chosen. */
+export function businessProfile(): BusinessProfile | null {
+  const t = loadBusinessSetup()?.businessType;
+  return t && t !== 'other' ? BUSINESS_PROFILES[t] : null;
+}
+
+/** The app's own starting booking page (AppContext's defaultSchedule), untouched. */
+const STOCK_BOOKING_TITLE = '30 Minute Meeting';
+const STOCK_BOOKING_DESCRIPTION = 'Schedule a meeting with me.';
+
+/**
+ * The booking settings to apply for this kind of business — only while the
+ * booking page is still the app's stock one. Somebody who has already named
+ * their page keeps it, so "Use its starting set" later never overwrites work.
+ */
+export function bookingDefaultsFor(type: BusinessType, current: { title?: string; description?: string; duration?: number }):
+  { title: string; duration: number; description: string; location: string } | null {
+  const b = BUSINESS_PROFILES[type].booking;
+  if (!b) return null;
+  const stock = (current.title ?? '') === STOCK_BOOKING_TITLE && (current.description ?? '') === STOCK_BOOKING_DESCRIPTION
+    && (current.duration ?? 30) === 30;
+  return stock ? b : null;
+}
+
 export interface BusinessSetup {
   businessType: BusinessType | '';
   goals: Goal[];

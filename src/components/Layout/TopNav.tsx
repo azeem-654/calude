@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useBusinessWords } from '../../services/useBusinessWords';
 import TaskBadge from './TaskBadge';
 import SupportBadge from './SupportBadge';
 import CloudBadge from './CloudBadge';
@@ -781,11 +782,12 @@ function QuickCreate() {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
+  const { profile } = useBusinessWords();
   const items: { label: string; desc: string; to: string; icon: typeof Plus }[] = [
     { label: 'New AI Autopilot business workspace', desc: 'Describe it in a sentence', to: '/autopilot?new=1', icon: Sparkles },
     { label: 'Find prospects', desc: 'AI Prospecting, live', to: '/prospecting', icon: Crosshair },
     { label: 'New email campaign', desc: 'Write, schedule and send', to: '/marketing?new=campaign', icon: Send },
-    { label: 'Add customer', desc: 'Name and email, that is all', to: '/contacts?add=1', icon: Users },
+    { label: `Add ${profile?.person ?? 'customer'}`, desc: 'Name and email, that is all', to: '/contacts?add=1', icon: Users },
     { label: 'Calendar', desc: 'Book a meeting', to: '/calendar', icon: CalIcon },
   ];
   return (

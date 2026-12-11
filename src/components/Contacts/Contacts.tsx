@@ -35,6 +35,7 @@ import ContactProfile from './ContactProfile';
 import ImportWizard from './ImportWizard';
 import FindProspects from './FindProspects';
 import { featureComingSoon } from '../../services/features';
+import { useBusinessWords } from '../../services/useBusinessWords';
 
 const statusColors: Record<string, { bg: string; color: string }> = {
   lead: { bg: '#eff6ff', color: '#2563eb' },
@@ -63,6 +64,18 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
      state backs both views, so opening Advanced keeps what was typed. Editing
      always shows everything — those fields may already hold values. */
   const [advanced, setAdvanced] = useState(!!initial);
+  /* A dentist adds a patient, a salon a client (businessSetup.ts
+     BUSINESS_PROFILES); with no kind of business chosen it stays "customer".
+     The one box that business always asks (a plumber's address, a
+     consultant's company) joins the quick form. */
+  const { profile, Person } = useBusinessWords();
+  const addTitle = profile ? `Add ${profile.person}` : 'Add customer';
+  const editTitle = profile ? `Edit ${profile.person}` : 'Edit Contact';
+  const quickExtra: { label: string; key: string; placeholder: string; auto: string; type?: string; required?: boolean }[] = profile?.quickField === 'address'
+    ? [{ label: 'Address (optional)', key: 'address', placeholder: 'Street, town, postcode', auto: 'street-address' }]
+    : profile?.quickField === 'company'
+      ? [{ label: 'Company (optional)', key: 'company', placeholder: 'Acme Inc.', auto: 'organization' }]
+      : [];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,9 +99,9 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
        over this form's Save once Advanced made it taller. aria-modal also
        hides the Report a problem pill while it is open. */
     <div style={{ position: 'fixed', inset: 0, right: 'var(--pt-dock-w, 0px)', backgroundColor: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div role="dialog" aria-modal="true" aria-label={initial ? 'Edit contact' : 'Add customer'} style={{ backgroundColor: 'white', borderRadius: '16px', padding: 'clamp(18px, 5vw, 28px)', width: '560px', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
+      <div role="dialog" aria-modal="true" aria-label={initial ? (profile ? editTitle : 'Edit contact') : addTitle} style={{ backgroundColor: 'white', borderRadius: '16px', padding: 'clamp(18px, 5vw, 28px)', width: '560px', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px -12px rgba(16,24,40,0.25)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', margin: 0 }}>{initial ? 'Edit Contact' : 'Add customer'}</h2>
+          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em', margin: 0 }}>{initial ? editTitle : addTitle}</h2>
           <button onClick={onClose} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, padding: 6, display: 'flex', cursor: 'pointer' }}><X size={16} color="#64748b" /></button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -98,6 +111,7 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
                 { label: 'Name *', key: 'name', placeholder: 'Jane Smith', required: true, auto: 'name' },
                 { label: 'Email', key: 'email', placeholder: 'jane@example.com', type: 'email', auto: 'email' },
                 { label: 'Phone (optional)', key: 'phone', placeholder: '+1 (555) 000-0000', type: 'tel', auto: 'tel' },
+                ...quickExtra,
               ].map(({ label, key, placeholder, type, required, auto }, i) => (
                 <div key={key}>
                   <label htmlFor={`qc-${key}`} style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>{label}</label>
@@ -116,7 +130,7 @@ function ContactModal({ onClose, onSave, initial }: { onClose: () => void; onSav
           {advanced && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '14px' }}>
             {[
-              { label: 'Full Name *', key: 'name', placeholder: 'John Smith', required: true },
+              { label: profile ? `${Person}'s name *` : 'Full Name *', key: 'name', placeholder: 'John Smith', required: true },
               { label: 'Email', key: 'email', placeholder: 'john@example.com', type: 'email' },
               { label: 'Phone', key: 'phone', placeholder: '+1 (555) 000-0000' },
               { label: 'Company', key: 'company', placeholder: 'Acme Inc.' },
@@ -248,6 +262,7 @@ export default function Contacts() {
      #8/#9: 1 of 15 columns showed and the row actions were off-screen), and
      the filters and tools fold behind one button (#11). */
   const phone = usePhone();
+  const words = useBusinessWords();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [lists, setLists] = useState<ContactList[]>(() => loadLists());
   /* `?list=<id>` opens on that list — AI Prospecting links here with the list
@@ -560,8 +575,8 @@ export default function Contacts() {
     <div>
       <Header
         title="Contacts"
-        subtitle={`${contacts.length} total contacts · ${filtered.length} showing`}
-        actions={[{ icon: Plus, label: 'Add contact', onClick: () => setShowModal(true) }]}
+        subtitle={`${contacts.length} total ${words.profile ? words.people : 'contacts'} · ${filtered.length} showing`}
+        actions={[{ icon: Plus, label: words.profile ? `Add ${words.person}` : 'Add contact', onClick: () => setShowModal(true) }]}
       />
       <div style={{ padding: 'clamp(14px, 3vw, 28px)', minHeight: 'calc(100vh - 73px)', boxSizing: 'border-box' }}>
 
@@ -646,7 +661,7 @@ export default function Contacts() {
             {/* The header's + adds a contact on a phone; two add buttons were one too many (#12). */}
             {!phone && (
               <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', backgroundColor: '#17191c', color: 'white', border: 'none', borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(23,25,28,0.3)' }}>
-                <Plus size={16} /> Add Contact
+                <Plus size={16} /> {words.profile ? `Add ${words.person}` : 'Add Contact'}
               </button>
             )}
           </div>
