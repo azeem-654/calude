@@ -10,8 +10,9 @@
  *           pictures) and notification permissions; versionCode/versionName
  *           from Gradle properties; release signing from environment
  *           variables (never a key in the repository). Not here: the
- *           customer app's MainActivity.java and ShellWebViewClient.java are
- *           hand-written — after `npx cap add`, restore them from git.
+ *           customer app's MainActivity.java, ShellWebViewClient.java and
+ *           ShellDownloads.java are hand-written — after `npx cap add`,
+ *           restore them from git.
  *  iPhone   icon and splash; what the microphone, camera and photos are for;
  *           the push entitlement and Background Modes → remote notification;
  *           the two AppDelegate callbacks Capacitor's push plugin needs;
