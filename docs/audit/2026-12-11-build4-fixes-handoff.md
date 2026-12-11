@@ -35,7 +35,7 @@ Not changed, with why:
 ## Checked
 
 - `npm run typecheck`, the Worker's `tsc`, `test:protron` (all passed), `test:hosts` (37/37).
-- `test:forms` on a fresh database. Every Settings tab passed, including the three Email & SMS tabs. Two of its later steps clicked "Send" and a dialog by role, and Protron's docked panel (also a dialog, with its own Send) made them ambiguous. Both locators are now scoped.
+- `test:forms` on a fresh database: **84/84 passed**, including the three Email & SMS tabs. To get there, two of its locators were scoped, because Protron's docked panel is also a dialog and has its own Send. The "Find businesses" dialog was also moved out from under that panel (its Close was covered), the same fix as the design dialogs.
 - The real app (local Worker + D1, fresh code-only-style account named after its address) at 390 and 1280 (Customers menu at 1700, calendar at 1536), dark and light, no `pageerror`, no sideways overflow:
   - Graphics Designer, light: "Use this template" and "Create design" are ink buttons with white text. The selected chip "Portrait 4:5" is ink. The main button is clickable beside the docked Protron panel.
   - Customers panel, dark: solid (`.pc-menu`).
