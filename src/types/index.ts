@@ -36,7 +36,7 @@ export interface Conversation {
   id: string;
   contactId: string;
   contactName: string;
-  channel: 'sms' | 'email' | 'call' | 'chat';
+  channel: 'sms' | 'email' | 'call' | 'chat' | 'whatsapp';
   lastMessage: string;
   lastMessageTime: string;
   unread: number;
@@ -49,7 +49,7 @@ export interface Message {
   content: string;
   sender: 'contact' | 'agent';
   timestamp: string;
-  type: 'text' | 'email' | 'sms';
+  type: 'text' | 'email' | 'sms' | 'whatsapp';
 }
 
 export interface AppointmentReminder {

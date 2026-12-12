@@ -16,6 +16,8 @@ import {
   loadMailboxes, saveMailboxes, fetchInbox, matchAutoReplyRule,
   updateMessageState, appendAutoReplyLog, loadAutoReplyLog,
 } from '../../services/mailboxService';
+import WhatsAppReply from './WhatsAppReply';
+import { featureReady } from '../../services/features';
 import type { Mailbox, InboxMessage } from '../../services/mailboxService';
 
 const INK = '#17191c';
@@ -546,9 +548,11 @@ export default function Conversations() {
                       );
                     })}
                   </div>
+                  {activeChat.channel === 'whatsapp' && featureReady('whatsapp') ? <WhatsAppReply phone={activeChat.id.replace(/^wa-/, '')} /> : (
                   <div style={{ padding: '12px 22px', borderTop: '1px solid #f2f3f5', fontSize: 12, color: MUTED }}>
                     Replying to {activeChat.channel.toUpperCase()} threads needs a connected provider — this is the history we already hold.
                   </div>
+                  )}
                 </>
               )}
             </div>

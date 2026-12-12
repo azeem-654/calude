@@ -63,6 +63,7 @@ const REHEARSING = new Set<string>([
   'protron-chrome',  // Protron for Chrome (Settings → Integrations). Off: the card is not shown
   /* 2026-12-12 — docs/CONSTRUCTION-PLAN.md (Al-Azeem Engineering): built on
      testing release by release, released by the owner when tried. */
+  'whatsapp',        // WhatsApp Business (Settings → Integrations card, WhatsApp threads in the Inbox). Off: no card, no WhatsApp replies
   'construction',    // the Construction business type, Estimating (rate library, steel estimates) and what follows it. Off: not offered, no menu
 ]);
 
@@ -75,7 +76,7 @@ const PARKED = new Set<string>([
 ]);
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
-  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction';
+  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

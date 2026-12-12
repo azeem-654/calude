@@ -100,6 +100,8 @@ import { handleStrategyCall, strategyReminders, strategyReviewAsks } from './rou
 import { handleLeadRevenue } from './routes/leadRevenue';
 import { handleRcm } from './routes/rcm';
 import { handleSnapshots } from './routes/snapshots';
+import { handleEstimates } from './routes/estimates';
+import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import {
@@ -289,6 +291,9 @@ const ROUTES: Record<string, Handler> = {
   /* Medical billing / RCM (phase 4): claims, remittances, denials, A/R, prior auth. Synthetic until the launch blockers clear. */
   '/api/rcm.php': handleRcm,
   '/api/snapshots.php': handleSnapshots,
+  '/api/estimates.php': handleEstimates,
+  '/api/whatsapp.php': handleWhatsApp,
+  '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
   '/api/deliverability.php': handleDeliverability,
   '/api/placement.php': handlePlacement,
   '/api/blog-publish.php': handleBlogPublish,
