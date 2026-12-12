@@ -290,6 +290,33 @@ check('a made-up quote link shows nothing', !qView.success, JSON.stringify(qView
 const draftView = await fetch(`${BASE}/api/quote-view.php?t=${d1rows(`SELECT link_token FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.link_token}`, { headers: { Connection: 'close' } }).then(x => x.json());
 check("a draft is not on the client's link", !draftView.success, JSON.stringify(draftView).slice(0, 120));
 check("A's quote is untouched", d1rows(`SELECT status, margin_pct FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.margin_pct === 20);
+/* Site projects (routes/siteProjects.ts): B reaches none of A's project, stages, photos,
+   invoices or payments, by A's workspace or by its own with A's ids. */
+d1rows(`UPDATE crm_quotes SET status = 'accepted', accepted_at = '2026-12-12T00:00:00Z', accepted_name = 'A client' WHERE id = '${qA.data.id}'`);
+const spA = await api('site-projects.php', { action: 'create', token: A.token, accountId: A.acct, quoteId: qA.data.id });
+check('A starts a project from its accepted quote', spA.ok && !!spA.data.id, JSON.stringify(spA.data).slice(0, 160));
+const spStage = d1rows(`SELECT id FROM crm_site_stages WHERE project_id = '${spA.data.id}' ORDER BY position LIMIT 1`)[0]?.id;
+const spInv = d1rows(`SELECT id FROM crm_site_invoices WHERE project_id = '${spA.data.id}' LIMIT 1`)[0]?.id;
+d1rows(`INSERT INTO crm_site_payments (id, account_id, amount, source, status, created_at) VALUES ('pm_secAAAAAAAAAAAAAAAAAAA', '${A.acct}', 5, 'statement', 'unmatched', '2026-12-12')`);
+const spB = await api('site-projects.php', { action: 'create', token: B.token, accountId: B.acct, quoteId: qA.data.id });
+check("B cannot start a project from A's quote", !spB.ok, JSON.stringify(spB.data).slice(0, 160));
+for (const [act, extra] of [['list', {}], ['payments', {}], ['get', { id: spA.data.id }], ['save', { id: spA.data.id, title: 'x' }], ['stages_save', { id: spA.data.id, stages: [{ label: 'x' }] }],
+  ['stage_done', { id: spA.data.id, stageId: spStage }], ['billing_save', { id: spA.data.id, triggers: {} }], ['issue', { id: spA.data.id, invoiceId: spInv }],
+  ['pay_record', { id: spA.data.id, invoiceId: spInv, amount: 1, receivedOn: '2026-12-01' }], ['pay_confirm', { id: 'pm_secAAAAAAAAAAAAAAAAAAA', invoiceId: spInv }], ['pay_reject', { id: 'pm_secAAAAAAAAAAAAAAAAAAA' }],
+  ['statement', { csv: 'Date,Description,Credit\n2026-12-01,x,1' }]]) {
+  const viaA = await api('site-projects.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = ['list', 'payments', 'statement'].includes(act) ? { ok: false } : await api('site-projects.php', { action: act, token: B.token, accountId: B.acct, ...extra });
+  check(`B cannot ${act} A's site project`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const spUp = await fetch(`${BASE}/api/site-projects.php?action=photo&accountId=${A.acct}&project=${spA.data.id}&stage=${spStage}`, { method: 'POST', headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' }, body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]) }).then(x => x.json());
+check("B cannot upload a photo to A's project", !spUp.success, JSON.stringify(spUp).slice(0, 120));
+for (const act of ['file', 'invoice_pdf', 'receipt_pdf']) {
+  const r = await fetch(`${BASE}/api/site-projects.php?action=${act}&accountId=${A.acct}&id=${act === 'invoice_pdf' ? spInv : 'pm_secAAAAAAAAAAAAAAAAAAA'}`, { headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' } });
+  check(`B cannot download A's ${act}`, r.status === 403, String(r.status));
+}
+const spPortal = await fetch(`${BASE}/api/site-portal.php?t=${'b'.repeat(32)}`, { headers: { Connection: 'close' } }).then(x => x.json());
+check('a made-up project link shows nothing', !spPortal.success, JSON.stringify(spPortal).slice(0, 120));
+check("A's payment and project are untouched", d1rows(`SELECT status FROM crm_site_payments WHERE id = 'pm_secAAAAAAAAAAAAAAAAAAA'`)[0]?.status === 'unmatched' && d1rows(`SELECT title FROM crm_site_projects WHERE id = '${spA.data.id}'`)[0]?.title !== 'x');
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

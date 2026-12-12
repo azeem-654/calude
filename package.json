@@ -31,6 +31,8 @@
     "test:snapshots": "npx --yes tsx test/snapshots.test.mts",
     "test:estimating": "npx --yes tsx test/estimating.test.mts",
     "test:quotes": "npx --yes tsx test/quotes.test.mts",
+    "test:sitework": "npx --yes tsx test/sitework.test.mts",
+    "test:projects": "node test/projects.e2e.mjs",
     "test:construction": "node test/construction.e2e.mjs",
     "test:whatsapp": "node test/whatsapp.e2e.mjs",
     "test:rcm": "npx --yes tsx test/rcm.test.mts",

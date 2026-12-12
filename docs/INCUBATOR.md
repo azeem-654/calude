@@ -192,8 +192,10 @@ answered, a template sent outside 24 hours, and STOP honoured.
 
 The **Construction** business type (sign-up questions, Settings → Features),
 **Estimating** (rate library, steel estimates, Settings), **Design reviews**
-(the engineer's sign-off) and **Quotations** (PDF, approval limits, the
-client's link at `/q/<token>`), with each later release of
+(the engineer's sign-off), **Quotations** (PDF, approval limits, the
+client's link at `/q/<token>`) and the **Project tracker** (stages, site
+photos, milestone invoices and payments; the client's project page at
+`/c/<token>`), with each later release of
 `docs/CONSTRUCTION-PLAN.md` (design sign-off, quotes, WhatsApp, PKR milestone
 billing) behind the same name. The **Steel construction** industry snapshot
 sits with the other snapshots under `trade-services`. Held back because it is

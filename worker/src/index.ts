@@ -103,6 +103,7 @@ import { handleSnapshots } from './routes/snapshots';
 import { handleEstimates } from './routes/estimates';
 import { handleDesignJobs } from './routes/designJobs';
 import { handleQuotes, handleQuoteView } from './routes/quotes';
+import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -297,6 +298,8 @@ const ROUTES: Record<string, Handler> = {
   '/api/design-jobs.php': handleDesignJobs,
   '/api/quotes.php': handleQuotes,
   '/api/quote-view.php': handleQuoteView,
+  '/api/site-projects.php': handleSiteProjects,
+  '/api/site-portal.php': handleSitePortal,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
   '/api/deliverability.php': handleDeliverability,
@@ -676,6 +679,11 @@ export default {
       const video = await runVideoJobs(env).catch(e => { console.log(`[cron] video: ${String(e)}`); return { ran: 0 }; });
       if (video.ran) console.log(`[cron] video: ${video.ran} job step(s)`);
       const report = await runScheduledSends(env);
+      /* Construction site work (Release 5): photos to clients within five minutes of upload, invoice
+         reminders on the due date and +3/+7 days, a weekly note to a client who has heard nothing.
+         After the campaign sends so a busy construction tick never delays them; never throws. */
+      const site = await runSiteWork(env);
+      if (site.photos || site.reminders || site.weekly || site.notes.length) console.log(`[cron] site: ${site.photos} photo(s), ${site.reminders} reminder(s), ${site.weekly} weekly; ${site.notes.join('; ')}`);
       /*
        * The digest goes last, and only in the customer's own morning.
        *

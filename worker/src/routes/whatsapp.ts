@@ -19,7 +19,7 @@
 import { body, fail, json } from '../lib/http';
 import { dataUpdate, nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import {
-  WINDOW_MS, describeInbound, encryptWa, graph, isWaStart, isWaStop, loadWaConfig, readWebhook, sendTemplate, sendText,
+  WINDOW_MS, describeInbound, encryptWa, graph, isWaStart, isWaStop, loadWaConfig, readWebhook, sendImage, sendTemplate, sendText,
   waDigits, waSigned, type WaConfig, type WaInbound,
 } from '../lib/whatsapp';
 import { addDeals, upsertContacts, type Lead } from '../lib/leadHook';
@@ -80,7 +80,7 @@ async function logOut(env: Env, accountId: string, phone: string, metaId: string
 
 /* ── Sending: one door for every server-side WhatsApp message ── */
 
-export type WaMessage = { text: string } | { template: string; language: string; params: unknown[] };
+export type WaMessage = { text: string } | { image: string; caption: string } | { template: string; language: string; params: unknown[] };
 export type WaSent = { ok: true; id: string } | { ok: false; error: string; code: string; field?: string };
 
 /**
@@ -99,7 +99,14 @@ export async function sendWhatsApp(env: Env, accountId: string, phone: string, m
   if (consent?.status === 'out') return { ok: false, error: 'This number asked not to be messaged (STOP). Nothing was sent.', code: 'opted_out', field: 'wa.to' };
 
   let r; let text: string; let template = '';
-  if ('text' in msg) {
+  if ('image' in msg) {
+    const last = await lastInboundAt(env, accountId, phone);
+    if (!last || Date.now() - Date.parse(last) > WINDOW_MS) {
+      return { ok: false, error: 'More than 24 hours since they last wrote, so WhatsApp allows only an approved template now.', code: 'outside_window' };
+    }
+    text = `[photo] ${msg.caption}`.trim();
+    r = await sendImage(cfg, phone, msg.image, msg.caption);
+  } else if ('text' in msg) {
     text = msg.text.slice(0, 4096).trim();
     if (!text) return { ok: false, error: 'Write the message.', code: 'empty', field: 'wa.text' };
     const last = await lastInboundAt(env, accountId, phone);
@@ -123,7 +130,7 @@ export async function sendWhatsApp(env: Env, accountId: string, phone: string, m
   }
   if (!r.ok) return { ok: false, error: `Meta did not send it: ${r.error}`, code: 'meta_refused' };
   const mid = String(((r.data.messages as Rec[] | undefined)?.[0] ?? {}).id ?? rid('wa'));
-  await logOut(env, accountId, phone, mid, template ? 'template' : 'text', text, template, by);
+  await logOut(env, accountId, phone, mid, template ? 'template' : 'image' in msg ? 'image' : 'text', text, template, by);
   await dataUpdate(env.DB, accountId, 'crm_conversations', cur => appendToThread(cur, { phone, name: '', contactId: '', id: mid, text, at: nowIso(), from: 'agent' }));
   return { ok: true, id: mid };
 }

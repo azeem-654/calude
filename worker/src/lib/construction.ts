@@ -55,7 +55,32 @@ export interface ConstructionSettings {
     /** Empty = every kind of structure. */
     allowedPresets: PresetId[];
   };
+  /** How clients pay milestone invoices (Release 5). No gateway: bank transfer and Raast, matched. */
+  payment: {
+    bankName: string; accountTitle: string; accountNumber: string; iban: string; raastId: string;
+    instructions: string;
+    /** Days from issue to due. Blank = due when issued — never an assumed credit period. */
+    dueDays: number | null;
+  };
+  /** The project tracker (Release 5). */
+  site: {
+    /** The site supervisor's login: marks stages done and uploads photos on every project unless one names another. */
+    supervisorName: string; supervisorEmail: string;
+    /** The stages a new project starts with. Blank = the spec's eight. */
+    stages: string[];
+    /** The spec's rule: the next stage waits while its milestone is unpaid. */
+    stopWhenUnpaid: boolean;
+    /** A Meta-approved utility template for updates outside the 24-hour window: {{1}} name, {{2}} portal link. */
+    waTemplate: string;
+    waLanguage: string;
+  };
 }
+
+/** The spec's stages (Feature Spec → Construction project tracker). Labels, not figures; the owner changes them. */
+export const DEFAULT_STAGES = ['Drawings final', 'Material ordered', 'Fabrication', 'Painting', 'Dispatch', 'Erection', 'Snag list', 'Handover'];
+
+/** Can a client be told how to pay? A bank account (title + number or IBAN) or a Raast ID. */
+export const hasPaymentDetails = (p: ConstructionSettings['payment']) => !!p.raastId || (!!p.accountTitle && !!(p.iban || p.accountNumber));
 
 export const EMPTY_SETTINGS: ConstructionSettings = {
   company: { name: '', address: '', phone: '', email: '', ntn: '', strn: '' },
@@ -67,6 +92,8 @@ export const EMPTY_SETTINGS: ConstructionSettings = {
     urduSummary: '', autoQuote: false, waTemplate: '', waLanguage: '',
   },
   limits: { minMarginPct: null, maxDiscountPct: null, autoSendCapPkr: null, blockedCities: [], allowedPresets: [] },
+  payment: { bankName: '', accountTitle: '', accountNumber: '', iban: '', raastId: '', instructions: '', dueDays: null },
+  site: { supervisorName: '', supervisorEmail: '', stages: [], stopWhenUnpaid: true, waTemplate: '', waLanguage: '' },
 };
 
 const str = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, n);
@@ -89,7 +116,9 @@ export const milestoneTotal = (ms: Milestone[]) => Math.round(ms.reduce((s, m) =
 export function cleanSettings(raw: unknown): ConstructionSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, Record<string, unknown>>;
   const c = r.company ?? {}, e = r.engineer ?? {}, v = r.reviewer ?? {}, t = r.tax ?? {}, q = r.quote ?? {}, l = r.limits ?? {};
+  const p = r.payment ?? {}, st = r.site ?? {};
   const days = numOrNull(q.validityDays, 1, 365);
+  const due = numOrNull(p.dueDays, 0, 180);
   return {
     company: { name: str(c.name, 160), address: str(c.address, 400), phone: str(c.phone, 40), email: email(c.email), ntn: str(c.ntn, 40), strn: str(c.strn, 40) },
     engineer: { name: str(e.name, 120), pec: str(e.pec, 40), email: email(e.email) },
@@ -108,7 +137,19 @@ export function cleanSettings(raw: unknown): ConstructionSettings {
       maxDiscountPct: numOrNull(l.maxDiscountPct, 0, 100),
       autoSendCapPkr: numOrNull(l.autoSendCapPkr, 0, 1e13),
       blockedCities: (Array.isArray(l.blockedCities) ? l.blockedCities : []).map(x => str(x, 60)).filter(Boolean).slice(0, 50),
-      allowedPresets: (Array.isArray(l.allowedPresets) ? l.allowedPresets : []).filter(p => presetById(p)).slice(0, PRESETS.length) as PresetId[],
+      allowedPresets: (Array.isArray(l.allowedPresets) ? l.allowedPresets : []).filter(x => presetById(x)).slice(0, PRESETS.length) as PresetId[],
+    },
+    payment: {
+      bankName: str(p.bankName, 120), accountTitle: str(p.accountTitle, 160),
+      accountNumber: str(p.accountNumber, 40).replace(/\s+/g, ' '), iban: str(p.iban, 40).replace(/\s+/g, '').toUpperCase(),
+      raastId: str(p.raastId, 60), instructions: str(p.instructions, 1000),
+      dueDays: due === null ? null : Math.round(due),
+    },
+    site: {
+      supervisorName: str(st.supervisorName, 120), supervisorEmail: email(st.supervisorEmail),
+      stages: (Array.isArray(st.stages) ? st.stages : []).map(x => str(x, 80)).filter(Boolean).slice(0, 30),
+      stopWhenUnpaid: st.stopWhenUnpaid !== false,
+      waTemplate: str(st.waTemplate, 120), waLanguage: str(st.waLanguage, 20),
     },
   };
 }

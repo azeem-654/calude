@@ -38,6 +38,7 @@ import {
 import { quotePdf } from '../lib/quotePdf';
 import { sendWhatsApp, waWindowOpen } from './whatsapp';
 import { waDigits } from '../lib/whatsapp';
+import { createProjectFromQuote } from './siteProjects';
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, n);
 const rid = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -59,7 +60,7 @@ export interface JobRow {
   approved: string; engineer_name: string; engineer_pec: string; decided_by: string; decided_at: string; note: string;
   created_by: string; created_at: string; updated_at: string;
 }
-interface QuoteRow {
+export interface QuoteRow {
   id: string; account_id: string; job_id: string; number: string; version: number; link_token: string; status: string;
   client_name: string; client_phone: string; client_email: string; city: string; margin_pct: number; discount_pct: number; total: number;
   internal: string; client: string; terms: string; held_reasons: string; approved_by: string; sent_at: string; sent_via: string;
@@ -72,7 +73,7 @@ async function event(env: Env, accountId: string, quoteId: string, kind: string,
     .bind(rid('qe'), accountId, quoteId, kind, detail.slice(0, 1000), by.slice(0, 200), nowIso()).run();
 }
 
-function viewOf(r: QuoteRow, hasDrawing: boolean): QuoteView {
+export function viewOf(r: QuoteRow, hasDrawing: boolean): QuoteView {
   const client = JSON.parse(r.client) as ClientFigures;
   const terms = JSON.parse(r.terms) as QuoteTerms;
   return {
@@ -86,7 +87,7 @@ function viewOf(r: QuoteRow, hasDrawing: boolean): QuoteView {
 }
 
 /** The approved drawing a client may open: a PDF or picture of the signed version (never a DWG). */
-async function clientDrawing(env: Env, accountId: string, jobId: string): Promise<{ r2_key: string; name: string; mime: string } | null> {
+export async function clientDrawing(env: Env, accountId: string, jobId: string): Promise<{ r2_key: string; name: string; mime: string } | null> {
   return env.DB.prepare(
     `SELECT f.r2_key, f.name, f.mime FROM crm_design_files f JOIN crm_design_jobs j ON j.id = f.job_id AND j.account_id = f.account_id
      WHERE f.account_id = ? AND f.job_id = ? AND j.status = 'approved' AND f.version = j.drawing_version
@@ -183,7 +184,7 @@ export async function saveQuote(env: Env, accountId: string, job: JobRow, d: Rec
 export interface SendOutcome { status: string; held: string[]; channels: { email: string; whatsapp: string } }
 
 /** Tell the business something (a held quote, an acceptance, a question) — the reviewer if named, else the owner. */
-async function tellBusiness(env: Env, accountId: string, s: ConstructionSettings, subject: string, html: string, replyTo?: string): Promise<string> {
+export async function tellBusiness(env: Env, accountId: string, s: ConstructionSettings, subject: string, html: string, replyTo?: string): Promise<string> {
   const mb = await loadMailbox(env, accountId);
   if (!canSend(mb)) return 'not told by email: no mailbox that can send is connected';
   const to = s.reviewer.email || (await ownerEmailOf(env, accountId)) || '';
@@ -476,6 +477,11 @@ export async function handleQuoteView(req: Request, env: Env): Promise<Response>
     const told = await tellBusiness(env, r.account_id, s, `Accepted: quote ${r.number} by ${name}`,
       `<p><strong>${esc(name)}</strong> accepted quote <strong>${esc(r.number)}</strong> (version ${r.version}) for ${esc(money(r.total))}.</p><p><a href="${esc(appLink)}">Open the quote</a></p>`);
     await event(env, r.account_id, r.id, 'told', told, 'quote link');
+    /* Accepted is won: the project starts, with its first milestone invoice (Release 5). A failure here
+       never undoes the acceptance — the business can start it from the project tracker. */
+    const proj = await createProjectFromQuote(env, r.account_id, r.id, 'client acceptance', (env.APP_ORIGIN || url.origin).replace(/\/$/, ''))
+      .catch(e => ({ ok: false as const, error: String(e).slice(0, 200) }));
+    await event(env, r.account_id, r.id, 'project', proj.ok ? `Project started${proj.notes.length ? `: ${proj.notes.join('; ')}` : '.'}` : `Project not started: ${proj.error}`, 'quote link');
     return json({ success: true });
   }
 

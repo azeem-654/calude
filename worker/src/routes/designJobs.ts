@@ -156,6 +156,9 @@ export async function handleDesignJobs(req: Request, env: Env): Promise<Response
     if (clip(raw.engineer?.email, 200) && !s.engineer.email) return fail('The engineer’s email does not look right.', 200, { field: 'cs.engineerEmail' });
     if (clip(raw.reviewer?.email, 200) && !s.reviewer.email) return fail('The reviewer’s email does not look right.', 200, { field: 'cs.reviewerEmail' });
     if (clip(raw.company?.email, 200) && !s.company.email) return fail('The company email does not look right.', 200, { field: 'cs.companyEmail' });
+    if (clip(raw.site?.supervisorEmail, 200) && !s.site.supervisorEmail) return fail('The supervisor’s email does not look right.', 200, { field: 'cs.supervisorEmail' });
+    if (s.payment.iban && !/^PK\d{2}[A-Z]{4}[0-9A-Z]{16}$/.test(s.payment.iban)) return fail('A Pakistani IBAN is 24 characters: PK, two digits, the bank’s four letters, then 16 digits.', 200, { field: 'cs.iban' });
+    if ((s.payment.accountNumber || s.payment.iban) && !s.payment.accountTitle) return fail('Give the account title too — clients check it before they transfer.', 200, { field: 'cs.accountTitle' });
     const total = s.quote.milestones.reduce((t, m) => t + m.pct, 0);
     if (s.quote.milestones.length && Math.round(total * 100) / 100 !== 100) return fail(`The payment milestones add up to ${Math.round(total * 100) / 100}%, not 100%.`, 200, { field: 'cs.milestones' });
     if (s.engineer.email && (!s.engineer.name || !s.engineer.pec)) return fail('Give the engineer’s name and PEC registration number — both are printed on every approval.', 200, { field: s.engineer.name ? 'cs.engineerPec' : 'cs.engineerName' });

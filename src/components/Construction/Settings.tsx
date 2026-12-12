@@ -10,18 +10,20 @@
  */
 import { useEffect, useState } from 'react';
 import { Loader, Plus, Save, Trash2 } from 'lucide-react';
-import { EMPTY_SETTINGS, milestoneTotal, type ConstructionSettings } from '../../../worker/src/lib/construction';
+import { DEFAULT_STAGES, EMPTY_SETTINGS, milestoneTotal, type ConstructionSettings } from '../../../worker/src/lib/construction';
 import { PRESETS } from '../../../worker/src/lib/estimating';
 import { BAD, MUTED, OK, box, btn, call, grid, input, label, primary } from './ui';
 
 type Num = number | null | string;
 /* Numbers are held as typed, so a half-typed "1." is not snapped to 1. */
-type Form = Omit<ConstructionSettings, 'tax' | 'quote' | 'limits'> & {
+type Form = Omit<ConstructionSettings, 'tax' | 'quote' | 'limits' | 'payment' | 'site'> & {
+  payment: Omit<ConstructionSettings['payment'], 'dueDays'> & { dueDays: Num };
+  site: Omit<ConstructionSettings['site'], 'stages'> & { stages: string };
   tax: { supplyPct: Num; servicePct: Num; serviceProvince: string };
   quote: Omit<ConstructionSettings['quote'], 'defaultMarginPct' | 'validityDays' | 'milestones'> & { defaultMarginPct: Num; validityDays: Num; milestones: { label: string; pct: Num }[] };
   limits: Omit<ConstructionSettings['limits'], 'minMarginPct' | 'maxDiscountPct' | 'autoSendCapPkr' | 'blockedCities'> & { minMarginPct: Num; maxDiscountPct: Num; autoSendCapPkr: Num; blockedCities: string };
 };
-const toForm = (s: ConstructionSettings): Form => ({ ...s, limits: { ...s.limits, blockedCities: s.limits.blockedCities.join(', ') } });
+const toForm = (s: ConstructionSettings): Form => ({ ...s, limits: { ...s.limits, blockedCities: s.limits.blockedCities.join(', ') }, site: { ...s.site, stages: s.site.stages.join('\n') } });
 const numText = (v: Num) => (v === null || v === undefined ? '' : String(v));
 
 export default function ConstructionSettingsPanel({ readOnly }: { readOnly: boolean }) {
@@ -40,7 +42,7 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
   const set = <K extends keyof Form>(k: K, patch: Partial<Form[K]>) => { setF({ ...f, [k]: { ...f[k], ...patch } }); setSaved(''); };
   const save = async () => {
     setBusy(true); setError(null); setSaved('');
-    const settings = { ...f, limits: { ...f.limits, blockedCities: f.limits.blockedCities.split(',').map(s => s.trim()).filter(Boolean) } };
+    const settings = { ...f, limits: { ...f.limits, blockedCities: f.limits.blockedCities.split(',').map(s => s.trim()).filter(Boolean) }, site: { ...f.site, stages: f.site.stages.split('\n').map(s => s.trim()).filter(Boolean) } };
     const r = await call<{ settings: ConstructionSettings }>('design-jobs', 'settings_save', { settings });
     setBusy(false);
     if (r.success) { setF(toForm(r.settings)); setSaved('Saved.'); } else setError({ field: r.field || '', message: r.error || 'Not saved.' });
@@ -161,6 +163,42 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
               </label>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section style={{ ...box, display: 'grid', gap: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>Payments</h2>
+        <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>Printed on every milestone invoice and shown on the client’s project page. An invoice is not sent until there is a bank account (with its title) or a Raast ID here. Card and wallet links need a Pakistani payment provider, which is not connected yet.</p>
+        <div style={grid(220)}>
+          {text('cs.accountTitle', 'Account title', f.payment.accountTitle, v => set('payment', { accountTitle: v }))}
+          {text('cs.bankName', 'Bank', f.payment.bankName, v => set('payment', { bankName: v }))}
+          {text('cs.accountNumber', 'Account number', f.payment.accountNumber, v => set('payment', { accountNumber: v }))}
+          {text('cs.iban', 'IBAN', f.payment.iban, v => set('payment', { iban: v }), { placeholder: 'PK36 MEZN 0001 2345 6789 0123' })}
+          {text('cs.raastId', 'Raast ID', f.payment.raastId, v => set('payment', { raastId: v }), { hint: 'The mobile number or alias your bank registered for Raast.' })}
+          {text('cs.dueDays', 'Days to pay', numText(f.payment.dueDays), v => set('payment', { dueDays: v }), { type: 'number', hint: 'Blank: due on the day the invoice is issued.' })}
+        </div>
+        {area('cs.payInstructions', 'Anything else the client should know about paying', f.payment.instructions, v => set('payment', { instructions: v }))}
+      </section>
+
+      <section style={{ ...box, display: 'grid', gap: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>Project tracker</h2>
+        <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>A project starts when a client accepts a quote. The supervisor marks stages done and adds photos from their phone; invite their email under Settings → Team &amp; Permissions.</p>
+        <div style={grid(220)}>
+          {text('cs.supervisorName', 'Site supervisor', f.site.supervisorName, v => set('site', { supervisorName: v }))}
+          {text('cs.supervisorEmail', 'Supervisor’s login email', f.site.supervisorEmail, v => set('site', { supervisorEmail: v }), { type: 'email' })}
+        </div>
+        <label style={label}>Stages, one per line
+          <textarea data-field="cs.stages" style={{ ...input, minHeight: 120, resize: 'vertical' }} value={f.site.stages} disabled={readOnly} placeholder={DEFAULT_STAGES.join('\n')} onChange={e => set('site', { stages: e.target.value })} />
+          <span style={{ fontWeight: 400, color: MUTED, fontSize: 11.5 }}>Blank: {DEFAULT_STAGES.join(', ')}. New projects use these; a running project keeps its own.</span>
+          {err('cs.stages')}
+        </label>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13 }}>
+          <input type="checkbox" data-field="cs.stopWhenUnpaid" checked={f.site.stopWhenUnpaid} disabled={readOnly} onChange={e => set('site', { stopWhenUnpaid: e.target.checked })} />
+          <span>Hold the next stage while its milestone is unpaid. The client is told work waits for the payment.</span>
+        </label>
+        <div style={grid(220)}>
+          {text('cs.siteTemplate', 'WhatsApp update template', f.site.waTemplate, v => set('site', { waTemplate: v }), { hint: 'A Meta-approved utility template for updates more than 24 hours after the client last wrote: {{1}} their first name, {{2}} their project page link.' })}
+          {text('cs.siteTemplateLang', 'Template language code', f.site.waLanguage, v => set('site', { waLanguage: v }), { placeholder: 'en' })}
         </div>
       </section>
 

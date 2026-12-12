@@ -24,7 +24,7 @@ import {
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
   Globe, Inbox, LayoutDashboard, LayoutTemplate, Newspaper, Palette, Rocket,
   Send, Settings as SettingsIcon, ShieldAlert, Star, TrendingUp, Users,
-  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature } from 'lucide-react';
+  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat } from 'lucide-react';
 
 /* The incubator (docs/INCUBATOR.md): AI Video Studio's editing and Shorts are on the testing site only. */
 const VIDEO_STUDIO = featureReady('video-studio');
@@ -42,6 +42,7 @@ const HELD: Record<string, boolean> = {
   '/estimating': !featureReady('construction'),
   '/design-reviews': !featureReady('construction'),
   '/quotations': !featureReady('construction'),
+  '/project-tracker': !featureReady('construction'),
   /* Not incubated: cash commissions are kept out of the phone apps so their
      age rating stays general (services/nativeApp.ts). The address goes home. */
   '/affiliate': !canJoinAffiliate(),
@@ -140,6 +141,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/estimating', label: 'Estimating', desc: 'Steel estimates and BOQs for buildings, sheds and tanks, priced from your own rate library', icon: Calculator, aka: ['estimate', 'estimates', 'estimating', 'boq', 'bill of quantities', 'steel', 'tonnage', 'peb', 'shed', 'tank', 'rates', 'rate library', 'construction'] },
       { path: '/design-reviews', label: 'Design reviews', desc: 'The engineer checks drawings and signs each design, with name and PEC number, before it is quoted', icon: ClipboardCheck, aka: ['design', 'design review', 'engineer', 'sign-off', 'approval', 'drawing', 'drawings', 'pec', 'tonnage', 'construction'] },
       { path: '/quotations', label: 'Quotations', desc: 'Branded PDF quotes from approved designs, with your approval limits and online acceptance', icon: FileSignature, aka: ['quote', 'quotes', 'quotation', 'quotations', 'proposal', 'tender', 'acceptance', 'construction'] },
+      { path: '/project-tracker', label: 'Project tracker', desc: 'Stages and site photos for each job, the client’s project page, and milestone invoices matched to bank payments', icon: HardHat, aka: ['project', 'projects', 'tracker', 'site', 'supervisor', 'photos', 'stage', 'milestone', 'invoice', 'invoices', 'payment', 'raast', 'bank statement', 'handover', 'construction'] },
       { path: '/jobs', label: 'Jobs & revenue', desc: 'Every inquiry followed to the job and the money collected — quotes, payments and fee statements', icon: Receipt, aka: ['jobs', 'revenue', 'quotes', 'estimates', 'invoices', 'payments', 'performance fee', 'lead to revenue', 'attribution', 'do not call', 'call log'] },
       /* The medical billing service's workbench. Owner-only in the menu (the
          owner's call, 2026-11-07): it is a service run for practices, not a

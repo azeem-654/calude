@@ -178,6 +178,10 @@ export async function graph(token: string, path: string, init: { method?: string
 export const sendText = (c: WaConfig, to: string, body: string) =>
   graph(c.accessToken, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: waDigits(to), type: 'text', text: { preview_url: false, body } } });
 
+/** A picture by its public link (Meta fetches it), with a caption. Same 24-hour rule as text. */
+export const sendImage = (c: WaConfig, to: string, link: string, caption: string) =>
+  graph(c.accessToken, `${encodeURIComponent(c.phoneNumberId)}/messages`, { method: 'POST', body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: waDigits(to), type: 'image', image: { link, caption: caption.slice(0, 1024) } } });
+
 /** An approved template, with its body's {{1}}, {{2}}… filled in order. */
 export const sendTemplate = (c: WaConfig, to: string, name: string, language: string, params: string[]) =>
   graph(c.accessToken, `${encodeURIComponent(c.phoneNumberId)}/messages`, {

@@ -462,6 +462,9 @@ for (const [what, settings, field] of [
   ['a bad engineer email', { engineer: { name: 'A. Khan', pec: 'CIVIL/1', email: 'nope' } }, 'cs.engineerEmail'],
   ['milestones that do not add to 100%', { quote: { milestones: [{ label: 'Advance', pct: 50 }] } }, 'cs.milestones'],
   ['automatic quotes with no default margin', { quote: { autoQuote: true } }, 'cs.defaultMargin'],
+  ['a short IBAN', { payment: { accountTitle: 'Al Test Steel', iban: 'PK12' } }, 'cs.iban'],
+  ['a bank account with no title', { payment: { iban: 'PK36MEZN0001234567890123' } }, 'cs.accountTitle'],
+  ['a bad supervisor email', { site: { supervisorEmail: 'nope' } }, 'cs.supervisorEmail'],
 ]) {
   const r = await p.evaluate(async x => {
     const acct = localStorage.getItem('crm_active_account');
@@ -482,6 +485,20 @@ for (const [what, extra, field] of [['an estimate that is not there', {}, 'dj.es
   }, extra);
   ok(`Design reviews: ${what} is refused on a box`, r.field === field, JSON.stringify(r));
   ok('Design reviews: …and that box is on screen', (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
+}
+
+/* The project tracker's payments tab: a statement without the columns is refused on its button. Its other
+   boxes need a running project and are proved by test:projects. */
+await p.goto(`${B}/project-tracker?payments=1`, { waitUntil: 'networkidle' });
+await settle();
+{
+  const r = await p.evaluate(async () => {
+    const acct = localStorage.getItem('crm_active_account');
+    const res = await fetch('/api/site-projects.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'statement', csv: 'nothing,useful\n1,2' }) });
+    return res.json();
+  });
+  ok('Project tracker: a statement without its columns is refused on its box', r.field === 'sp.statement', JSON.stringify(r));
+  ok('Project tracker: …and that box is on screen', (await p.locator('[data-field="sp.statement"]:visible').count()) === 1);
 }
 
 ok('no page errors', !errs.length, errs.join(' | '));
