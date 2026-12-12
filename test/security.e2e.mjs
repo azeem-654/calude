@@ -238,6 +238,20 @@ for (const act of ['customers', 'terms_add', 'agreement_draft', 'statement_compu
   check(`B cannot ${act} (owner only)`, r.status === 403 && !r.ok, JSON.stringify(r.data).slice(0, 120));
 }
 check("A's lead is untouched", d1rows(`SELECT name, stage FROM crm_rev_leads WHERE id = '${lrLead.data.lead?.id}'`)[0]?.name === 'A homeowner');
+/* Construction estimating (routes/estimates.ts): B reads none of A's rates or estimates by
+   naming A's workspace, and reaches none of A's estimate ids from B's own; a total the
+   browser sends is never stored — the server prices it. */
+const estRates = await api('estimates.php', { action: 'rates_save', token: A.token, accountId: A.acct, library: { allowances: { 'kgm2.peb': { v: 30 }, purlinSpacingFt: { v: 5 }, girtSpacingFt: { v: 5 }, purlinKgPerM: { v: 4 } }, rates: { steelPerKg: { v: 300 } } } });
+const est = await api('estimates.php', { action: 'save', token: A.token, accountId: A.acct, preset: 'peb', title: 'A shed', inputs: { span: 60, length: 100, bay: 20, eave: 20, slope: 10 }, result: { subtotal: 1 } });
+check('A can keep its own rates and estimates, priced by the server', estRates.ok && est.ok && est.data.result?.subtotal > 1, JSON.stringify([estRates.data.error, est.data.error]));
+for (const [act, extra] of [['rates_get', {}], ['rates_save', { library: { rates: { steelPerKg: { v: 1 } } } }], ['list', {}], ['get', { id: est.data.id }],
+  ['save', { id: est.data.id, preset: 'peb', title: 'Forged', inputs: { span: 1, length: 1, bay: 1, eave: 1, slope: 1 } }], ['delete', { id: est.data.id }]]) {
+  const viaA = await api('estimates.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = act === 'rates_get' || act === 'rates_save' || act === 'list' ? { ok: false } : await api('estimates.php', { action: act, token: B.token, accountId: B.acct, ...extra });
+  check(`B cannot ${act} A's estimating`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+check("A's estimate and rates are untouched", d1rows(`SELECT title FROM crm_estimates WHERE id = '${est.data.id}'`)[0]?.title === 'A shed'
+  && JSON.parse(d1rows(`SELECT data FROM crm_estimate_rates WHERE account_id = '${A.acct}'`)[0]?.data || '{}').rates?.steelPerKg?.v === 300);
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

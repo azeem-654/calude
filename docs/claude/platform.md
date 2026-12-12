@@ -897,6 +897,45 @@ records a `voice.call` event on their timeline, once.
 answering-machine detection; no booking tool on calls (it takes a message);
 Twilio's signature on the WebSocket handshake is not checked (the token is).
 
+## WhatsApp Business — the official Cloud API, per workspace (2026-12-12)
+
+In the incubator as `whatsapp` (testing only). `lib/whatsapp.ts`,
+`routes/whatsapp.ts`, migration 0116, `npm run test:whatsapp` (self-contained,
+wrangler :8871, plays Meta). Built for the construction plan
+(`docs/CONSTRUCTION-PLAN.md`) but works for any workspace.
+
+- **Only the official API.** Each workspace connects its own Meta app and
+  number (Settings → Integrations → WhatsApp Business), so Meta bills the
+  customer's account per message — no operator cost, so no allowance meter.
+- **Secrets**: the access token and app secret are encrypted with the install
+  key (`mailbox_key`, as SMS) and never returned; a blank box keeps the stored
+  one; changing either, or the number id, clears `verified_at`. Nothing sends
+  until **Check with Meta** has passed.
+- **The webhook** `/api/whatsapp-webhook.php` (the name contains "webhook", so
+  the raw body is untouched and the testing lock lets Meta through). GET answers
+  Meta's subscription check only for a `pcwa_` verify token a workspace holds.
+  POST is believed only when `X-Hub-Signature-256` verifies with the app secret
+  of a workspace claiming the `phone_number_id`; every claimant is tried, so the
+  one holding the secret owns the message (as SMS). Message ids dedupe Meta's
+  retries. Each message: logged (`crm_whatsapp_messages`), the sender upserted
+  as a contact (`leadHook.upsertContacts`, tag `whatsapp`), a deal on the stage
+  the settings name (`addDeals`, one open deal per contact), and a `wa-<digits>`
+  thread with `channel: 'whatsapp'` appended to `crm_conversations` by
+  `dataUpdate`. Photos, documents and voice notes show as "[Sent a photo …]" —
+  saving the media is not built yet.
+- **Consent** (`crm_whatsapp_consent`): `replies` when they wrote first (replies
+  allowed, marketing not), `in` only when somebody recorded where they agreed
+  (`consent_set` needs a source) or they wrote START, `out` on STOP / "band
+  karo" / بند کرو. Only START from the number lifts `out`.
+- **Sending** (`send`, `send_template`): refused before Meta is called when the
+  number is `out`; free text when the last inbound is older than 24 hours
+  (`outside_window` — the Inbox then offers approved templates); a template
+  not `APPROVED` in the synced list; a MARKETING template without `in`; a
+  template missing a value. What is sent is logged and appended to the thread.
+- **Not built yet**: the workflow node "Send WhatsApp template" (sequences),
+  saving inbound media to the contact, and template creation from the app (do
+  it in WhatsApp Manager, then Sync templates).
+
 ## Customer Support — the chat code first, a section list on a phone (2026-12-11)
 
 Build-4 audit: an owner looked for the chat widget code for over 90 s (Widgets

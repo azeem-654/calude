@@ -208,6 +208,11 @@ jobs:
       - name: Test industry snapshots
         run: npm run test:snapshots
 
+      # Construction estimating: hand-worked BOQs, the same inputs giving the
+      # same BOQ, and no rate or allowance invented (worker/src/lib/estimating.ts).
+      - name: Test the estimating engine
+        run: npm run test:estimating
+
       # Medical billing: the two claim statuses, remittance parsing and the
       # no-double-posting key, the leakage audit's one-finding-per-line, and
       # that the launch blockers match docs/HIPAA-LAUNCH-BLOCKERS.md.

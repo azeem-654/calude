@@ -176,6 +176,18 @@ has heard end to end (greeting, talking over it, transfer, hang-up, the
 transcript in the log, minutes counted once), and the plan minutes approved
 (OWNER-CHECKLIST row 72).
 
+### `whatsapp` — WhatsApp Business on the official Cloud API (since 2026-12-12)
+
+Settings → Integrations → **WhatsApp Business** (a workspace's own Meta app and
+number) and the reply box on WhatsApp threads in the Inbox
+(`routes/whatsapp.ts`, `docs/claude/platform.md` → WhatsApp). Messages in
+become contacts, Inbox threads and, if chosen, deals. Held back until one real
+number has been connected and a real message has gone both ways — the code has
+only met a test that plays Meta (`npm run test:whatsapp`).
+
+Before release: a real Meta app connected on testing, a message received and
+answered, a template sent outside 24 hours, and STOP honoured.
+
 ### `construction` — the construction modules for Al-Azeem Engineering (since 2026-12-12)
 
 The **Construction** business type (sign-up questions, Settings → Features)

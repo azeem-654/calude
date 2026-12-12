@@ -438,6 +438,21 @@ await settle();
 ok('Webhooks: a nameless webhook is refused on the name box', hookRefusal.field === 'hook.name', JSON.stringify(hookRefusal));
 ok('Webhooks: …and that box is on screen', (await deadEnds()).length === 0 && (await p.locator('[data-field="hook.name"]:visible').count()) === 1, JSON.stringify(await deadEnds()));
 
+/* ── Estimating (construction, testing only): the name and the inputs ──
+   Asked the way the page asks; each refusal must name a box that is on screen. */
+await resetDeadEnds();
+await p.goto(`${B}/estimating`, { waitUntil: 'networkidle' });
+await settle();
+for (const [what, extra, field] of [['a nameless estimate', { title: ' ', inputs: {} }, 'est.title'], ['an estimate with no sizes', { title: 'Shed', inputs: {} }, 'est.inputs']]) {
+  const r = await p.evaluate(async x => {
+    const acct = localStorage.getItem('crm_active_account');
+    const res = await fetch('/api/estimates.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'save', preset: 'peb', ...x }) });
+    return res.json();
+  }, extra);
+  ok(`Estimating: ${what} is refused on its box`, r.field === field, JSON.stringify(r));
+  ok(`Estimating: …and that box is on screen`, (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
+}
+
 ok('no page errors', !errs.length, errs.join(' | '));
 await b.close();
 console.log(fail ? `\n${fail} failed` : '\nall passed');

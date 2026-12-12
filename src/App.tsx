@@ -148,6 +148,7 @@ const Signups = screen(() => import('./components/Agency/Signups'));
 const GrowthService = screen(() => import('./components/Agency/GrowthService'));
 const Snapshots = screen(() => import('./components/Agency/Snapshots'));
 const JobsRevenue = screen(() => import('./components/Jobs/JobsRevenue'));
+const Estimating = screen(() => import('./components/Construction/Estimating'));
 const MedicalBilling = screen(() => import('./components/Rcm/MedicalBilling'));
 const Affiliate = screen(() => import('./components/Affiliate/Affiliate'));
 
@@ -410,6 +411,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           {/* The owner installs snapshots for customers; nobody else reaches the screen, and the server refuses them anyway. */}
           <Route path="/snapshots" element={!isInstallOwner() ? <Navigate to="/" replace /> : featureReady('trade-services') ? <Snapshots /> : <Incubated name="Industry snapshots" />} />
           <Route path="/jobs" element={featureReady('jobs-revenue') ? <JobsRevenue /> : <Incubated name="Jobs & revenue" />} />
+          <Route path="/estimating" element={featureReady('construction') ? <Estimating /> : <Incubated name="Estimating" />} />
           <Route path="/rcm" element={featureReady('medical-billing') ? <MedicalBilling /> : <Incubated name="Medical billing" />} />
           {/* Website only: a cash reward inside the phone apps raises their age rating (services/nativeApp.ts). */}
           <Route path="/affiliate" element={canJoinAffiliate() ? <Affiliate /> : <Navigate to="/" replace />} />
