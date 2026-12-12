@@ -61,6 +61,9 @@ const REHEARSING = new Set<string>([
   /* 2026-12-10 — Phase 2 of docs/PROTRON-ROADMAP.md: the extension is loaded
      by hand until it is in the Chrome Web Store. */
   'protron-chrome',  // Protron for Chrome (Settings → Integrations). Off: the card is not shown
+  /* 2026-12-12 — docs/CONSTRUCTION-PLAN.md (Al-Azeem Engineering): built on
+     testing release by release, released by the owner when tried. */
+  'construction',    // the Construction business type, Estimating (rate library, steel estimates) and what follows it. Off: not offered, no menu
 ]);
 
 /**
@@ -72,7 +75,7 @@ const PARKED = new Set<string>([
 ]);
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
-  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome';
+  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

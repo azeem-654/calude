@@ -20,7 +20,7 @@ import { API_BASE } from './apiBase';
 
 const KEY = 'pc_industry';
 const DAYS = 30;
-const SLUGS = new Set(['hvac', 'roofing', 'medical-billing', 'ecommerce']);
+const SLUGS = new Set(['hvac', 'roofing', 'medical-billing', 'ecommerce', 'construction']);
 
 interface Stored { slug: string; at: number }
 
@@ -56,4 +56,16 @@ export async function claimIndustryIfPending(): Promise<void> {
     const d = await r.json() as { success?: boolean };
     if (typeof d.success === 'boolean') localStorage.removeItem(KEY);
   } catch { /* offline: try again on the next sign-in */ }
+}
+
+/**
+ * The sign-up questions' answer, when it names an industry with a snapshot
+ * ("Construction"): recorded on the new workspace exactly as a site link's
+ * `?industry=` is, so the owner's Industry snapshots picker shows "asked for
+ * construction". Nothing is installed — installs are the owner's alone.
+ */
+export async function recordIndustry(slug: string): Promise<void> {
+  if (!SLUGS.has(slug)) return;
+  try { localStorage.setItem(KEY, JSON.stringify({ slug, at: Date.now() })); } catch { return; }
+  await claimIndustryIfPending();
 }

@@ -26,11 +26,12 @@
  * navModel without a browser session.
  */
 
-export type BusinessType = 'home-services' | 'health' | 'beauty' | 'professional' | 'shop' | 'agency' | 'other';
+export type BusinessType = 'home-services' | 'construction' | 'health' | 'beauty' | 'professional' | 'shop' | 'agency' | 'other';
 export type Goal = 'customers' | 'replies' | 'booking' | 'social';
 
 export const BUSINESS_TYPES: { id: BusinessType; label: string; hint: string }[] = [
   { id: 'home-services', label: 'Home services', hint: 'Plumbing, HVAC, roofing, cleaning, landscaping' },
+  { id: 'construction', label: 'Construction', hint: 'Steel buildings, sheds, tanks, fabrication, contracting' },
   { id: 'health', label: 'Health', hint: 'Clinic, dentist, physio, therapy' },
   { id: 'beauty', label: 'Beauty & wellness', hint: 'Salon, spa, barber, fitness' },
   { id: 'professional', label: 'Professional services', hint: 'Accounting, legal, consulting, real estate' },
@@ -63,6 +64,7 @@ export const ALWAYS_SHOWN = new Set(['/', '/autopilot', '/contacts', '/conversat
  */
 const START_HIDDEN: Record<BusinessType, string[]> = {
   'home-services': ['/funnels', '/blog-automation', '/video-studio', '/sell'],
+  construction: ['/funnels', '/blog-automation', '/video-studio', '/sell'],
   health: ['/funnels', '/pipelines', '/video-studio', '/sell', '/jobs'],
   beauty: ['/funnels', '/pipelines', '/blog-automation', '/jobs'],
   professional: ['/video-studio', '/sell', '/jobs'],
@@ -103,6 +105,10 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
   'home-services': {
     person: 'customer', people: 'customers', quickField: 'address',
     booking: { title: 'Free estimate', duration: 60, description: 'Pick a time for us to come out, look at the job and give you a price.', location: 'At your address' },
+  },
+  construction: {
+    person: 'client', people: 'clients', quickField: 'address',
+    booking: { title: 'Site visit', duration: 60, description: 'Pick a time for our engineer to visit the site, take measurements and talk through the building you need.', location: 'At your site' },
   },
   health: {
     person: 'patient', people: 'patients', quickField: null,

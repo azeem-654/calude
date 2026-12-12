@@ -16,6 +16,7 @@ import {
   ALWAYS_SHOWN, BUSINESS_SETUP_EVENT, BUSINESS_TYPES, defaultHidden, loadBusinessSetup, saveBusinessSetup, setHidden, bookingDefaultsFor,
   type BusinessType,
 } from '../../services/businessSetup';
+import { featureReady } from '../../services/features';
 import { useApp } from '../../context/AppContext';
 
 export default function FeaturesPanel({ onSaved }: { onSaved: (msg: string) => void }) {
@@ -70,7 +71,7 @@ export default function FeaturesPanel({ onSaved }: { onSaved: (msg: string) => v
           <select id="feat-type" data-field="features.businessType" value={type} onChange={e => setType(e.target.value as BusinessType | '')}
             style={{ padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, background: '#fff', color: '#17191c', minWidth: 0, maxWidth: '100%' }}>
             <option value="">Not chosen</option>
-            {BUSINESS_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {BUSINESS_TYPES.filter(t => t.id !== 'construction' || featureReady('construction')).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
           <button type="button" onClick={applyType} disabled={!type}
             style={{ padding: '8px 12px', border: 'none', borderRadius: 9, fontSize: 12.5, fontWeight: 600, background: type ? '#17191c' : '#cbd5e1', color: '#fff', cursor: type ? 'pointer' : 'default' }}>

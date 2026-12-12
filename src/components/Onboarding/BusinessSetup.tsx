@@ -25,11 +25,13 @@ import { activeAccount, getActiveAccountId, updateSubAccount } from '../../servi
 import { isWhiteLabelHost } from '../../services/hosts';
 import { accountName } from '../../services/greetingName';
 import { useApp } from '../../context/AppContext';
+import { recordIndustry } from '../../services/industrySetup';
 import {
   BUSINESS_TYPES, GOALS, MAX_GOALS, defaultHidden, loadBusinessSetup, saveBusinessSetup, bookingDefaultsFor,
   askBusinessPending, clearAskBusiness,
   type BusinessType, type Goal,
 } from '../../services/businessSetup';
+import { featureReady } from '../../services/features';
 
 const NEW_FOR_DAYS = 3;
 const INK = '#17191c';
@@ -106,6 +108,8 @@ function SetupDialog({ onDone }: { onDone: () => void }) {
        free estimate at the house) — only while it is still the stock one. */
     const booking = bookingDefaultsFor(type, schedule);
     if (booking) updateSchedule(booking);
+    /* A type with an industry snapshot is recorded for the owner to install. */
+    if (type === 'construction') void recordIndustry('construction');
     clearAskBusiness();
     onDone();
   };
@@ -146,7 +150,7 @@ function SetupDialog({ onDone }: { onDone: () => void }) {
         <fieldset data-field="setup.businessType" style={{ border: 0, padding: 0, margin: '18px 0 0', minWidth: 0 }}>
           <legend style={{ ...label, marginBottom: 8 }}>What kind of business? *</legend>
           <div role="radiogroup" aria-label="What kind of business?" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))', gap: 8 }}>
-            {BUSINESS_TYPES.map(t => (
+            {BUSINESS_TYPES.filter(t => t.id !== 'construction' || featureReady('construction')).map(t => (
               <button key={t.id} type="button" role="radio" aria-checked={type === t.id} data-testid={`setup-type-${t.id}`}
                 onClick={() => { setType(t.id); if (error?.field === 'setup.businessType') setError(null); }} style={chip(type === t.id)}>
                 <b style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>{type === t.id && <Check size={13} />}{t.label}</b>

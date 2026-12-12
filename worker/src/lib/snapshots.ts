@@ -26,9 +26,11 @@
  * Pure and import-free: the browser's build compiles it too, for the preview.
  */
 
-export type SnapshotId = 'hvac' | 'roofing' | 'medical_billing' | 'medical_practice' | 'ecommerce';
+export type SnapshotId = 'hvac' | 'roofing' | 'medical_billing' | 'medical_practice' | 'ecommerce' | 'construction';
 /** The microsite slug a sign-up arrives with (`?industry=`). */
-export type IndustrySlug = 'hvac' | 'roofing' | 'medical-billing' | 'ecommerce';
+/* 'construction' has no microsite yet: it arrives from the sign-up questions'
+   "Construction" answer (Onboarding/BusinessSetup.tsx), not from a site link. */
+export type IndustrySlug = 'hvac' | 'roofing' | 'medical-billing' | 'ecommerce' | 'construction';
 
 export interface SnapStage { id: string; name: string; color: string; playbook: string[] }
 export interface SnapField { key: string; label: string }
@@ -199,7 +201,50 @@ const ECOMMERCE: Snapshot = {
   templates: ['unpaid-order', 'thank-buyer', 'review-request', 'unhappy-first', 'reorder-reminder', 'dormant-winback', 'ticket-triage'],
 };
 
-export const SNAPSHOTS: readonly Snapshot[] = [HVAC, ROOFING, MEDICAL, MEDICAL_PRACTICE, ECOMMERCE];
+/* A design-and-build steel contractor — pre-engineered buildings, sheds,
+   tanks, fabrication — from enquiry to handover (docs/CONSTRUCTION-PLAN.md,
+   the Al-Azeem Engineering spec, 2026-12-12). The two people the spec keeps in
+   the loop are named in the checklists: the registered engineer approves the
+   design before any quote, the site supervisor confirms each stage. */
+const CONSTRUCTION: Snapshot = {
+  id: 'construction', industry: 'construction', version: 1,
+  title: 'Steel construction (PEB, sheds, tanks)',
+  summary: 'A design-and-build pipeline for pre-engineered buildings, sheds, tanks and fabrication: enquiry, qualification, site survey, engineer-approved design, quotation, order and handover, with the building details an estimator needs.',
+  history: [{ version: 1, date: '2026-12-12', note: 'First version.' }],
+  pipeline: {
+    id: `${P('construction')}-pipeline`, name: 'Construction enquiries',
+    stages: [
+      { id: `${P('construction')}-new`, name: 'New', color: '#6366f1', playbook: ['Reply within minutes on the channel they used', 'Send the catalogue and ask the five questions: building type, size, city, timeline, budget'] },
+      { id: `${P('construction')}-contacted`, name: 'Contacted', color: '#8b5cf6', playbook: ['Record the answers in the deal fields', 'Ask whether the land is ready and who makes the decision'] },
+      { id: `${P('construction')}-qualified`, name: 'Qualified', color: '#0ea5e9', playbook: ['Offer two slots for a site visit or a video survey', 'Ask for photos of the site and any drawings they have'] },
+      { id: `${P('construction')}-survey`, name: 'Survey booked', color: '#06b6d4', playbook: ['Confirm the visit the day before', 'Take measurements, levels, access and photos on site'] },
+      { id: `${P('construction')}-design`, name: 'Design in review', color: '#a855f7', playbook: ['The registered engineer checks the preliminary design', 'Nothing is quoted until the engineer approves it'] },
+      { id: `${P('construction')}-quoted`, name: 'Quote sent', color: '#3b82f6', playbook: ['Send the quotation with the drawing, scope, exclusions and validity', 'Follow up on day 1, 3, 7, 14 and 30 until they answer'] },
+      { id: `${P('construction')}-negotiation`, name: 'Negotiation', color: '#f59e0b', playbook: ['A discount beyond the agreed limit goes to the reviewer first', 'Note any competing quote they mention'] },
+      { id: `${P('construction')}-won`, name: 'Won', color: '#22c55e', playbook: ['Issue the contract and the first milestone invoice', 'Open the project with fabrication, delivery and erection stages'] },
+      { id: `${P('construction')}-production`, name: 'In production', color: '#16a34a', playbook: ['The site supervisor posts photos and marks each stage done', 'Raise the next milestone invoice as each stage completes'] },
+      { id: `${P('construction')}-handed`, name: 'Handed over', color: '#15803d', playbook: ['Issue the completion certificate and final invoice', 'Ask for a review and a referral', 'Set a maintenance reminder for six months'] },
+      { id: `${P('construction')}-nurture`, name: 'Nurture', color: '#94a3b8', playbook: ['Not ready yet: send case studies and price updates, once a month at most'] },
+      { id: `${P('construction')}-lost`, name: 'Lost', color: '#ef4444', playbook: ['Record why: price, timing, a competitor or no reply'] },
+    ],
+  },
+  fields: [
+    { key: 'building_type', label: 'Building type (PEB, shed, poultry shed, canopy, mezzanine, tank)' },
+    { key: 'building_length', label: 'Length (ft)' },
+    { key: 'building_width', label: 'Width / span (ft)' },
+    { key: 'eave_height', label: 'Eave height (ft)' },
+    { key: 'site_city', label: 'City' },
+    { key: 'site_address', label: 'Site address' },
+    { key: 'project_timeline', label: 'When they want it built' },
+    { key: 'budget_band', label: 'Budget band' },
+    { key: 'land_ready', label: 'Land ready (yes / no)' },
+    { key: 'decision_maker', label: 'Speaking to the decision maker (yes / no)' },
+    { key: 'lead_score', label: 'Lead score' },
+  ],
+  templates: ['speed-to-lead', 'missed-call', 'appointment-reminders', 'quote-chase', 'stale-deal', 'review-request', 'referral-request'],
+};
+
+export const SNAPSHOTS: readonly Snapshot[] = [HVAC, ROOFING, MEDICAL, MEDICAL_PRACTICE, ECOMMERCE, CONSTRUCTION];
 
 export const snapshotById = (id: unknown): Snapshot | undefined => SNAPSHOTS.find(s => s.id === id);
 export const snapshotForIndustry = (slug: unknown): Snapshot | undefined => SNAPSHOTS.find(s => s.industry === slug);

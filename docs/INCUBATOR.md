@@ -176,6 +176,18 @@ has heard end to end (greeting, talking over it, transfer, hang-up, the
 transcript in the log, minutes counted once), and the plan minutes approved
 (OWNER-CHECKLIST row 72).
 
+### `construction` — the construction modules for Al-Azeem Engineering (since 2026-12-12)
+
+The **Construction** business type (sign-up questions, Settings → Features)
+and **Estimating** (rate library, steel estimates), with each later release of
+`docs/CONSTRUCTION-PLAN.md` (design sign-off, quotes, WhatsApp, PKR milestone
+billing) behind the same name. The **Steel construction** industry snapshot
+sits with the other snapshots under `trade-services`. Held back because it is
+new and built for one business first; the plan's ledger says what is done.
+
+Before release: the owner runs one real enquiry through it on testing — the
+type chosen, the snapshot installed, rates entered, an estimate saved.
+
 ### The public site's side of the 2026-11-18 five
 
 On protectedcentral.com (`Site/siteFeatures.ts`): the service sites /hvac,
