@@ -213,6 +213,12 @@ jobs:
       - name: Test the estimating engine
         run: npm run test:estimating
 
+      # Quotations: hand-worked margin, discount, the two sales taxes and the
+      # milestones; the approval limits; a well-formed PDF that prints no cost
+      # (worker/src/lib/construction.ts, lib/quotePdf.ts).
+      - name: Test quotation pricing and the PDF
+        run: npm run test:quotes
+
       # Medical billing: the two claim statuses, remittance parsing and the
       # no-double-posting key, the leakage audit's one-finding-per-line, and
       # that the launch blockers match docs/HIPAA-LAUNCH-BLOCKERS.md.

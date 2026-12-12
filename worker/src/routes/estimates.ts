@@ -110,7 +110,7 @@ export async function handleEstimates(req: Request, env: Env): Promise<Response>
          WHERE id = ? AND account_id = ? AND status = 'preliminary'`,
       ).bind(title, clip(d.client, 120), clip(d.contactId, 80), preset.id, JSON.stringify(inputs), JSON.stringify(lib), JSON.stringify(result),
         result.steelKg, result.subtotal, now, id, accountId).run();
-      if (!upd.meta?.changes) return fail('That estimate is not in this workspace, or it has been approved and is fixed.', 404, { code: 'not_found' });
+      if (!upd.meta?.changes) return fail('That estimate is not in this workspace, or it is with the engineer or approved and is fixed.', 404, { code: 'not_found' });
       return json({ success: true, id, result });
     }
     const nid = newId();
@@ -125,7 +125,7 @@ export async function handleEstimates(req: Request, env: Env): Promise<Response>
   if (action === 'delete') {
     if (!canEdit) return fail('Only the business can delete estimates.', 403, { code: 'not_allowed' });
     const del = await env.DB.prepare("DELETE FROM crm_estimates WHERE id = ? AND account_id = ? AND status = 'preliminary'").bind(id, accountId).run();
-    if (!del.meta?.changes) return fail('That estimate is not in this workspace, or it has been approved and is kept.', 404, { code: 'not_found' });
+    if (!del.meta?.changes) return fail('That estimate is not in this workspace, or it is with the engineer or approved and is kept.', 404, { code: 'not_found' });
     return json({ success: true });
   }
 

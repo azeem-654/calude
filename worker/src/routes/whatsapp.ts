@@ -78,6 +78,62 @@ async function logOut(env: Env, accountId: string, phone: string, metaId: string
   ).bind(metaId, accountId, phone, kind, text.slice(0, 4000), template, by, nowIso()).run();
 }
 
+/* ── Sending: one door for every server-side WhatsApp message ── */
+
+export type WaMessage = { text: string } | { template: string; language: string; params: unknown[] };
+export type WaSent = { ok: true; id: string } | { ok: false; error: string; code: string; field?: string };
+
+/**
+ * Send one message by WhatsApp's own rules, or say exactly why not: not
+ * connected, STOP, outside the 24-hour window (text), a template not synced,
+ * not approved, or marketing without a recorded opt-in. The Inbox reply box
+ * and quotations (routes/quotes.ts) both come through here, so a quote can
+ * never reach a number that wrote STOP.
+ */
+export async function sendWhatsApp(env: Env, accountId: string, phone: string, msg: WaMessage, by: string): Promise<WaSent> {
+  const cfg = await loadWaConfig(env, accountId);
+  if (!cfg) return { ok: false, error: 'WhatsApp is not connected for this workspace (Settings → Integrations → WhatsApp).', code: 'not_connected' };
+  if (!cfg.verifiedAt) return { ok: false, error: 'Check the connection first (Settings → Integrations → WhatsApp → Check with Meta).', code: 'not_verified' };
+  if (phone.length < 8) return { ok: false, error: 'Give a WhatsApp number with its country code, such as +92 300 1234567.', code: 'bad_number', field: 'wa.to' };
+  const consent = await consentOf(env, accountId, phone);
+  if (consent?.status === 'out') return { ok: false, error: 'This number asked not to be messaged (STOP). Nothing was sent.', code: 'opted_out', field: 'wa.to' };
+
+  let r; let text: string; let template = '';
+  if ('text' in msg) {
+    text = msg.text.slice(0, 4096).trim();
+    if (!text) return { ok: false, error: 'Write the message.', code: 'empty', field: 'wa.text' };
+    const last = await lastInboundAt(env, accountId, phone);
+    if (!last || Date.now() - Date.parse(last) > WINDOW_MS) {
+      return { ok: false, error: 'More than 24 hours since they last wrote, so WhatsApp allows only an approved template now.', code: 'outside_window', field: 'wa.text' };
+    }
+    r = await sendText(cfg, phone, text);
+  } else {
+    const t = await env.DB.prepare('SELECT category, status, body, params FROM crm_whatsapp_templates WHERE account_id = ? AND name = ? AND language = ?')
+      .bind(accountId, msg.template, msg.language).first<{ category: string; status: string; body: string; params: number }>();
+    if (!t) return { ok: false, error: 'That template is not in your synced list. Press Sync templates first.', code: 'no_template', field: 'wa.template' };
+    if (t.status !== 'APPROVED') return { ok: false, error: `Meta has not approved that template (it is ${t.status.toLowerCase() || 'unknown'}).`, code: 'not_approved', field: 'wa.template' };
+    if (t.category === 'MARKETING' && consent?.status !== 'in') {
+      return { ok: false, error: 'A marketing template needs their recorded opt-in. Record where they agreed, or use a utility template.', code: 'no_optin', field: 'wa.template' };
+    }
+    const params = msg.params.map(p => clip(p, 300));
+    if (params.length < t.params || params.slice(0, t.params).some(p => !p)) return { ok: false, error: `This template needs ${t.params} value${t.params === 1 ? '' : 's'} filled in.`, code: 'params', field: 'wa.params' };
+    r = await sendTemplate(cfg, phone, msg.template, msg.language, params.slice(0, t.params));
+    text = t.body.replace(/\{\{(\d+)\}\}/g, (_, n: string) => params[Number(n) - 1] ?? '');
+    template = `${msg.template}:${msg.language}`;
+  }
+  if (!r.ok) return { ok: false, error: `Meta did not send it: ${r.error}`, code: 'meta_refused' };
+  const mid = String(((r.data.messages as Rec[] | undefined)?.[0] ?? {}).id ?? rid('wa'));
+  await logOut(env, accountId, phone, mid, template ? 'template' : 'text', text, template, by);
+  await dataUpdate(env.DB, accountId, 'crm_conversations', cur => appendToThread(cur, { phone, name: '', contactId: '', id: mid, text, at: nowIso(), from: 'agent' }));
+  return { ok: true, id: mid };
+}
+
+/** Has this number written within WhatsApp's 24-hour window? */
+export async function waWindowOpen(env: Env, accountId: string, phone: string): Promise<boolean> {
+  const last = await lastInboundAt(env, accountId, phone);
+  return !!last && Date.now() - Date.parse(last) <= WINDOW_MS;
+}
+
 /* ── /api/whatsapp.php ── */
 
 export async function handleWhatsApp(req: Request, env: Env): Promise<Response> {
@@ -189,43 +245,11 @@ export async function handleWhatsApp(req: Request, env: Env): Promise<Response> 
   }
 
   if (action === 'send' || action === 'send_template') {
-    if (!cfg.verifiedAt) return fail('Check the connection first (Settings → Integrations → WhatsApp → Check with Meta).', 200, { code: 'not_verified' });
-    const consent = await consentOf(env, accountId, phone);
-    if (consent?.status === 'out') return fail('This number asked not to be messaged (STOP). Nothing was sent.', 200, { code: 'opted_out', field: 'wa.to' });
-
-    if (action === 'send') {
-      const text = String(d.text ?? '').slice(0, 4096).trim();
-      if (!text) return fail('Write the message.', 200, { field: 'wa.text' });
-      const last = await lastInboundAt(env, accountId, phone);
-      if (!last || Date.now() - Date.parse(last) > WINDOW_MS) {
-        return fail('More than 24 hours since they last wrote, so WhatsApp allows only an approved template now.', 200, { code: 'outside_window', field: 'wa.text' });
-      }
-      const r = await sendText(cfg, phone, text);
-      if (!r.ok) return fail(`Meta did not send it: ${r.error}`, 200, { code: 'meta_refused' });
-      const mid = String(((r.data.messages as Rec[] | undefined)?.[0] ?? {}).id ?? rid('wa'));
-      await logOut(env, accountId, phone, mid, 'text', text, '', user.email);
-      await dataUpdate(env.DB, accountId, 'crm_conversations', cur => appendToThread(cur, { phone, name: '', contactId: '', id: mid, text, at: nowIso(), from: 'agent' }));
-      return json({ success: true, id: mid });
-    }
-
-    const name = clip(d.name, 120);
-    const language = clip(d.language, 20);
-    const t = await env.DB.prepare('SELECT category, status, body, params FROM crm_whatsapp_templates WHERE account_id = ? AND name = ? AND language = ?')
-      .bind(accountId, name, language).first<{ category: string; status: string; body: string; params: number }>();
-    if (!t) return fail('That template is not in your synced list. Press Sync templates first.', 200, { field: 'wa.template' });
-    if (t.status !== 'APPROVED') return fail(`Meta has not approved that template (it is ${t.status.toLowerCase() || 'unknown'}).`, 200, { field: 'wa.template' });
-    if (t.category === 'MARKETING' && consent?.status !== 'in') {
-      return fail('A marketing template needs their recorded opt-in. Record where they agreed, or use a utility template.', 200, { code: 'no_optin', field: 'wa.template' });
-    }
-    const params = (Array.isArray(d.params) ? d.params : []).map(p => clip(p, 300));
-    if (params.length < t.params || params.slice(0, t.params).some(p => !p)) return fail(`This template needs ${t.params} value${t.params === 1 ? '' : 's'} filled in.`, 200, { field: 'wa.params' });
-    const r = await sendTemplate(cfg, phone, name, language, params.slice(0, t.params));
-    if (!r.ok) return fail(`Meta did not send it: ${r.error}`, 200, { code: 'meta_refused' });
-    const mid = String(((r.data.messages as Rec[] | undefined)?.[0] ?? {}).id ?? rid('wa'));
-    const text = t.body.replace(/\{\{(\d+)\}\}/g, (_, n: string) => params[Number(n) - 1] ?? '');
-    await logOut(env, accountId, phone, mid, 'template', text, `${name}:${language}`, user.email);
-    await dataUpdate(env.DB, accountId, 'crm_conversations', cur => appendToThread(cur, { phone, name: '', contactId: '', id: mid, text, at: nowIso(), from: 'agent' }));
-    return json({ success: true, id: mid });
+    const r = await sendWhatsApp(env, accountId, phone, action === 'send'
+      ? { text: String(d.text ?? '') }
+      : { template: clip(d.name, 120), language: clip(d.language, 20), params: Array.isArray(d.params) ? d.params : [] }, user.email);
+    if (!r.ok) return fail(r.error, 200, { code: r.code, ...(r.field ? { field: r.field } : {}) });
+    return json({ success: true, id: r.id });
   }
 
   return fail('Unknown action.', 400);

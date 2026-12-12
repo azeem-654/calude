@@ -190,15 +190,21 @@ answered, a template sent outside 24 hours, and STOP honoured.
 
 ### `construction` — the construction modules for Al-Azeem Engineering (since 2026-12-12)
 
-The **Construction** business type (sign-up questions, Settings → Features)
-and **Estimating** (rate library, steel estimates), with each later release of
+The **Construction** business type (sign-up questions, Settings → Features),
+**Estimating** (rate library, steel estimates, Settings), **Design reviews**
+(the engineer's sign-off) and **Quotations** (PDF, approval limits, the
+client's link at `/q/<token>`), with each later release of
 `docs/CONSTRUCTION-PLAN.md` (design sign-off, quotes, WhatsApp, PKR milestone
 billing) behind the same name. The **Steel construction** industry snapshot
 sits with the other snapshots under `trade-services`. Held back because it is
 new and built for one business first; the plan's ledger says what is done.
 
 Before release: the owner runs one real enquiry through it on testing — the
-type chosen, the snapshot installed, rates entered, an estimate saved.
+type chosen, the snapshot installed, rates entered, an estimate saved, the
+engineer approving it with their own login, a quote sent and opened by a
+client. On testing the whole site, the client's quote link included, is
+behind the password lock, so a real client can open a quote only once it is
+live (or with the testing password).
 
 ### The public site's side of the 2026-11-18 five
 

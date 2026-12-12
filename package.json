@@ -30,6 +30,8 @@
     "test:leadrevenuee2e": "node test/leadRevenue.e2e.mjs",
     "test:snapshots": "npx --yes tsx test/snapshots.test.mts",
     "test:estimating": "npx --yes tsx test/estimating.test.mts",
+    "test:quotes": "npx --yes tsx test/quotes.test.mts",
+    "test:construction": "node test/construction.e2e.mjs",
     "test:whatsapp": "node test/whatsapp.e2e.mjs",
     "test:rcm": "npx --yes tsx test/rcm.test.mts",
     "test:rcme2e": "node test/rcm.e2e.mjs",

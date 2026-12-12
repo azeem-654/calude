@@ -216,7 +216,13 @@ export interface Estimate {
 const r0 = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export function estimate(presetId: PresetId, rawInputs: EstimateInputs, lib: RateLibrary): Estimate {
+/**
+ * `opts.steelKg` is the engineer's approved weight (a design job's final
+ * tonnage): it replaces the computed weight in every steel-driven line, so a
+ * quote is priced on what the engineer signed, not on the preliminary
+ * allowance. Geometry and the other lines are unchanged.
+ */
+export function estimate(presetId: PresetId, rawInputs: EstimateInputs, lib: RateLibrary, opts: { steelKg?: number } = {}): Estimate {
   const preset = presetById(presetId) ?? PRESETS[0];
   const i = cleanInputs(rawInputs);
   const A = (k: AllowanceKey) => lib.allowances[k]?.v ?? null;
@@ -326,6 +332,10 @@ export function estimate(presetId: PresetId, rawInputs: EstimateInputs, lib: Rat
     notes.push('Plate thicknesses are the engineer’s: a taller tank needs a thicker lower shell, which this preliminary weight does not grade.');
   }
 
+  if (opts.steelKg && opts.steelKg > 0) {
+    steelKg = opts.steelKg;
+    notes.push('Steel weight is the engineer’s approved figure, not the preliminary allowance.');
+  }
   if (steelKg !== null) {
     steelKg = r0(steelKg);
     q('steel', 'Total steel', r1(steelKg / 1000), 'tonnes');

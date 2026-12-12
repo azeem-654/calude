@@ -63,12 +63,12 @@ export const ALWAYS_SHOWN = new Set(['/', '/autopilot', '/contacts', '/conversat
  * what we would like it to try — the switch is one tap away either way.
  */
 const START_HIDDEN: Record<BusinessType, string[]> = {
-  'home-services': ['/funnels', '/blog-automation', '/video-studio', '/sell', '/estimating'],
+  'home-services': ['/funnels', '/blog-automation', '/video-studio', '/sell', '/estimating', '/design-reviews', '/quotations'],
   construction: ['/funnels', '/blog-automation', '/video-studio', '/sell'],
-  health: ['/funnels', '/pipelines', '/video-studio', '/sell', '/jobs', '/estimating'],
-  beauty: ['/funnels', '/pipelines', '/blog-automation', '/jobs', '/estimating'],
-  professional: ['/video-studio', '/sell', '/jobs', '/estimating'],
-  shop: ['/pipelines', '/scheduling', '/jobs', '/funnels', '/estimating'],
+  health: ['/funnels', '/pipelines', '/video-studio', '/sell', '/jobs', '/estimating', '/design-reviews', '/quotations'],
+  beauty: ['/funnels', '/pipelines', '/blog-automation', '/jobs', '/estimating', '/design-reviews', '/quotations'],
+  professional: ['/video-studio', '/sell', '/jobs', '/estimating', '/design-reviews', '/quotations'],
+  shop: ['/pipelines', '/scheduling', '/jobs', '/funnels', '/estimating', '/design-reviews', '/quotations'],
   agency: [],
   other: [],
 };

@@ -101,6 +101,8 @@ import { handleLeadRevenue } from './routes/leadRevenue';
 import { handleRcm } from './routes/rcm';
 import { handleSnapshots } from './routes/snapshots';
 import { handleEstimates } from './routes/estimates';
+import { handleDesignJobs } from './routes/designJobs';
+import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -292,6 +294,9 @@ const ROUTES: Record<string, Handler> = {
   '/api/rcm.php': handleRcm,
   '/api/snapshots.php': handleSnapshots,
   '/api/estimates.php': handleEstimates,
+  '/api/design-jobs.php': handleDesignJobs,
+  '/api/quotes.php': handleQuotes,
+  '/api/quote-view.php': handleQuoteView,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
   '/api/deliverability.php': handleDeliverability,

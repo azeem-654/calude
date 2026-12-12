@@ -11,7 +11,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Calculator, FileText, Loader, Plus, Save, Trash2 } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Header from '../Layout/Header';
+import ConstructionSettingsPanel from './Settings';
 import { API_BASE } from '../../services/apiBase';
 import { sessionToken, getSession } from '../../services/auth';
 import { getActiveAccountId } from '../../services/tenancy';
@@ -43,11 +45,14 @@ async function api<T>(action: string, extra: Record<string, unknown> = {}): Prom
 
 interface Saved { id: string; title: string; client: string; preset: PresetId; steelKg: number | null; subtotal: number; status: string; updatedAt: string }
 
-type Tab = 'new' | 'saved' | 'rates';
+type Tab = 'new' | 'saved' | 'rates' | 'settings';
+const TABS: Tab[] = ['new', 'saved', 'rates', 'settings'];
 
 export default function Estimating() {
   usePageTitle('Estimating');
-  const [tab, setTab] = useState<Tab>('new');
+  /* ?tab= lets Design reviews and Quotations link straight to the settings. */
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (TABS as string[]).includes(params.get('tab') ?? '') ? params.get('tab') as Tab : 'new');
   const [lib, setLib] = useState<RateLibrary | null>(null);
   const [libError, setLibError] = useState('');
   const [editing, setEditing] = useState<{ id: string; title: string; client: string; preset: PresetId; inputs: EstimateInputs } | null>(null);
@@ -72,9 +77,11 @@ export default function Estimating() {
           {tabBtn('new', editing ? 'Edit estimate' : 'New estimate')}
           {tabBtn('saved', 'Saved estimates')}
           {tabBtn('rates', 'Rate library')}
+          {tabBtn('settings', 'Settings')}
         </div>
         {libError && <div role="alert" style={{ ...box, color: '#b91c1c', fontSize: 13 }}>{libError}</div>}
-        {!lib ? <div style={{ ...box, display: 'flex', gap: 8, alignItems: 'center', color: MUTED, fontSize: 13 }}><Loader size={14} className="spin" /> Loading your rates…</div>
+        {tab === 'settings' ? <ConstructionSettingsPanel readOnly={isClient} />
+          : !lib ? <div style={{ ...box, display: 'flex', gap: 8, alignItems: 'center', color: MUTED, fontSize: 13 }}><Loader size={14} className="spin" /> Loading your rates…</div>
           : tab === 'new' ? <NewEstimate key={editing?.id ?? 'new'} lib={lib} editing={editing} readOnly={isClient}
               onSaved={() => { setEditing(null); setTab('saved'); }} onRates={() => setTab('rates')} />
           : tab === 'saved' ? <SavedList readOnly={isClient} onOpen={e => { setEditing(e); setTab('new'); }} />
@@ -230,7 +237,12 @@ function Preview({ result, onRates }: { result: Estimate; onRates?: () => void }
 
 /* ── Saved estimates ── */
 
+const STATUS_WORDS: Record<string, [string, string]> = {
+  preliminary: ['Preliminary', WARN], in_review: ['With the engineer', '#4338ca'], approved: ['Approved by the engineer', '#047857'],
+};
+
 function SavedList({ onOpen, readOnly }: { readOnly: boolean; onOpen: (e: { id: string; title: string; client: string; preset: PresetId; inputs: EstimateInputs }) => void }) {
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Saved[] | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<{ id: string; result: Estimate; ratesDate: string } | null>(null);
@@ -266,7 +278,10 @@ function SavedList({ onOpen, readOnly }: { readOnly: boolean; onOpen: (e: { id: 
         <div key={r.id} style={{ ...box, display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, color: INK, fontSize: 14, overflowWrap: 'anywhere' }}>{r.title}</div>
+              <div style={{ fontWeight: 700, color: INK, fontSize: 14, overflowWrap: 'anywhere' }}>
+                {r.title}{' '}
+                <span style={{ fontSize: 11, fontWeight: 700, color: (STATUS_WORDS[r.status] ?? STATUS_WORDS.preliminary)[1], whiteSpace: 'nowrap' }}>· {(STATUS_WORDS[r.status] ?? STATUS_WORDS.preliminary)[0]}</span>
+              </div>
               <div style={{ fontSize: 12, color: MUTED }}>
                 {presetById(r.preset)?.label ?? r.preset}{r.client ? ` · ${r.client}` : ''} · {r.steelKg !== null ? `${(r.steelKg / 1000).toFixed(1)} t` : 'weight not set'} · {pkr(r.subtotal)} · {r.updatedAt.slice(0, 10)}
               </div>
@@ -274,6 +289,8 @@ function SavedList({ onOpen, readOnly }: { readOnly: boolean; onOpen: (e: { id: 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" style={btn} onClick={() => open?.id === r.id ? setOpen(null) : void view(r.id)}>{open?.id === r.id ? 'Close' : 'View'}</button>
               {!readOnly && r.status === 'preliminary' && <button type="button" style={btn} onClick={() => void edit(r.id)}>Edit</button>}
+              {!readOnly && r.status === 'preliminary' && r.steelKg !== null && <button type="button" style={btn} onClick={() => navigate(`/design-reviews?estimate=${encodeURIComponent(r.id)}`)}>Send to engineer</button>}
+              {r.status !== 'preliminary' && <button type="button" style={btn} onClick={() => navigate('/design-reviews')}>Design review</button>}
               {!readOnly && r.status === 'preliminary' && <button type="button" style={btn} aria-label={`Delete ${r.title}`} onClick={() => void remove(r.id)}><Trash2 size={14} /></button>}
             </div>
           </div>

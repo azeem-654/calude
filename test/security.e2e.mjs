@@ -252,6 +252,44 @@ for (const [act, extra] of [['rates_get', {}], ['rates_save', { library: { rates
 }
 check("A's estimate and rates are untouched", d1rows(`SELECT title FROM crm_estimates WHERE id = '${est.data.id}'`)[0]?.title === 'A shed'
   && JSON.parse(d1rows(`SELECT data FROM crm_estimate_rates WHERE account_id = '${A.acct}'`)[0]?.data || '{}').rates?.steelPerKg?.v === 300);
+/* Design jobs and quotations (routes/designJobs.ts, routes/quotes.ts): B reaches none of A's
+   settings, jobs, drawings or quotes by naming A's workspace or by A's ids from B's own; a
+   quote's total is the server's; the client's link refuses a made-up token. */
+await api('design-jobs.php', { action: 'settings_save', token: A.token, accountId: A.acct, settings: { company: { name: 'A Steel' }, engineer: { name: 'Eng A', pec: 'CIVIL/9', email: 'a-eng@example.test' } } });
+const djA = await api('design-jobs.php', { action: 'create', token: A.token, accountId: A.acct, estimateId: est.data.id, clientName: 'A client' });
+check('A can send its own estimate for review', djA.ok && !!djA.data.id, JSON.stringify(djA.data).slice(0, 160));
+for (const [act, extra] of [['settings_get', {}], ['settings_save', { settings: { company: { name: 'Forged' } } }], ['list', {}], ['get', { id: djA.data.id }],
+  ['create', { estimateId: est.data.id }], ['reopen', { id: djA.data.id }], ['cancel', { id: djA.data.id }], ['approve', { id: djA.data.id, finalSteelKg: 1 }],
+  ['reject', { id: djA.data.id, note: 'Forged' }], ['file_delete', { fileId: 'df_x' }]]) {
+  const viaA = await api('design-jobs.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = ['settings_get', 'settings_save', 'list'].includes(act) ? { ok: false } : await api('design-jobs.php', { action: act, token: B.token, accountId: B.acct, ...extra });
+  check(`B cannot ${act} A's design jobs`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const djUp = await fetch(`${BASE}/api/design-jobs.php?action=upload&accountId=${A.acct}&job=${djA.data.id}&name=x.pdf`, { method: 'POST', headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' }, body: '%PDF-1.4 forged' });
+check("B cannot upload a drawing to A's job", djUp.status === 403, String(djUp.status));
+const djFile = await fetch(`${BASE}/api/design-jobs.php?action=file&accountId=${A.acct}&id=df_x`, { headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' } });
+check("B cannot download A's drawings", djFile.status === 403, String(djFile.status));
+check("A's design job is untouched", d1rows(`SELECT status, client_name FROM crm_design_jobs WHERE id = '${djA.data.id}'`)[0]?.status === 'open'
+  && JSON.parse(d1rows(`SELECT data FROM crm_construction_settings WHERE account_id = '${A.acct}'`)[0]?.data || '{}').company?.name === 'A Steel');
+/* An approved job and a quote, written as approval leaves them, so B has a real quote id to reach for. */
+const approvedBoq = JSON.stringify({ preset: 'peb', steelKg: 1000, subtotal: 300000, missing: [], needs: [], notes: [], quantities: [], lines: [{ key: 'steel', item: 'Steel', qty: 1000, unit: 'kg', rate: 300, amount: 300000 }] });
+d1rows(`UPDATE crm_design_jobs SET status = 'approved', approved = '${approvedBoq}', engineer_name = 'Eng A', engineer_pec = 'CIVIL/9', drawing_version = 1 WHERE id = '${djA.data.id}'`);
+d1rows(`UPDATE crm_construction_settings SET data = json_set(data, '$.tax.supplyPct', 18, '$.tax.servicePct', 16, '$.quote.milestones', json('[{"label":"All","pct":100}]')) WHERE account_id = '${A.acct}'`);
+const qA = await api('quotes.php', { action: 'save', token: A.token, accountId: A.acct, jobId: djA.data.id, marginPct: 20, total: 1 });
+check('A can quote its own approved design, priced by the server', qA.ok && d1rows(`SELECT total FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.total > 300000, JSON.stringify(qA.data).slice(0, 160));
+for (const [act, extra] of [['list', {}], ['get', { id: qA.data.id }], ['save', { id: qA.data.id, marginPct: 1 }], ['save', { jobId: djA.data.id, marginPct: 1 }],
+  ['send', { id: qA.data.id }], ['approve', { id: qA.data.id }], ['mark_sent', { id: qA.data.id }], ['mark_declined', { id: qA.data.id }]]) {
+  const viaA = await api('quotes.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = act === 'list' ? { ok: false } : await api('quotes.php', { action: act, token: B.token, accountId: B.acct, ...extra });
+  check(`B cannot ${act} A's quotes`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const qPdf = await fetch(`${BASE}/api/quotes.php?action=pdf&accountId=${A.acct}&id=${qA.data.id}`, { headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' } });
+check("B cannot download A's quote PDF", qPdf.status === 403, String(qPdf.status));
+const qView = await fetch(`${BASE}/api/quote-view.php?t=${'a'.repeat(32)}`, { headers: { Connection: 'close' } }).then(x => x.json());
+check('a made-up quote link shows nothing', !qView.success, JSON.stringify(qView).slice(0, 120));
+const draftView = await fetch(`${BASE}/api/quote-view.php?t=${d1rows(`SELECT link_token FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.link_token}`, { headers: { Connection: 'close' } }).then(x => x.json());
+check("a draft is not on the client's link", !draftView.success, JSON.stringify(draftView).slice(0, 120));
+check("A's quote is untouched", d1rows(`SELECT status, margin_pct FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.margin_pct === 20);
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

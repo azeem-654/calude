@@ -453,6 +453,37 @@ for (const [what, extra, field] of [['a nameless estimate', { title: ' ', inputs
   ok(`Estimating: …and that box is on screen`, (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
 }
 
+/* ── Construction settings and design reviews (testing only) ── */
+await resetDeadEnds();
+await p.goto(`${B}/estimating?tab=settings`, { waitUntil: 'networkidle' });
+await settle();
+for (const [what, settings, field] of [
+  ['an engineer with no PEC number', { engineer: { name: 'A. Khan', email: 'eng@example.test' } }, 'cs.engineerPec'],
+  ['a bad engineer email', { engineer: { name: 'A. Khan', pec: 'CIVIL/1', email: 'nope' } }, 'cs.engineerEmail'],
+  ['milestones that do not add to 100%', { quote: { milestones: [{ label: 'Advance', pct: 50 }] } }, 'cs.milestones'],
+  ['automatic quotes with no default margin', { quote: { autoQuote: true } }, 'cs.defaultMargin'],
+]) {
+  const r = await p.evaluate(async x => {
+    const acct = localStorage.getItem('crm_active_account');
+    const res = await fetch('/api/design-jobs.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'settings_save', settings: x }) });
+    return res.json();
+  }, settings);
+  ok(`Construction settings: ${what} is refused on its box`, r.field === field, JSON.stringify(r));
+  ok('Construction settings: …and that box is on screen', (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
+}
+await p.goto(`${B}/design-reviews?estimate=est_missing`, { waitUntil: 'networkidle' });
+await settle();
+/* The client email and due date boxes are proved by test:construction, which has a real estimate to send. */
+for (const [what, extra, field] of [['an estimate that is not there', {}, 'dj.estimate']]) {
+  const r = await p.evaluate(async x => {
+    const acct = localStorage.getItem('crm_active_account');
+    const res = await fetch('/api/design-jobs.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'create', estimateId: 'est_missing', ...x }) });
+    return res.json();
+  }, extra);
+  ok(`Design reviews: ${what} is refused on a box`, r.field === field, JSON.stringify(r));
+  ok('Design reviews: …and that box is on screen', (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
+}
+
 ok('no page errors', !errs.length, errs.join(' | '));
 await b.close();
 console.log(fail ? `\n${fail} failed` : '\nall passed');

@@ -149,6 +149,9 @@ const GrowthService = screen(() => import('./components/Agency/GrowthService'));
 const Snapshots = screen(() => import('./components/Agency/Snapshots'));
 const JobsRevenue = screen(() => import('./components/Jobs/JobsRevenue'));
 const Estimating = screen(() => import('./components/Construction/Estimating'));
+const DesignReviews = screen(() => import('./components/Construction/DesignReviews'));
+const Quotations = screen(() => import('./components/Construction/Quotations'));
+const QuoteView = screen(() => import('./components/Construction/QuoteView'));
 const MedicalBilling = screen(() => import('./components/Rcm/MedicalBilling'));
 const Affiliate = screen(() => import('./components/Affiliate/Affiliate'));
 
@@ -228,6 +231,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
   /* A reseller's client, opening a report link. Never a login form — they have
      no account here and are never going to have one. */
   const isReport = location.pathname.startsWith('/p/');
+  /* A construction client opening their quotation link: the business's page, signed in or not. */
+  const isQuote = location.pathname.startsWith('/q/');
   /* A form's public page. Signed in or not, it is the visitor's page, not the
      app's: without this the catch-all sent a signed-in owner checking their own
      link to the dashboard. */
@@ -277,6 +282,14 @@ function AppLayout({ isClient }: { isClient: boolean }) {
     return (
       <Routes>
         <Route path="/p/:token" element={<ClientReport />} />
+      </Routes>
+    );
+  }
+
+  if (isQuote) {
+    return (
+      <Routes>
+        <Route path="/q/:token" element={<QuoteView />} />
       </Routes>
     );
   }
@@ -412,6 +425,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/snapshots" element={!isInstallOwner() ? <Navigate to="/" replace /> : featureReady('trade-services') ? <Snapshots /> : <Incubated name="Industry snapshots" />} />
           <Route path="/jobs" element={featureReady('jobs-revenue') ? <JobsRevenue /> : <Incubated name="Jobs & revenue" />} />
           <Route path="/estimating" element={featureReady('construction') ? <Estimating /> : <Incubated name="Estimating" />} />
+          <Route path="/design-reviews" element={featureReady('construction') ? <DesignReviews /> : <Incubated name="Design reviews" />} />
+          <Route path="/quotations" element={featureReady('construction') ? <Quotations /> : <Incubated name="Quotations" />} />
           <Route path="/rcm" element={featureReady('medical-billing') ? <MedicalBilling /> : <Incubated name="Medical billing" />} />
           {/* Website only: a cash reward inside the phone apps raises their age rating (services/nativeApp.ts). */}
           <Route path="/affiliate" element={canJoinAffiliate() ? <Affiliate /> : <Navigate to="/" replace />} />
@@ -644,6 +659,7 @@ function AppTrees() {
   const isPublicShop = window.location.pathname.startsWith(`${base}/shop`);
   /* The third anonymous visitor: somebody's client reading their own report. */
   const isPublicReport = window.location.pathname.startsWith(`${base}/p/`);
+  const isPublicQuote = window.location.pathname.startsWith(`${base}/q/`);
   /* The fourth: somebody filling in a business's form (Customer Engagement →
      Forms hands out /f/<slug>). */
   const isPublicForm = window.location.pathname.startsWith(`${base}/f/`);
@@ -722,6 +738,15 @@ function AppTrees() {
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <Routes>
           <Route path="/p/:token" element={<ClientReport />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
+  if (!session && isPublicQuote) {
+    return (
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
+        <Routes>
+          <Route path="/q/:token" element={<QuoteView />} />
         </Routes>
       </BrowserRouter>
     );
