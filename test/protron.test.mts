@@ -519,6 +519,33 @@ const owner = { isClient: false, isOwner: true };
   ok('P21 a small sheet write runs; more than 20 cells waits for a yes', small.ok && small.tier === 'now' && big.ok && big.tier === 'yes' && /24 cells/.test(big.confirmText ?? ''));
   ok('P21 fill_form box keys are checked, values are text', !chk({ name: 'fill_form', args: { fields: { 'a b<': 'x' } } }).ok && !chk({ name: 'fill_form', args: { fields: {} } }).ok && chk({ name: 'fill_form', args: { fields: { 'email': 'ann@example.com' } } }).ok);
   ok('P21 the model is offered only what the site allows', !/^- (fill_form|press|press_after_ok)\(/m.test(G.describeBrowserActions('read')) && /^- fill_form\(/m.test(G.describeBrowserActions('fill')) && !/^- press_after_ok\(/m.test(G.describeBrowserActions('fill')) && /^- press_after_ok\([^\n]*customer’s yes/m.test(G.describeBrowserActions('submit')));
+
+  /* P22 — Protron's folder and business workspaces (owner's request, 2026-12-13) */
+  const att = chk({ name: 'attach_file', args: { box: 'resume', file: 'Bakery/CV.pdf' } }, 'job-boards.greenhouse.io');
+  ok('P22 attaching a file waits for the customer\'s yes and says the site gets a copy', att.ok && att.tier === 'yes' && /CV\.pdf/.test(att.confirmText ?? '') && /copy/.test(att.confirmText ?? ''));
+  ok('P22 attach is not allowed on read-only sites', !chk({ name: 'attach_file', args: { box: 'resume', file: 'Bakery/CV.pdf' } }, 'a.com', 'read').ok);
+  ok('P22 a file path cannot climb out of Protron\'s folder', ['../secret.txt', 'Bakery/../../x.pdf', 'CV.pdf', 'A/B/C.pdf', 'Bakery/.hidden', 'C:\\x/y.pdf'].every(f => !chk({ name: 'attach_file', args: { box: 'resume', file: f } }).ok));
+  const save = chk({ name: 'save_file', args: { folder: 'Bakery', name: 'Cover letter.txt', text: 'Dear team,\n\nLine two.\tTabbed' } });
+  ok('P22 save_file keeps lines and tabs, runs without a yes on a readable site', save.ok && save.tier === 'now' && save.args.text === 'Dear team,\n\nLine two.\tTabbed' && chk({ name: 'save_file', args: { folder: 'General', name: 'n.md', text: 'x' } }, 'a.com', 'read').ok);
+  ok('P22 save_file writes only plain documents with plain names', ['run.exe', 'x.js', 'page.html.exe', '../x.txt', '.env', 'a/b.txt', 'noext'].every(n => !chk({ name: 'save_file', args: { folder: 'General', name: n, text: 'x' } }).ok)
+    && !chk({ name: 'save_file', args: { folder: '..', name: 'a.txt', text: 'x' } }).ok && !chk({ name: 'save_file', args: { folder: 'General', name: 'a.txt', text: '   ' } }).ok
+    && !chk({ name: 'save_file', args: { folder: 'General', name: 'a.txt', text: 'x'.repeat(G.SAVE_FILE_MAX + 1) } }).ok);
+  ok('P22 a business workspace name becomes a safe folder name', G.folderNameFor('Joe\'s Roofing: North/South') === 'Joe\'s Roofing North South' && G.folderNameFor('..') === 'General' && G.folderNameFor('  ') === 'General' && G.safeName(G.folderNameFor('A*B?C<D>|E'), 'folder'));
+
+  const X = await import('../worker/src/routes/extension.ts');
+  const bw = X.describeBusinessWorkspaces([
+    { id: 'p1', name: 'Bakery', profile: { companyName: 'Sunrise Bakery', phone: '+1 555 010 1111', services: ['bread', 'cakes'], apiKey: 'sk_live_x', contact: { email: 'hi@sunrise.example' } } },
+    { id: 'p2', name: 'Roofing', profile: {} },
+  ], 'Main Workspace');
+  ok('P22 every business workspace is listed with its own profile, and the model is told to ask which', /1\. Bakery/.test(bw) && /companyName: Sunrise Bakery/.test(bw) && /services: bread, cakes/.test(bw) && /contact\.email: hi@sunrise/.test(bw) && /2\. Roofing\n\s+\(no profile details yet\)/.test(bw) && /ask which one/.test(bw));
+  ok('P22 nothing secret-sounding from a profile reaches the model', !/sk_live|apiKey/.test(bw));
+  ok('P22 no business workspace yet: the model asks for business details', /none set up yet/.test(X.describeBusinessWorkspaces([], 'Main')));
+  const files = X.filesOf([{ folder: 'Bakery', name: 'CV.pdf', size: 20480 }, { folder: '../x', name: 'a.txt', size: 1 }, { folder: 'Bakery', name: '.env', size: 1 }]);
+  ok('P22 only safe file names from the extension are believed', files.length === 1 && files[0].name === 'CV.pdf');
+  const fl = X.describeFiles(files, 'ready', ['Bakery', 'Roofing']);
+  ok('P22 FILES lists each business workspace\'s folder, empty ones too', /Bakery\/\n\s+CV\.pdf \(20 KB\)/.test(fl) && /Roofing\/\n\s+\(empty\)/.test(fl));
+  ok('P22 no folder, or a folder Chrome wants allowed again, says what the customer presses', /no folder chosen/.test(X.describeFiles([], 'none', [])) && /allow it again/.test(X.describeFiles([], 'locked', [])));
+  ok('P22 the instructions say to ask which business workspace and never mix two', /Which business workspace should I fill this for/.test(X.EXT_SYSTEM) && /Never mix two/.test(X.EXT_SYSTEM));
 }
 
 console.log(out.join('\n'));

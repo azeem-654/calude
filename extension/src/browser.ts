@@ -41,7 +41,7 @@ export function settled(tabId: number, ms = 15000): Promise<void> {
   });
 }
 
-type Method = 'read' | 'fill' | 'press' | 'scroll';
+type Method = 'read' | 'fill' | 'press' | 'scroll' | 'attach';
 
 /** Calls page.ts in the tab, injecting it first if this page has not got it yet. */
 async function inPage<R>(tabId: number, method: Method, args: unknown[]): Promise<R> {
@@ -64,6 +64,7 @@ export const readPage = (tabId: number) => inPage<PageReading>(tabId, 'read', []
 export const fillBox = (tabId: number, key: string, value: string) => inPage<Outcome>(tabId, 'fill', [key, value]);
 export const pressControl = (tabId: number, label: string, approved: boolean) => inPage<Outcome>(tabId, 'press', [label, approved]);
 export const scrollPage = (tabId: number, to: string) => inPage<Outcome>(tabId, 'scroll', [to]);
+export const attachFile = (tabId: number, key: string, file: { name: string; type: string; b64: string }) => inPage<Outcome>(tabId, 'attach', [key, file]);
 
 /** Pages that are pictures (Sheets, Figma, canvas apps): the shape says almost nothing, so a screenshot goes too. */
 export function wantsScreenshot(r: PageReading | null, host: string, url: string): boolean {

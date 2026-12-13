@@ -25,6 +25,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .btn.primary:disabled { opacity: .55; cursor: default; }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
 .icon-btn:hover { background: rgba(255,255,255,.06); color: var(--text); }
+/* Protron's folder: a dot until one is chosen (amber) or while Chrome wants the OK again (red). */
+.icon-btn.folder { position: relative; }
+.icon-btn.folder[data-state="none"]::after, .icon-btn.folder[data-state="locked"]::after {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+.icon-btn.folder[data-state="locked"]::after { background: #ef4444; }
 
 /* ── Connect ── */
 .screen { min-height: 100%; }

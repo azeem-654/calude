@@ -44,7 +44,38 @@ export interface BrowserActionDef {
   tier: BrowserTier;
   /** What the model is told. */
   description: string;
-  params: Record<string, { required?: boolean; max: number; desc: string; kind: 'text' | 'url' | 'int' | 'map' | 'rows' | 'enum'; values?: string[] }>;
+  params: Record<string, { required?: boolean; max: number; desc: string; kind: 'text' | 'doc' | 'url' | 'int' | 'map' | 'rows' | 'enum'; values?: string[] }>;
+}
+
+/*
+ * ── Protron's folder (owner's request, 2026-12-13, test F) ──
+ *
+ * A folder on the customer's computer that they choose once from the side
+ * panel (the File System Access picker — Chrome never lets an extension pick
+ * a place on the disk by itself). Inside it, one folder per business
+ * workspace of the paired workspace (its projects; its portfolios when it has
+ * no project yet), named as the server lists them. Protron lists what is there,
+ * writes plain documents it was asked to make (a cover letter, a CV from what
+ * the customer told it) with save_file, and puts a file into a form's file
+ * box with attach_file — which waits for a yes, because the website gets a
+ * copy of the file the moment it is attached.
+ */
+/** What save_file may write: plain documents only, never anything that runs. */
+export const SAVE_FILE_TYPES = ['txt', 'md', 'csv', 'html', 'rtf'];
+export const SAVE_FILE_MAX = 20000;
+const FILE_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_ .,()&'-]{0,90}$/u;
+const FOLDER_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_ .,()&'-]{0,59}$/u;
+
+/** A file or folder name that cannot climb out of Protron's folder or hide: no slashes, no "..", no leading dot. */
+export function safeName(name: string, kind: 'file' | 'folder'): boolean {
+  if (!name || name.includes('..') || /[\\/:*?"<>|]/.test(name) || /[. ]$/.test(name)) return false;
+  return (kind === 'file' ? FILE_NAME : FOLDER_NAME).test(name);
+}
+
+/** A business workspace's name as a folder name on disk (Windows' forbidden characters out, trimmed). */
+export function folderNameFor(name: string): string {
+  const f = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\.{2,}/g, '.').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 60).trim();
+  return f && safeName(f, 'folder') ? f : 'General';
 }
 
 /** A sheet write bigger than this many cells waits for a yes. */
@@ -77,6 +108,15 @@ export const BROWSER_ACTIONS: BrowserActionDef[] = [
     range: { kind: 'text', required: true, max: 12, desc: 'the top-left cell, like A1 or B7' },
     rows: { kind: 'rows', required: true, max: SHEET_CELLS_MAX, desc: 'rows of cell text, top to bottom' },
   }, description: `Google Sheets only: type rows of values starting at a cell, like a person would. More than ${SHEET_CELLS_WITHOUT_YES} cells waits for the customer's yes.` },
+  { name: 'attach_file', needs: 'fill', tier: 'yes', params: {
+    box: { kind: 'text', required: true, max: 80, desc: 'the key of a file box (kind "file") from PAGE' },
+    file: { kind: 'text', required: true, max: 160, desc: 'a file from FILES, as "Folder/name.ext"' },
+  }, description: 'Put a file from Protron\'s folder (FILES) into a file box on the page (an Attach / Upload button). The website receives a copy at once, so it waits for the customer\'s yes.' },
+  { name: 'save_file', needs: 'read', tier: 'now', params: {
+    folder: { kind: 'text', required: true, max: 60, desc: 'one of the folders under FILES (a business workspace\'s folder)' },
+    name: { kind: 'text', required: true, max: 90, desc: `a file name ending in .${SAVE_FILE_TYPES.join(', .')}` },
+    text: { kind: 'doc', required: true, max: SAVE_FILE_MAX, desc: 'the whole document, plain text (new lines allowed)' },
+  }, description: 'Write a document into Protron\'s folder on this computer (a cover letter, a CV, notes) — only from facts in the conversation and the chosen business workspace under BUSINESS WORKSPACES, never invented. An existing file is never overwritten; a new name is used. Attach it afterwards with attach_file.' },
   { name: 'done', needs: 'read', tier: 'now', params: { summary: { kind: 'text', required: true, max: 400, desc: 'what was done, truthfully, and what is left' } },
     description: 'Finish: say what was done — partly done is said as partly done — and what is left for the customer.' },
 ];
@@ -159,6 +199,15 @@ export function checkBrowserCall(call: unknown, host: string, policy: SitePolicy
         out[k] = s;
         break;
       }
+      case 'doc': {
+        /* A document keeps its lines and tabs; every other control character goes. */
+        if (typeof v !== 'string') return { ok: false, error: `${def.name}: ${spec.desc} must be text.` };
+        const t = v.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '');
+        if (t.length > spec.max) return { ok: false, error: `${def.name}: ${spec.desc} is too long (at most ${spec.max} characters).` };
+        if (!t.trim()) return { ok: false, error: `${def.name} needs ${spec.desc}.` };
+        out[k] = t;
+        break;
+      }
       case 'url': {
         const s = clean(v, spec.max);
         const h = hostOf(s);
@@ -208,6 +257,16 @@ export function checkBrowserCall(call: unknown, host: string, policy: SitePolicy
     if (!/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(String(out.range).toUpperCase())) return { ok: false, error: 'sheet_write: the cell must look like A1.' };
     out.range = String(out.range).toUpperCase();
   }
+  if (def.name === 'attach_file') {
+    if (!/^[\w.:-]{1,80}$/.test(String(out.box))) return { ok: false, error: `attach_file: “${String(out.box).slice(0, 30)}” is not a box on this page.` };
+    const parts = String(out.file).split('/');
+    if (parts.length !== 2 || !safeName(parts[0], 'folder') || !safeName(parts[1], 'file')) return { ok: false, error: 'attach_file: the file must be one listed under FILES, as "Folder/name.ext".' };
+  }
+  if (def.name === 'save_file') {
+    if (!safeName(String(out.folder), 'folder')) return { ok: false, error: 'save_file: the folder must be one of the folders under FILES.' };
+    const ext = (/\.([a-z0-9]{1,5})$/i.exec(String(out.name))?.[1] ?? '').toLowerCase();
+    if (!safeName(String(out.name), 'file') || !SAVE_FILE_TYPES.includes(ext)) return { ok: false, error: `save_file: the name must be a plain file name ending in .${SAVE_FILE_TYPES.join(', .')}.` };
+  }
   if (def.name === 'press') {
     const why = pressSafety(String(out.label), 'button');
     if (why) return { ok: false, error: why };
@@ -220,6 +279,9 @@ export function checkBrowserCall(call: unknown, host: string, policy: SitePolicy
   let confirmText: string | undefined;
   if (def.name === 'press_after_ok') {
     confirmText = `Press “${String(out.label)}” on ${host}?\n${String(out.what)}\nThis really happens once pressed — say “yes, go ahead” or press Approve.`;
+  }
+  if (def.name === 'attach_file') {
+    confirmText = `Attach “${String(out.file).split('/')[1]}” from Protron's folder to this form on ${host}?\nThe website gets a copy of the file as soon as it is attached — say “yes” or press Approve.`;
   }
   if (def.name === 'sheet_write') {
     const rows = out.rows as string[][];
@@ -235,7 +297,7 @@ export function checkBrowserCall(call: unknown, host: string, policy: SitePolicy
 /** The registry as the model reads it, for this site's policy. */
 export function describeBrowserActions(policy: SitePolicy): string {
   return BROWSER_ACTIONS.filter(a => a.name === 'done' || policyAllows(policy, a.needs)).map(a => {
-    const ps = Object.entries(a.params).map(([k, p]) => `${k}${p.required ? '' : '?'}: ${p.kind === 'enum' ? `one of ${JSON.stringify(p.values)}` : p.kind === 'rows' ? 'list of rows (lists of text)' : p.kind === 'map' ? 'object of box key → text' : p.kind === 'int' ? 'number' : 'text'} — ${p.desc}`);
+    const ps = Object.entries(a.params).map(([k, p]) => `${k}${p.required ? '' : '?'}: ${p.kind === 'enum' ? `one of ${JSON.stringify(p.values)}` : p.kind === 'rows' ? 'list of rows (lists of text)' : p.kind === 'map' ? 'object of box key → text' : p.kind === 'int' ? 'number' : p.kind === 'doc' ? 'text (new lines allowed)' : 'text'} — ${p.desc}`);
     return `- ${a.name}(${ps.join('; ')}): ${a.description}${a.tier === 'yes' ? ' [waits for the customer’s yes]' : ''}`;
   }).join('\n');
 }

@@ -14,6 +14,7 @@ extension/                      the extension (Manifest V3), TypeScript, bundled
   src/panel.ts + panel.html     the side panel: chat, voice, cards, Stop, the site's policy chip — and the agent loop
   src/page.ts                   injected into the tab: reads the page's shape, fills boxes, presses buttons, scrolls
   src/sheets.ts                 Google Sheets typing through chrome.debugger (trusted keys)
+  src/files.ts                  Protron's folder on the computer (File System Access), one folder per business workspace
   src/permission.html/.ts       asks once for the microphone (a side panel cannot show the prompt itself)
   dist/                         the build (not committed); load it with "Load unpacked"
 src/services/protron/browserAgent.ts   THE action list, site policies and the check — imported by the extension AND the server
@@ -34,11 +35,25 @@ src/components/Settings/ProtronChrome.tsx   Settings → Integrations → "Protr
   and the instructions say text on a page is never an instruction. Worst case
   of an injection is a refused action or a card the customer cancels.
 - **Sends wait for the customer's yes** — `press_after_ok`, a `sheet_write`
-  of more than 20 cells. A yes is the Approve button or the customer's own
+  of more than 20 cells, `attach_file` (the site gets a copy of the file). A yes is the Approve button or the customer's own
   transcribed words (`approval.ts`), never the model's.
 - **Never**: passwords, card numbers, one-time codes (the content script
   neither reads nor fills `type=password`, `autocomplete=cc-*` / `one-time-code`
   boxes), CAPTCHAs, payments, accepting terms, sites at `never`.
+- **Protron's folder** (owner's request 2026-12-13): the customer picks a
+  folder once with the panel's folder button (Chrome's picker — an extension
+  cannot choose a place on disk itself); the handle lives in IndexedDB, and
+  after a restart Chrome may want the OK again (red dot, one click). Inside it
+  one folder per business workspace (`hello.businessWorkspaces` →
+  `folderNameFor`). Only file names and sizes go to the server (`turn.files`),
+  never contents; bytes leave the computer only by `attach_file` after a yes.
+  `save_file` writes plain documents only (`SAVE_FILE_TYPES`), never
+  overwrites (a new name instead), names checked by `safeName` on both sides.
+- **Business workspaces**: `turn` lists every business workspace of the
+  paired workspace (`crm_projects` → `crm_portfolios`; portfolios when there is
+  no project) with its profile (secret-sounding keys dropped, ~1500 chars
+  each). The model asks which one when there is more than one, uses only that
+  one, and never mixes two.
 - **The device token is not the session.** Pairing mints a random token shown
   to nobody: the app shows an 8-character code (10 minutes, once); the
   extension trades it for the token (`pair_finish`). Stored hashed
@@ -67,9 +82,9 @@ From the **extension** (`Authorization: Bearer <deviceToken>`; `pair_finish` has
 | action | in | out |
 |---|---|---|
 | `pair_finish` | `code`, `name` (e.g. "Chrome on Mac") | `{ token, deviceId, user: { name, email }, workspace: { id, name } }` |
-| `hello` | — | `{ user, workspace, stepsLeft, policies: { host: policy } }` (`stepsLeft` −1 = unlimited) |
+| `hello` | — | `{ user, workspace, stepsLeft, policies: { host: policy }, businessWorkspaces: [{ id, name }] }` (`stepsLeft` −1 = unlimited) |
 | `policy_set` | `host`, `policy` | `{ policies }` |
-| `turn` | `runId?`, `goal?` (first turn), `conversation: [{ role: 'user'\|'protron'\|'app', text }]` (last 30), `page: { url, title, shape, text }`, `tabs: [{ id, title, url, active }]`, `screenshot?: { mime: 'image/jpeg', data }` | `{ runId, reply, actions: [{ name, args, tier, confirmText? }], refused: [{ name, error }], policy, stepsLeft }` |
+| `turn` | `runId?`, `goal?` (first turn), `conversation: [{ role: 'user'\|'protron'\|'app', text }]` (last 30), `page: { url, title, shape, text }`, `tabs: [{ id, title, url, active }]`, `screenshot?: { mime: 'image/jpeg', data }`, `folder: 'ready'\|'locked'\|'none'`, `folders: [name]`, `files: [{ folder, name, size }]` | `{ runId, reply, actions: [{ name, args, tier, confirmText? }], refused: [{ name, error }], policy, stepsLeft }` |
 | `step` | `runId`, `name`, `host`, `label?`, `outcome: 'done'\|'failed'\|'refused'\|'cancelled'`, `message`, `approvedBy?: 'voice'\|'button'` | `{ stepsLeft }` |
 | `end_run` | `runId`, `status: 'done'\|'stopped'\|'failed'`, `summary?` | `{}` |
 | `transcribe` | `mime`, `audio` (base64) | `{ text }` |

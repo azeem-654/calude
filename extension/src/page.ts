@@ -9,8 +9,10 @@
  * radios and contenteditable editors (Gmail, LinkedIn) too.
  *
  * What it never touches (docs/claude/extension.md, Rules): password boxes,
- * card boxes (autocomplete cc-*), one-time codes, hidden inputs, file
- * pickers — neither read nor filled, whatever the panel asks. A box's value
+ * card boxes (autocomplete cc-*), one-time codes, hidden inputs — neither
+ * read nor filled, whatever the panel asks. File pickers are listed (their
+ * question and the types they take) and take only a file from Protron's
+ * folder, by attach(), after the customer's yes in the panel. A box's value
  * is never read either: the shape says only whether it is filled.
  *
  * A press is judged again here, on the control's words as they read now
@@ -29,6 +31,7 @@ export interface PageApi {
   fill(key: string, value: string): Promise<Outcome>;
   press(label: string, approved: boolean): Promise<Outcome>;
   scroll(to: string): Promise<Outcome>;
+  attach(key: string, file: { name: string; type: string; b64: string }): Promise<Outcome>;
 }
 
 declare global { var __protronPage: PageApi | undefined }
@@ -151,6 +154,46 @@ function kindOfControl(el: Element): PressKind {
   return 'button';
 }
 
+/* ── File boxes (Protron's folder, 2026-12-13) ──
+ *
+ * A file picker is usually a 1-pixel input behind an "Attach" button, and its
+ * own <label> says "Attach" — useless to the model. Its question ("Resume/CV")
+ * is a label-ish element a few levels up. A file box is listed with the
+ * types it takes, and is filled only by attach() with a file the customer
+ * approved; fill() still never touches one. */
+const BUTTON_WORDS = /^(attach|upload|browse|choose( a)? file|select( a)? file|enter manually|drop|or|remove|replace)\b/i;
+
+function fileBoxes(root: ParentNode): HTMLInputElement[] {
+  return [...root.querySelectorAll<HTMLInputElement>('input[type="file"]')].filter(el => {
+    if (el.disabled || el.closest(`[${OURS}]`)) return false;
+    /* Hidden behind its button: judged by the nearest ancestor a person can see. */
+    for (let n: Element | null = el, i = 0; n && i < 5; n = n.parentElement, i++) if (visible(n)) return true;
+    return false;
+  });
+}
+
+function fileLabel(el: HTMLInputElement): string {
+  const own = labelOf(el);
+  if (own && !BUTTON_WORDS.test(own)) return own;
+  for (let p: HTMLElement | null = el.parentElement, i = 0; p && i < 6; p = p.parentElement, i++) {
+    const l = [...p.querySelectorAll('label, legend, [class*="label"], [id*="label"]')]
+      .filter(x => x.getAttribute('for') !== el.id && !x.contains(el))
+      .map(x => clean(x.textContent)).find(t => t && !BUTTON_WORDS.test(t));
+    if (l) return l;
+  }
+  return own || clean(el.id) || clean(el.name) || 'File';
+}
+
+const acceptOf = (el: HTMLInputElement): string[] => el.accept.split(',').map(a => a.trim().toLowerCase()).filter(Boolean).slice(0, 12);
+
+/** True when a file of this name and type is one the box says it takes (no accept attribute: any). */
+function accepts(el: HTMLInputElement, name: string, type: string): boolean {
+  const list = acceptOf(el);
+  if (!list.length) return true;
+  const ext = `.${(name.split('.').pop() ?? '').toLowerCase()}`;
+  return list.some(a => a === ext || a === type || (a.endsWith('/*') && type.startsWith(a.slice(0, -1))));
+}
+
 function read(): PageReading {
   const root = scope();
   const fields: PageField[] = [];
@@ -178,6 +221,12 @@ function read(): PageReading {
     };
     if (el instanceof HTMLSelectElement) f.options = [...el.options].map(o => clean(o.textContent, 40)).filter(Boolean).slice(0, 20);
     fields.push(f);
+  }
+  for (const el of fileBoxes(root).slice(0, 6)) {
+    const key = keyFor(el, used); used.add(key);
+    const types = acceptOf(el).map(a => a.replace(/^\./, '')).join(', ');
+    fields.push({ key, label: `${fileLabel(el)}${types ? ` (takes ${types})` : ''}`.slice(0, 80), kind: 'file', filled: !!el.files?.length,
+      required: el.required || el.getAttribute('aria-required') === 'true' });
   }
   const headings = [...root.querySelectorAll('h1, h2, h3, [role="heading"]')].filter(visible).map(h => clean(h.textContent, 80)).filter(Boolean)
     .filter((t, i, a) => a.indexOf(t) === i).slice(0, 12);
@@ -344,6 +393,38 @@ async function fill(key: string, value: string): Promise<Outcome> {
   }
 }
 
+/** A file from Protron's folder, put into a file box the way a person's file picker would (the customer said yes in the panel first). */
+async function attach(key: string, file: { name: string; type: string; b64: string }): Promise<Outcome> {
+  const el = document.querySelector<HTMLInputElement>(`input[type="file"][${KEY_ATTR}="${CSS.escape(key)}"]`)
+    ?? (KEY_OK.test(key) ? document.getElementById(key) as HTMLInputElement | null : null);
+  if (!el || !(el instanceof HTMLInputElement) || el.type !== 'file' || el.disabled) {
+    return { ok: false, label: key, message: 'That file box is not on this page any more, so nothing was attached.' };
+  }
+  const label = fileLabel(el);
+  if (!accepts(el, file.name, file.type)) {
+    return { ok: false, label, message: `This box takes ${acceptOf(el).join(', ')} — “${file.name}” is not one of those, so nothing was attached.` };
+  }
+  let seen: Element = el;
+  for (let n: Element | null = el, i = 0; n && i < 5; n = n.parentElement, i++) if (visible(n)) { seen = n; break; }
+  await bringIntoView(seen);
+  await pointAt(seen, `Attaching “${file.name.slice(0, 40)}”`, true);
+  const bin = atob(file.b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const dt = new DataTransfer();
+  dt.items.add(new File([bytes], file.name, { type: file.type || 'application/octet-stream', lastModified: Date.now() }));
+  el.files = dt.files;
+  /* React, Vue and plain pages all listen for change on the input; input too for the ones that watch that. */
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  await sleep(calm() ? 50 : 600);
+  /* Checked, not assumed: some pages read the file and clear the input — then the page's own words say whether it took. */
+  const kept = el.isConnected && el.files?.[0]?.name === file.name;
+  const shown = (document.body.innerText || '').includes(file.name);
+  if (!kept && !shown) return { ok: false, label, message: `I put “${file.name}” into “${label}”, but the page does not show it — check the box, or attach it yourself.` };
+  return { ok: true, label, message: `Attached “${file.name}” to “${label}”.` };
+}
+
 /** The control with this name: exact first, else the one name that starts with it. */
 function findControl(label: string): Element | null {
   const want = label.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -396,4 +477,4 @@ async function scroll(to: string): Promise<Outcome> {
   return { ok: true, label: to, message: `Scrolled ${to}.` };
 }
 
-if (!globalThis.__protronPage) globalThis.__protronPage = { read, fill, press, scroll };
+if (!globalThis.__protronPage) globalThis.__protronPage = { read, fill, press, scroll, attach };

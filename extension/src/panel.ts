@@ -19,8 +19,9 @@ import {
 import { spokenAnswer } from '../../src/services/protron/approval';
 import { APP_HOSTS, ApiError, allowedOrigin, clearAuth, isLocalOrigin, loadAuth, pairFinish, post, type Auth } from './api';
 import {
-  currentTab, fillBox, pressControl, readPage, screenshot, scrollPage, settled, tabById, wantsScreenshot, windowTabs, type TabInfo,
+  attachFile, currentTab, fillBox, pressControl, readPage, screenshot, scrollPage, settled, tabById, wantsScreenshot, windowTabs, type TabInfo,
 } from './browser';
+import { chooseFolder, folderNames, folderState, listFiles, readForAttach, saveDocument, setBusinessWorkspaces } from './files';
 import type { Outcome, PageReading } from './page';
 import { sheetWrite } from './sheets';
 import { askForMic, micAllowed, playPcm, record, speakWithBrowser, stopSpeaking, type Recording } from './voice';
@@ -165,6 +166,8 @@ function describe(a: { name: string; args: BrowserArgs }): string {
     case 'press': return `Press “${String(g.label)}”`;
     case 'press_after_ok': return `Press “${String(g.label)}” — after your yes`;
     case 'sheet_write': { const rows = (g.rows ?? []) as string[][]; return `Type ${rows.reduce((n, r) => n + r.length, 0)} cells from ${String(g.range)}`; }
+    case 'attach_file': return `Attach “${String(g.file).split('/').pop()}” to the form`;
+    case 'save_file': return `Save “${String(g.name)}” in Protron's folder (${String(g.folder)})`;
     case 'done': return 'Finish';
     default: return a.name;
   }
@@ -256,6 +259,28 @@ async function setPolicy(policy: SitePolicy): Promise<void> {
   await showSite();
 }
 
+/* ── Protron's folder (files.ts) ── */
+
+/** The folder button's look: a dot when Protron has no folder, or Chrome wants the customer's OK again. */
+async function showFolder(): Promise<void> {
+  const st = await folderState();
+  const b = $('folder');
+  b.dataset.state = st.state;
+  b.title = st.state === 'ready' ? `Protron's folder: ${st.name} — one folder per business workspace (${folderNames().join(', ')})`
+    : st.state === 'locked' ? `Protron's folder (${st.name}) needs your OK again — press to allow`
+    : 'Choose a folder on this computer for Protron\'s documents';
+}
+
+/** Straight from the click, so Chrome may show its picker or its permission prompt. */
+async function onFolder(): Promise<void> {
+  const st = await folderState();
+  const choose = st.state === 'ready' && confirm(`Protron's folder is “${st.name}”, with a folder for each business workspace: ${folderNames().join(', ')}.\n\nChoose a different folder?`);
+  if (st.state === 'ready' && !choose) return;
+  const r = await chooseFolder(choose);
+  say(r.ok ? 'note' : 'error', r.message);
+  await showFolder();
+}
+
 /* ── Voice out ── */
 
 async function speak(text: string): Promise<void> {
@@ -340,6 +365,14 @@ const EMPTY_SHAPE = { headings: [], fields: [], buttons: [], messages: [] };
 /** A site at `never`, or a Chrome page: only its address's origin goes, nothing from the page. */
 const privateUrl = (t: TabInfo) => t.host ? `${new URL(t.url).origin}/` : t.url.slice(0, 40);
 
+/** Protron's folder for the prompt: its state, folder names, file names and sizes — never contents. */
+async function folderContext(): Promise<{ folder: string; folders: string[]; files: unknown[] }> {
+  try {
+    const l = await listFiles();
+    return { folder: l.state, folders: folderNames(), files: l.files };
+  } catch { return { folder: 'none', folders: folderNames(), files: [] }; }
+}
+
 async function gather(tab: TabInfo | null): Promise<{ page: Record<string, unknown>; tabs: unknown[]; screenshot?: unknown }> {
   const tabs = (await windowTabs()).slice(0, 30).map(t => policyFor(t.host, policies) === 'never'
     ? { id: t.id, title: '', url: privateUrl(t), active: t.active }
@@ -381,6 +414,8 @@ function stepLabel(c: { name: string; args: BrowserArgs }, out?: Outcome): strin
   if (c.name === 'open_tab' || c.name === 'navigate') return hostOf(String(g.url));
   if (c.name === 'press' || c.name === 'press_after_ok') return String(g.label).slice(0, 80);
   if (c.name === 'sheet_write') return String(g.range);
+  if (c.name === 'attach_file') return String(g.file).split('/').pop() ?? '';
+  if (c.name === 'save_file') return String(g.name);
   if (c.name === 'scroll') return String(g.to);
   return '';
 }
@@ -421,6 +456,15 @@ async function perform(c: Extract<BrowserChecked, { ok: true }>, tab: TabInfo): 
       case 'press': return await pressControl(tab.id, String(g.label), false);
       case 'press_after_ok': return await pressControl(tab.id, String(g.label), true);
       case 'sheet_write': return await sheetWrite(tab.id, String(g.range), g.rows as string[][]);
+      case 'attach_file': {
+        const file = await readForAttach(String(g.file));
+        return await attachFile(tab.id, String(g.box), file);
+      }
+      case 'save_file': {
+        const saved = await saveDocument(String(g.folder), String(g.name), String(g.text));
+        void showFolder();
+        return { ok: true, label: saved, message: `Saved “${saved}” in Protron's folder, in ${String(g.folder)}.` };
+      }
       default: return { ok: false, label: '', message: `${c.name} is not something I can do here.` };
     }
   } catch (e) {
@@ -533,7 +577,7 @@ async function runRequest(text: string): Promise<void> {
         return;
       }
       const tab = await currentTab();
-      const ctx = await gather(tab);
+      const ctx = { ...(await gather(tab)), ...(await folderContext()) };
       if (stopRequested) return;
       abort = new AbortController();
       const res = await api<TurnRes>('turn', { ...(runId ? { runId } : { goal }), conversation, ...ctx }, true);
@@ -596,8 +640,11 @@ async function startChat(): Promise<void> {
   if (!log().children.length) showEmpty();
   await showSite();
   try {
-    const h = await api<{ user?: Auth['user']; workspace?: Auth['workspace']; stepsLeft?: number; policies?: Record<string, SitePolicy> }>('hello');
+    const h = await api<{ user?: Auth['user']; workspace?: Auth['workspace']; stepsLeft?: number; policies?: Record<string, SitePolicy>; businessWorkspaces?: { name?: string }[] }>('hello');
     policies = h.policies ?? {};
+    /* An older server sends no list: everything goes in "General". */
+    setBusinessWorkspaces((h.businessWorkspaces ?? []).map(b => String(b.name ?? '')).filter(Boolean));
+    await showFolder();
     if (h.workspace?.name || h.user?.name) $('workspace').textContent = [h.workspace?.name, h.user?.name || h.user?.email].filter(Boolean).join(' · ');
     showSteps(h.stepsLeft);
     await showSite();
@@ -618,6 +665,7 @@ async function init(): Promise<void> {
   });
   $('mic').addEventListener('click', () => { void onMic(); });
   $('stop').addEventListener('click', () => stopEverything());
+  $('folder').addEventListener('click', () => { void onFolder(); });
   $('say').addEventListener('submit', e => {
     e.preventDefault();
     const t = $<HTMLInputElement>('text');
