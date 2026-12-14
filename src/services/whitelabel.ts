@@ -146,6 +146,8 @@ export async function resolveHost(): Promise<ResolvedHost | null> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'resolve', hostname }),
+      /* A slow answer must not hold the whole app on a loading screen: after 8 s the default branding shows. */
+      signal: AbortSignal.timeout(8_000),
     });
     const data = await r.json() as { match?: ResolvedHost | null };
     match = data.match ?? null;

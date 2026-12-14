@@ -457,8 +457,9 @@ function EmailSMSTab({ section }: { section: 'mailbox' | 'sms' }) {
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '14px', marginBottom: '16px' }}>
-            <Field label={sms.provider === 'twilio' ? 'Account SID' : 'API Key'} value={sms.accountSid} onChange={v => setSsf('accountSid', v)} placeholder={sms.provider === 'twilio' ? 'ACxxxxxxxxxxxxxxxx' : 'api-key'} />
-            <Field label={sms.provider === 'twilio' ? 'Auth Token' : 'API Secret'} value={sms.authToken} onChange={v => setSsf('authToken', v)} type="password" placeholder="••••••••" />
+            {/* Saved secrets never come back to the browser, so the boxes are empty when something is saved — they say so. */}
+            <Field label={sms.provider === 'twilio' ? 'Account SID' : 'API Key'} value={sms.accountSid} onChange={v => setSsf('accountSid', v)} placeholder={smsSaved?.hasCredentials ? 'Saved — leave blank to keep it' : sms.provider === 'twilio' ? 'ACxxxxxxxxxxxxxxxx' : 'api-key'} />
+            <Field label={sms.provider === 'twilio' ? 'Auth Token' : 'API Secret'} value={sms.authToken} onChange={v => setSsf('authToken', v)} type="password" placeholder={smsSaved?.hasCredentials ? 'Saved — leave blank to keep it' : '••••••••'} />
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#475569', marginBottom: '5px' }}>From Phone Number</label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -489,12 +490,14 @@ function EmailSMSTab({ section }: { section: 'mailbox' | 'sms' }) {
               typed into the form. */}
           {smsSaved && (
             <div style={{ padding: '10px 13px', borderRadius: 10, marginBottom: 12, fontSize: 12.5, fontWeight: 600,
-              background: smsSaved.verifiedAt ? '#e8f5e9' : smsSaved.lastError ? '#fdecea' : '#f1f5f9',
-              color: smsSaved.verifiedAt ? '#1e6b32' : smsSaved.lastError ? '#a02216' : '#6b7280' }}>
+              background: smsSaved.verifiedAt ? '#e8f5e9' : smsSaved.lastError && smsSaved.hasCredentials ? '#fdecea' : '#f1f5f9',
+              color: smsSaved.verifiedAt ? '#1e6b32' : smsSaved.lastError && smsSaved.hasCredentials ? '#a02216' : '#6b7280' }}>
+              {/* An old refusal is said only about credentials that are still saved, and as the last
+                  check's answer: shown bare on an empty form it read as an error before anything was typed (Duet, 14 Dec). */}
               {smsSaved.verifiedAt
                 ? `Twilio accepted these credentials on ${new Date(smsSaved.verifiedAt).toLocaleString()}.`
-                : smsSaved.lastError
-                  ? smsSaved.lastError
+                : smsSaved.lastError && smsSaved.hasCredentials
+                  ? `Last check: ${smsSaved.lastError}`
                   : smsSaved.hasCredentials
                     ? 'Credentials are saved but have not been checked yet. Press Test.'
                     : 'No SMS sender saved yet.'}
@@ -1041,7 +1044,8 @@ export default function Settings() {
   const [smsConnected, setSmsConnected] = useState(false);
   useEffect(() => {
     let live = true;
-    void fetchSmsStatus().then(st => { if (live) setSmsConnected(!!st?.hasCredentials); });
+    /* "Connected" means Twilio accepted them, not merely that something was saved (Duet, 14 Dec). */
+    void fetchSmsStatus().then(st => { if (live) setSmsConnected(!!st?.hasCredentials && !!st.verifiedAt); });
     return () => { live = false; };
   }, []);
 

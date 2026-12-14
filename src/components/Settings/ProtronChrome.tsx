@@ -13,7 +13,7 @@ import {
   type BrowserRun, type PairedBrowser,
 } from '../../services/protronChrome';
 
-const CARD: React.CSSProperties = { backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e6e9f0', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', padding: '24px' };
+const CARD: React.CSSProperties = { backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e6e9f0', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', padding: '24px', minWidth: 0 };
 const BTN: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', borderRadius: 10, border: '1px solid #e2e8f0', background: 'white', color: '#0f172a', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
 const PRIMARY: React.CSSProperties = { ...BTN, background: 'linear-gradient(135deg, #7c3aed, #4f46e5 55%, #0ea5e9)', color: 'white', border: 0 };
 
@@ -112,7 +112,7 @@ export default function ProtronChrome() {
       {browsers === null ? <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Loading…</p>
         : !browsers.length ? <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>None yet.</p>
           : (
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
               {browsers.map(b => (
                 <li key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 10 }}>
                   <span style={{ flex: '1 1 200px', minWidth: 0 }}>
@@ -127,9 +127,11 @@ export default function ProtronChrome() {
 
       <h4 style={{ fontSize: 13, fontWeight: 700, color: '#334155', margin: '20px 0 8px' }}>What Protron did in your browser</h4>
       {!runs.length ? <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Nothing yet. Each request and every step it took shows here for 30 days.</p> : (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+        /* minmax(0, 1fr) and minWidth 0: a grid item is as wide as its longest unbroken line by default,
+           so a long request pushed the row out of the card and the page scrolled sideways (Duet, 1440 px docked). */
+        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, minWidth: 0 }}>
           {runs.map(r => (
-            <li key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10 }}>
+            <li key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, minWidth: 0 }}>
               <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}
                 style={{ all: 'unset', boxSizing: 'border-box', width: '100%', display: 'flex', gap: 8, alignItems: 'center', padding: '10px 12px', cursor: 'pointer' }}>
                 {open === r.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -139,7 +141,7 @@ export default function ProtronChrome() {
                 </span>
               </button>
               {open === r.id && (
-                <div style={{ padding: '0 12px 12px 34px', fontSize: 12, color: '#475569' }}>
+                <div style={{ padding: '0 12px 12px 34px', fontSize: 12, color: '#475569', overflowWrap: 'anywhere', minWidth: 0 }}>
                   {r.summary && <p style={{ margin: '0 0 6px' }}>{r.summary}</p>}
                   <p style={{ margin: '0 0 6px', color: '#94a3b8' }}>Started {when(r.startedAt)}</p>
                   <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 3 }}>

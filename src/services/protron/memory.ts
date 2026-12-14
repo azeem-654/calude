@@ -43,6 +43,8 @@ export interface Turn {
   at: number;
   actions?: ActionCard[];
   suggestions?: string[];
+  /** A "you're now in…" note: the next screen change rewrites it in place rather than adding another. */
+  whereHint?: boolean;
   /** Where the customer was when this was said — the model is told it. */
   path?: string;
   /** Said without the AI (offline matching), so the screen can say so. */

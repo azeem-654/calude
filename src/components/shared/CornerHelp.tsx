@@ -182,6 +182,17 @@ export default function CornerHelp() {
   /* One popup at a time: no offer of help while a message is showing. */
   const showOffer = !!offer && offer.path === loc.pathname && anything && !isOwner && !cards.length && !toast;
   const drop = (id: string) => setAcct(a => (a ? { ...a, notices: a.notices.filter(x => x.id !== id) } : a));
+  /* A "need a hand?" offer made because they lingered goes the moment they click or type anywhere
+     else: they are working, not stuck, and the card sat over the very buttons they needed — the
+     SMS settings' Save among them (Duet, 14 Dec). An offer after something failed stays until closed. */
+  const lingerOffer = showOffer && offer?.why === 'dwell';
+  useEffect(() => {
+    if (!lingerOffer) return;
+    const away = (e: Event) => { if (!(e.target as Element | null)?.closest?.('[data-corner-help]')) setOffer(null); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', away, true);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', away, true); };
+  }, [lingerOffer]);
   if (modalOpen || (!notices.length && !showOffer)) return null;
 
   const openChat = (view: string) => { window.ProtectedCentralChat?.open(view); setOffer(null); };
@@ -190,7 +201,7 @@ export default function CornerHelp() {
     <>
     {toast && <NoticeToast key={toast.id} n={toast} onDone={() => drop(toast.id)} />}
     {(cards.length > 0 || showOffer) && (
-    <div style={{
+    <div data-corner-help style={{
       position: 'fixed', right: 'calc(var(--pt-dock-w, 0px) + 16px)', bottom: 84, zIndex: 890, width: 'min(360px, calc(100vw - 32px))',
       display: 'grid', gap: 10,
     }}>

@@ -413,7 +413,12 @@ export async function handleExtension(req: Request, env: Env): Promise<Response>
       if (!r.meta?.changes) return fail('That browser is not one of yours, or it was already disconnected.', 404);
       return json({ success: true });
     }
-    /* runs */
+    /* runs. A run that has gone quiet for 30 minutes was abandoned (the side panel closed, the
+       browser quit) and never said so: it ends here as "did not finish" rather than reading
+       "Working" for days (Duet, 14 Dec). A step or an end the extension sends later is refused,
+       as for any ended run. */
+    await env.DB.prepare("UPDATE crm_browser_runs SET status = 'failed', summary = CASE WHEN summary = '' THEN 'Stopped hearing from the browser.' ELSE summary END WHERE account_id = ? AND user_email = ? AND status = 'running' AND updated_at < ?")
+      .bind(accountId, user.email, new Date(Date.now() - 30 * 60_000).toISOString()).run();
     const { results: runs } = await env.DB.prepare(
       `SELECT id, goal, status, summary, steps, created_at AS startedAt, updated_at AS updatedAt FROM crm_browser_runs
         WHERE account_id = ? AND user_email = ? ORDER BY created_at DESC LIMIT 30`,

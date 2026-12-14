@@ -109,6 +109,8 @@
 .pt-head-bar b { display: block; font-size: 15px; letter-spacing: .01em; }
 .pt-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9fb0bf; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-status i { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; flex-shrink: 0; }
+/* The words in their own box: text directly inside a flex row is clipped mid-word, never given its ellipsis ("Ready · on Dashl"). */
+.pt-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-status[data-tone="warn"] i { background: #f5b942; }
 .pt-status[data-tone="bad"] i { background: #ff4d5e; }
 .pt-icon {

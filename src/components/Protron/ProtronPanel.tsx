@@ -171,6 +171,18 @@ function useBargeIn(active: boolean, onSpeech: () => void): void {
 /** Where the floating panel goes, beside the launcher. */
 /* Compact by default (owner, 2026-11-12: a big window hides the screen it is working on). Kept in step with protron.css. */
 const PANEL = { w: 372, h: 540, wl: 560, hl: 720 };
+/* Where the floating panel was last dragged to (a per-browser convenience, not account data). */
+const POS_KEY = 'crm_protron_pos';
+function savedPos(large: boolean): { left: number; top: number } | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null') as { left?: number; top?: number } | null;
+    if (!p || typeof p.left !== 'number' || typeof p.top !== 'number') return null;
+    const w = Math.min(large ? 760 : 410, window.innerWidth - 32), h = Math.min(large ? 860 : 640, window.innerHeight - 40);
+    /* Kept on screen when the window is smaller than when it was saved. */
+    return { left: Math.max(8, Math.min(window.innerWidth - w - 8, p.left)), top: Math.max(8, Math.min(window.innerHeight - h - 8, p.top)) };
+  } catch { return null; }
+}
+
 function besideAnchor(anchor: { left: number; top: number } | null, large: boolean): { left: number; top: number } {
   const vw = window.innerWidth, vh = window.innerHeight;
   const w = Math.min(large ? PANEL.wl : PANEL.w, vw - 16), h = Math.min(large ? PANEL.hl : PANEL.h, vh - 16);
@@ -333,11 +345,13 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   const [placedFor, setPlacedFor] = useState<unknown[]>([]);
   if (open && (placedFor[0] !== open || placedFor[1] !== anchor || placedFor[2] !== size)) {
     setPlacedFor([open, anchor, size]);
-    setPos(besideAnchor(anchor, size === 'large'));
+    /* Where the customer last dragged it, if it still fits: beside the launcher it sat over the
+       dashboard's figures and banner (Duet, 14 Dec), and once moved it should stay moved. */
+    setPos(savedPos(size === 'large') ?? besideAnchor(anchor, size === 'large'));
   }
   if (!open && placedFor[0]) { setPlacedFor([false]); if (talk) setTalk(false); if (speaking) setSpeaking(false); }
   useEffect(() => {
-    const keep = () => setPos(p => (p ? besideAnchor(anchor, size === 'large') : p));
+    const keep = () => setPos(p => (p ? savedPos(size === 'large') ?? besideAnchor(anchor, size === 'large') : p));
     window.addEventListener('resize', keep);
     return () => window.removeEventListener('resize', keep);
   }, [anchor, size]);
@@ -371,7 +385,10 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
       top: Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, e.clientY - drag.current.dy)),
     });
   };
-  const onHeadUp = () => { drag.current = null; };
+  const onHeadUp = () => {
+    if (drag.current && pos) { try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch { /* storage refused: it simply is not remembered */ } }
+    drag.current = null;
+  };
 
   /* ── What the actions may touch ── */
   const actx: ActionCtx = useMemo(() => ({
@@ -835,11 +852,13 @@ ${facts}` : '',
     liveRef.current?.sendContext(`[app] The screen is now ${here.label} (${loc.pathname}). Call look_at_screen to see it.`);
     if (navTarget.current === loc.pathname) { navTarget.current = ''; commit(list.map((t, i) => (i === list.length - 1 ? { ...t, path: loc.pathname } : t))); return; }
     if (busy || liveRef.current) return;
-    commit([...list, {
-      id: newId(), role: 'protron', at: Date.now(), path: loc.pathname,
+    /* One hint, kept current: moving through five screens used to leave five "You're now in…" lines (Duet, 14 Dec). */
+    const hint: Turn = {
+      id: last.whereHint ? last.id : newId(), role: 'protron', at: Date.now(), path: loc.pathname, whereHint: true,
       text: `You're now in ${here.label}${here.desc ? ` — ${here.desc.charAt(0).toLowerCase()}${here.desc.slice(1)}` : ''}. Want a hand with anything here?`,
       suggestions: startersFor(loc.pathname, support),
-    }]);
+    };
+    commit(last.whereHint ? [...list.slice(0, -1), hint] : [...list, hint]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- on a move only
   }, [loc.pathname, open, who, commit]);
 
@@ -869,7 +888,7 @@ ${facts}` : '',
           : speaking ? { text: 'Speaking…', tone: 'ok' }
             : working ? { text: 'Carrying it out, step by step…', tone: 'ok' }
               : aiDown ? { text: `Basic mode — ${aiDown}`, tone: 'warn' }
-                : { text: `Ready · on ${here.label}`, tone: 'ok' };
+                : { text: `Ready · ${here.label}`, tone: 'ok' };
 
   const lastTurn = turns[turns.length - 1];
   const lastBot = [...turns].reverse().find(t => t.role === 'protron');
@@ -925,7 +944,7 @@ ${facts}` : '',
         <span className="pt-mini" style={{ width: 44, height: 44 }}><ProtronAvatar size={40} state={face} /></span>
         <span className="pt-title">
           <b>Protron</b>
-          <span className="pt-status" data-tone={status.tone} aria-live="polite" title={status.text}><i aria-hidden />{status.text}</span>
+          <span className="pt-status" data-tone={status.tone} aria-live="polite" title={status.text}><i aria-hidden /><span className="pt-status-text">{status.text}</span></span>
         </span>
         {LIVE_TALK && (
           <button type="button" className="pt-icon" aria-pressed={talk} title={talk ? 'Back to the chat' : 'Talk to Protron, hands-free'}

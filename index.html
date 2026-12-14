@@ -26,7 +26,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <!--
+      Shown from the first byte until React mounts and replaces it. A slow
+      connection or a cold start used to leave a blank page for the whole
+      download (50 s on one /contacts reload, Duet 14 Dec); this needs no script.
+    -->
+    <div id="root"><div role="status" aria-live="polite" style="min-height:100vh;display:flex;align-items:center;justify-content:center;gap:10px;font:500 13px/1.4 Inter,system-ui,sans-serif;color:#8a8f98"><span style="width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:pcspin .8s linear infinite"></span>Loading…</div></div>
+    <style>@keyframes pcspin{to{transform:rotate(360deg)}}</style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

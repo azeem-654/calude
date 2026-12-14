@@ -1,5 +1,5 @@
 import { askConfirm } from '../shared/ConfirmDialog';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import AICampaignBadge from '../shared/AICampaignBadge';
 import { Users, Plus, Search, Mail, Phone, Trash2, Edit2, Filter, Download, Upload, Tag, X, Eye, Merge, Activity, UserCircle2, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { usePhone } from '../../services/phone';
@@ -264,6 +264,20 @@ export default function Contacts() {
   const phone = usePhone();
   const words = useBusinessWords();
   const [toolsOpen, setToolsOpen] = useState(false);
+  /* The toolbar folds behind "Filters & tools" when it is narrow — on a phone, and on a desktop with
+     Protron docked, where eleven controls wrapped into four rows (Duet, 14 Dec). Its own width decides,
+     not the window's: the dock takes a quarter of the window. */
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 1100));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const folded = phone || narrow;
+  const activeFilters = [statusFilter !== 'all', lifecycleFilter !== 'all', ownerFilter !== 'all', healthFilter !== 'all'].filter(Boolean).length + filterRules.length;
   const [lists, setLists] = useState<ContactList[]>(() => loadLists());
   /* `?list=<id>` opens on that list — AI Prospecting links here with the list
      it just filled, so the customer sees the people rather than being told.
@@ -581,25 +595,27 @@ export default function Contacts() {
       <div style={{ padding: 'clamp(14px, 3vw, 28px)', minHeight: 'calc(100vh - 73px)', boxSizing: 'border-box' }}>
 
         {/* Toolbar */}
-        <div className="cl-toolbar" data-tools={toolsOpen ? '1' : '0'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
+        {/* A desktop folds the filters only — its actions (Find businesses, Import, Export…) stay in reach; a phone folds both (mobile.css). */}
+        <style>{'.cl-toolbar[data-fold="1"][data-tools="0"] .cl-filter { display: none !important; }'}</style>
+        <div ref={toolbarRef} className="cl-toolbar" data-tools={toolsOpen ? '1' : '0'} data-fold={folded ? '1' : '0'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '8px', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: phone ? 'none' : '300px' }}>
               <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input placeholder="Search name, email, company..." value={search} onChange={e => setSearch(e.target.value)}
                 style={{ width: '100%', paddingLeft: '32px', paddingRight: '12px', paddingTop: '9px', paddingBottom: '9px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', boxSizing: 'border-box' }} />
             </div>
-            <select className="cl-tool" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+            <select className="cl-tool cl-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Status</option>
               {['lead','prospect','customer','churned'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
             </select>
-            <select className="cl-tool" value={lifecycleFilter} onChange={e => setLifecycleFilter(e.target.value as LifecycleStage | 'all')}
+            <select className="cl-tool cl-filter" value={lifecycleFilter} onChange={e => setLifecycleFilter(e.target.value as LifecycleStage | 'all')}
               title="Filter by lifecycle stage"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Stages</option>
               {LIFECYCLE_STAGES.map(st => <option key={st} value={st}>{st}</option>)}
             </select>
-            <select className="cl-tool" value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}
+            <select className="cl-tool cl-filter" value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}
               title="Filter by who owns the contact"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Owners</option>
@@ -607,7 +623,7 @@ export default function Contacts() {
               <option value="__none">Unassigned</option>
               {ownersInUse(contacts).map(o => <option key={o} value={o}>{o}</option>)}
             </select>
-            <select className="cl-tool" value={healthFilter} onChange={e => setHealthFilter(e.target.value as Verdict | 'all')}
+            <select className="cl-tool cl-filter" value={healthFilter} onChange={e => setHealthFilter(e.target.value as Verdict | 'all')}
               title="Filter by email health"
               style={{ padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '13px', outline: 'none', color: '#374151', backgroundColor: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,0.04)', cursor: 'pointer' }}>
               <option value="all">All Email Health</option>
@@ -616,13 +632,13 @@ export default function Contacts() {
               <option value="invalid">Invalid</option>
               <option value="unknown">Unchecked</option>
             </select>
-            {phone && (
+            {folded && (
               <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} data-testid="cl-tools"
                 style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: 'pointer', backgroundColor: toolsOpen ? '#eceef1' : 'white', color: '#17191c' }}>
-                <SlidersHorizontal size={14} /> {toolsOpen ? 'Hide filters & tools' : 'Filters & tools'}
+                <SlidersHorizontal size={14} /> {phone ? (toolsOpen ? 'Hide filters & tools' : 'Filters & tools') : (toolsOpen ? 'Hide filters' : `Filters${activeFilters ? ` (${activeFilters})` : ''}`)}
               </button>
             )}
-            <button className="cl-tool" onClick={() => setShowFilter(p => !p)}
+            <button className="cl-tool cl-filter" onClick={() => setShowFilter(p => !p)}
               style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '9px 12px', border: `1px solid ${showFilter || filterRules.length > 0 ? '#d5d8dd' : '#e2e8f0'}`, borderRadius: '9px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', backgroundColor: showFilter || filterRules.length > 0 ? '#eceef1' : 'white', color: showFilter || filterRules.length > 0 ? '#17191c' : '#374151', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' }}>
               <Filter size={14} /> Filter{filterRules.length > 0 ? ` (${filterRules.length})` : ''}
             </button>

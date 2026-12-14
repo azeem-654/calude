@@ -577,7 +577,7 @@ function HostGate({ children }: { children: React.ReactNode }) {
     void resolveHost().then(match => { if (!alive) return; if (match) markWhiteLabelHost(true); setReady(true); });
     return () => { alive = false; };
   }, [ready]);
-  return ready ? <>{children}</> : <div style={{ minHeight: '100vh', background: 'var(--surface-page)' }} />;
+  return ready ? <>{children}</> : <ScreenLoading full />;
 }
 
 export default function App() {
