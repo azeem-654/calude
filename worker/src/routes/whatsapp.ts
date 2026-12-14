@@ -19,10 +19,11 @@
 import { body, fail, json } from '../lib/http';
 import { dataUpdate, nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import {
-  WINDOW_MS, describeInbound, encryptWa, graph, isWaStart, isWaStop, loadWaConfig, readWebhook, sendImage, sendTemplate, sendText,
+  WINDOW_MS, describeInbound, encryptWa, graph, isWaStart, isWaStop, loadWaConfig, readWebhook, sendCallPermission, sendImage, sendTemplate, sendText,
   waDigits, waSigned, type WaConfig, type WaInbound,
 } from '../lib/whatsapp';
 import { addDeals, upsertContacts, type Lead } from '../lib/leadHook';
+import { handleWhatsAppCalling, recordCallPermission } from './whatsappCalls';
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, n);
 const rid = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -80,7 +81,7 @@ async function logOut(env: Env, accountId: string, phone: string, metaId: string
 
 /* ── Sending: one door for every server-side WhatsApp message ── */
 
-export type WaMessage = { text: string } | { image: string; caption: string } | { template: string; language: string; params: unknown[] };
+export type WaMessage = { text: string } | { image: string; caption: string } | { callPermission: string } | { template: string; language: string; params: unknown[] };
 export type WaSent = { ok: true; id: string } | { ok: false; error: string; code: string; field?: string };
 
 /**
@@ -106,6 +107,13 @@ export async function sendWhatsApp(env: Env, accountId: string, phone: string, m
     }
     text = `[photo] ${msg.caption}`.trim();
     r = await sendImage(cfg, phone, msg.image, msg.caption);
+  } else if ('callPermission' in msg) {
+    const last = await lastInboundAt(env, accountId, phone);
+    if (!last || Date.now() - Date.parse(last) > WINDOW_MS) {
+      return { ok: false, error: 'More than 24 hours since they last wrote, so the call request must go as an approved template with a call-permission button.', code: 'outside_window' };
+    }
+    text = `[asked permission to call] ${msg.callPermission}`.trim();
+    r = await sendCallPermission(cfg, phone, msg.callPermission);
   } else if ('text' in msg) {
     text = msg.text.slice(0, 4096).trim();
     if (!text) return { ok: false, error: 'Write the message.', code: 'empty', field: 'wa.text' };
@@ -130,7 +138,7 @@ export async function sendWhatsApp(env: Env, accountId: string, phone: string, m
   }
   if (!r.ok) return { ok: false, error: `Meta did not send it: ${r.error}`, code: 'meta_refused' };
   const mid = String(((r.data.messages as Rec[] | undefined)?.[0] ?? {}).id ?? rid('wa'));
-  await logOut(env, accountId, phone, mid, template ? 'template' : 'image' in msg ? 'image' : 'text', text, template, by);
+  await logOut(env, accountId, phone, mid, template ? 'template' : 'image' in msg ? 'image' : 'callPermission' in msg ? 'call_permission' : 'text', text, template, by);
   await dataUpdate(env.DB, accountId, 'crm_conversations', cur => appendToThread(cur, { phone, name: '', contactId: '', id: mid, text, at: nowIso(), from: 'agent' }));
   return { ok: true, id: mid };
 }
@@ -166,7 +174,7 @@ export async function handleWhatsApp(req: Request, env: Env): Promise<Response> 
     });
   }
 
-  if (!canEdit && action !== 'templates' && action !== 'messages') return fail('Only the business can change or send WhatsApp messages.', 403, { code: 'not_allowed' });
+  if (!canEdit && action !== 'templates' && action !== 'messages' && action !== 'calling_get') return fail('Only the business can change or send WhatsApp messages.', 403, { code: 'not_allowed' });
 
   if (action === 'config_save') {
     const phoneNumberId = clip(d.phoneNumberId, 40);
@@ -233,6 +241,11 @@ export async function handleWhatsApp(req: Request, env: Env): Promise<Response> 
     return json({ success: true, templates: results ?? [] });
   }
 
+  /* WhatsApp calls answered by the AI voice agent (routes/whatsappCalls.ts). */
+  if (action.startsWith('calling_') || action === 'call_permission_ask' || action === 'call') {
+    return handleWhatsAppCalling(env, { action, accountId, user, cfg, d, origin });
+  }
+
   const phone = waDigits(clip(d.to ?? d.phone, 40));
 
   if (action === 'messages') {
@@ -272,6 +285,7 @@ async function receive(env: Env, cfg: WaConfig, m: WaInbound): Promise<void> {
   ).bind(m.id, acct, m.from, m.type, m.text, m.at).run();
   if (!ins.meta?.changes) return;
 
+  if (m.callPermission) await recordCallPermission(env, acct, m.from, m.callPermission);
   if (isWaStop(m.text)) await setConsent(env, acct, m.from, 'out', 'They wrote STOP on WhatsApp');
   else if (isWaStart(m.text)) await setConsent(env, acct, m.from, 'in', 'They wrote START on WhatsApp');
   else {

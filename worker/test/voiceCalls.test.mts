@@ -3,6 +3,7 @@
  * and Gemini Live (lib/mulaw.ts), and the stream token, TwiML and prompt
  * (lib/voiceCall.ts). `npm run test:voicecalls` (no network).
  */
+import { findSipPassword, mayAskAgain, metaCallingSettings, metaSipUri, permissionNow, sipDomainName, sipUserNumber } from '../src/lib/waCalling';
 import { MulawDown, MulawUp, b64ToBytes, bytesToB64, mulawDecode, mulawEncode, pcm16ToBytes } from '../src/lib/mulaw';
 import {
   callPrompt, callTools, minutesOf, outcomeFor, parseStreamToken, sayHangupTwiml, signStreamToken,
@@ -103,6 +104,27 @@ ok('tools: end_call always, transfer only with a number', tools.includes('end_ca
 /* ── Endings ── */
 ok('Twilio statuses map to outcomes; in-progress is not an ending', outcomeFor('completed') === 'completed' && outcomeFor('no-answer') === 'no answer' && outcomeFor('busy') === 'busy' && outcomeFor('canceled') === 'cancelled' && outcomeFor('in-progress') === '');
 ok('minutes are whole minutes started', minutesOf(0) === 0 && minutesOf(1) === 1 && minutesOf(60) === 1 && minutesOf(61) === 2 && minutesOf(-5) === 0);
+
+/* ── WhatsApp calls (lib/waCalling.ts) ── */
+ok('a SIP caller is read as their number', sipUserNumber('sip:+923001234567@wa.meta.vc') === '+923001234567' && sipUserNumber('sips:923001234567@x.sip.twilio.com;transport=tls') === '+923001234567');
+ok('a SIP address with no number is "withheld", not a guess', sipUserNumber('sip:wa-user-abc@wa.meta.vc') === '' && sipUserNumber('') === '');
+ok('Meta\'s address for a person is TLS on wa.meta.vc', metaSipUri('+92 300 1234567') === 'sip:+923001234567@wa.meta.vc;transport=tls');
+ok('a SIP domain name is Twilio-shaped and lower case', /^pcwa-[a-z0-9]{1,16}\.sip\.twilio\.com$/.test(sipDomainName('AbC123')));
+{
+  const on = metaCallingSettings('pcwa-x.sip.twilio.com', true) as { calling: { status: string; sip: { status: string; servers: { hostname: string; port: string }[]; srtp_key_exchange_protocol: string }; audio: { additional_codecs: string[] } } };
+  ok('switching on: calling and SIP on, TLS port 5061, SDES keys, G.711 offered', on.calling.status === 'ENABLED' && on.calling.sip.status === 'ENABLED' && on.calling.sip.servers[0].hostname === 'pcwa-x.sip.twilio.com' && on.calling.sip.servers[0].port === '5061' && on.calling.sip.srtp_key_exchange_protocol === 'SDES' && on.calling.audio.additional_codecs.includes('PCMU'));
+  const off = metaCallingSettings('', false) as { calling: { status: string; sip: { status: string } } };
+  ok('switching off: both off', off.calling.status === 'DISABLED' && off.calling.sip.status === 'DISABLED');
+}
+ok('Meta\'s SIP password is found wherever the answer nests it', findSipPassword({ calling: { sip: { servers: [{ hostname: 'h', sip_user_password: 'pw-1' }] } } }) === 'pw-1' && findSipPassword({ data: [] }) === '');
+const t0 = Date.parse('2026-12-14T10:00:00Z');
+ok('no permission row: ask first', !permissionNow(null, t0).ok);
+ok('asked but not answered: not yet', !permissionNow({ status: 'asked', permanent: 0, expires_at: '', asked_at: '2026-12-14T09:00:00Z' }, t0).ok);
+ok('a seven-day yes works until it runs out', permissionNow({ status: 'granted', permanent: 0, expires_at: '2026-12-20T00:00:00Z', asked_at: '' }, t0).ok && !permissionNow({ status: 'granted', permanent: 0, expires_at: '2026-12-13T00:00:00Z', asked_at: '' }, t0).ok);
+ok('a permanent yes does not expire', permissionNow({ status: 'granted', permanent: 1, expires_at: '', asked_at: '' }, t0).ok);
+ok('a no is a no', !permissionNow({ status: 'declined', permanent: 0, expires_at: '', asked_at: '' }, t0).ok);
+ok('one request a day', !mayAskAgain(null, ['2026-12-14T02:00:00Z'], t0).ok && mayAskAgain(null, ['2026-12-12T02:00:00Z'], t0).ok);
+ok('two requests a week', !mayAskAgain(null, ['2026-12-12T02:00:00Z', '2026-12-10T02:00:00Z'], t0).ok);
 
 console.log(out.join('\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

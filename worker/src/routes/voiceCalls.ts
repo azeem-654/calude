@@ -61,6 +61,8 @@ import { modelsFor, openLiveUpstream } from './live';
 import { withinHours, type AgentConfig } from '../lib/agentBrain';
 import { recordEvent, rid, upsertPerson } from '../lib/engagement';
 import { rateLimit } from '../lib/rateLimit';
+import { sipUserNumber } from '../lib/waCalling';
+import { logCallOnCrm } from './whatsappCalls';
 
 const MAX_CALL_MS = 15 * 60_000;
 const CREDIT_EVERY_MS = 2 * 60_000;
@@ -77,7 +79,7 @@ const s = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
 const phone = (v: unknown) => s(v, 40).replace(/[\s().-]/g, '');
 
 /** A Google key the install can hold a live session on, or null. Asks nothing of Google. */
-async function liveKeys(env: Env, accountId: string): Promise<string[]> {
+export async function liveKeys(env: Env, accountId: string): Promise<string[]> {
   const first = await loadAiKey(env, accountId);
   return first ? poolKeysFor(first).filter(k => !isOpenRouterKey(k)) : [];
 }
@@ -104,7 +106,7 @@ async function readAgents(env: Env, accountId: string, voiceAgentId: string) {
 async function settle(env: Env, accountId: string, sessionId: string, o: { durationS: number; outcome: string; transcript?: string }): Promise<void> {
   const now = nowIso();
   const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ? AND account_id = ?')
-    .bind(sessionId, accountId).first<{ provider_ref: string; direction: string; from_number: string; to_number: string; person_id: string; ended_at: string; voice_agent_id: string }>();
+    .bind(sessionId, accountId).first<{ provider_ref: string; direction: string; from_number: string; to_number: string; person_id: string; ended_at: string; voice_agent_id: string; channel: string }>();
   if (!row) return;
   const dur = Math.max(0, Math.round(o.durationS));
   /* Twilio's "completed" only says the call ended; the stream's own outcome
@@ -133,11 +135,14 @@ async function settle(env: Env, accountId: string, sessionId: string, o: { durat
     if (personId) await env.DB.prepare('UPDATE crm_voice_sessions SET person_id = ? WHERE id = ?').bind(personId, sessionId).run();
   }
   const mins = dur >= 60 ? `${Math.round(dur / 60)} min` : `${dur} s`;
+  const wa = row.channel === 'whatsapp' ? 'WhatsApp ' : '';
+  const summary = `${row.direction === 'outbound' ? `AI ${wa}call to` : `AI answered a ${wa}call from`} ${other || 'a withheld number'} — ${mins}, ${o.outcome || 'ended'}`;
   await recordEvent(env, accountId, {
-    kind: 'voice.call', personId, refId: sessionId,
-    summary: `${row.direction === 'outbound' ? 'AI call to' : 'AI answered a call from'} ${other || 'a withheld number'} — ${mins}, ${o.outcome || 'ended'}`,
-    detail: { direction: row.direction, durationS: dur, outcome: o.outcome, voiceAgentId: row.voice_agent_id },
+    kind: 'voice.call', personId, refId: sessionId, summary,
+    detail: { direction: row.direction, durationS: dur, outcome: o.outcome, voiceAgentId: row.voice_agent_id, channel: row.channel || 'phone' },
   });
+  /* WhatsApp calls also go on the CRM contact and their open deals (the construction spec). */
+  if (row.channel === 'whatsapp' && E164.test(other)) await logCallOnCrm(env, accountId, other, `${summary}. Transcript in Customer Support → Voice.`).catch(() => undefined);
 }
 
 /* ── POST /api/voice-webhook.php — a call rang one of our numbers ──────── */
@@ -147,10 +152,16 @@ export async function handleVoiceWebhook(req: Request, env: Env): Promise<Respon
   const given = req.headers.get('X-Twilio-Signature') ?? '';
   if (!form || !given) return new Response('not signed', { status: 403 });
 
-  const to = phone(form.get('To'));
-  const from = phone(form.get('From'));
+  /* A WhatsApp call arrives through the workspace's SIP domain (routes/whatsappCalls.ts):
+     its To and From are SIP addresses, and the domain names the workspace. */
+  const sipDomainSid = s(form.get('SipDomainSid'), 40);
+  const viaWhatsApp = /^SD[0-9a-f]{32}$/i.test(sipDomainSid);
+  const to = viaWhatsApp ? sipUserNumber(s(form.get('To'), 300)) : phone(form.get('To'));
+  const from = viaWhatsApp ? sipUserNumber(s(form.get('From'), 300)) : phone(form.get('From'));
   const callSid = s(form.get('CallSid'), 40);
-  const { results: claimants } = E164.test(to)
+  const { results: claimants } = viaWhatsApp
+    ? await env.DB.prepare("SELECT DISTINCT account_id FROM crm_whatsapp_config WHERE sip_domain_sid = ? AND call_agent_id != '' LIMIT 20").bind(sipDomainSid).all<{ account_id: string }>()
+    : E164.test(to)
     ? await env.DB.prepare("SELECT DISTINCT account_id FROM crm_voice_agents WHERE phone_number = ? AND provider = 'twilio' LIMIT 20").bind(to).all<{ account_id: string }>()
     : { results: [] as { account_id: string }[] };
   /* A number pointed here that no agent claims (deleted, say): a polite line
@@ -166,9 +177,12 @@ export async function handleVoiceWebhook(req: Request, env: Env): Promise<Respon
   if (!accountId) return new Response('not signed', { status: 403 });
   if (!/^CA[0-9a-f]{32}$/i.test(callSid)) return xmlRes(sayHangupTwiml(SORRY));
 
-  const voice = await env.DB.prepare(
-    "SELECT * FROM crm_voice_agents WHERE account_id = ? AND phone_number = ? AND provider = 'twilio' ORDER BY (status = 'live') DESC, updated_at DESC LIMIT 1",
-  ).bind(accountId, to).first<VoiceAgentRow>();
+  const voice = viaWhatsApp
+    ? await env.DB.prepare('SELECT v.* FROM crm_voice_agents v JOIN crm_whatsapp_config w ON w.call_agent_id = v.id AND w.account_id = v.account_id WHERE w.account_id = ?')
+      .bind(accountId).first<VoiceAgentRow>()
+    : await env.DB.prepare(
+      "SELECT * FROM crm_voice_agents WHERE account_id = ? AND phone_number = ? AND provider = 'twilio' ORDER BY (status = 'live') DESC, updated_at DESC LIMIT 1",
+    ).bind(accountId, to).first<VoiceAgentRow>();
   if (!voice || voice.status !== 'live') return xmlRes(sayHangupTwiml(SORRY));
 
   /* Never connect a caller to silence: the minutes and the AI are checked
@@ -178,7 +192,7 @@ export async function handleVoiceWebhook(req: Request, env: Env): Promise<Respon
   const why = !room.ok ? room.message
     : !(await liveKeys(env, accountId)).length ? 'Phone calls need a Google AI key, and this install has none that can hold a live conversation.' : '';
   if (why) {
-    await recordEvent(env, accountId, { kind: 'voice.refused', refId: callSid, summary: `A call from ${from || 'a withheld number'} was not answered: ${why}`.slice(0, 400) });
+    await recordEvent(env, accountId, { kind: 'voice.refused', refId: callSid, summary: `A ${viaWhatsApp ? 'WhatsApp ' : ''}call from ${from || 'a withheld number'} was not answered: ${why}`.slice(0, 400) });
     return xmlRes(sayHangupTwiml(SORRY));
   }
 
@@ -189,9 +203,9 @@ export async function handleVoiceWebhook(req: Request, env: Env): Promise<Respon
   const sessionId = existing?.id ?? rid('call');
   if (!existing) {
     await env.DB.prepare(
-      `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, provider_ref, direction, from_number, to_number, status, created_at, updated_at)
-       VALUES (?,?,?,?, 'inbound', ?,?, 'ringing', ?,?)`,
-    ).bind(sessionId, accountId, voice.id, callSid, E164.test(from) ? from : '', to, now, now).run();
+      `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, provider_ref, direction, from_number, to_number, status, channel, created_at, updated_at)
+       VALUES (?,?,?,?, 'inbound', ?,?, 'ringing', ?, ?,?)`,
+    ).bind(sessionId, accountId, voice.id, callSid, E164.test(from) ? from : '', E164.test(to) ? to : '', viaWhatsApp ? 'whatsapp' : 'phone', now, now).run();
   }
   const token = await signStreamToken(await streamSecret(env), sessionId, accountId, Date.now() + INBOUND_TOKEN_MS);
   return xmlRes(streamTwiml(originOf(env, req), token));
@@ -492,7 +506,7 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
     const { results } = await env.DB.prepare(
       `SELECT id, voice_agent_id AS voiceAgentId, direction, from_number AS fromNumber, to_number AS toNumber,
               duration_s AS durationSeconds, transcript, outcome, status, metered_min AS meteredMinutes,
-              created_at AS createdAt, ended_at AS endedAt
+              created_at AS createdAt, ended_at AS endedAt, channel
        FROM crm_voice_sessions WHERE account_id = ? AND (? = '' OR voice_agent_id = ?) ORDER BY created_at DESC LIMIT 100`,
     ).bind(accountId, vid, vid).all();
     return json({ success: true, sessions: results ?? [] });

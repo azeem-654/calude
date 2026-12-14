@@ -105,3 +105,78 @@ export async function redirectCall(creds: SmsCredentials, callSid: string, twiml
     return { ok: false, error: `Could not reach Twilio: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
+
+/* ── WhatsApp calls over SIP (routes/whatsappCalls.ts) ─────────────────────
+ *
+ * Meta delivers a WhatsApp call as a SIP INVITE over TLS to one server per
+ * number. A SIP domain on the workspace's own Twilio is that server: Twilio
+ * answers the INVITE, challenges it with digest auth (Meta answers with the
+ * password it generated for the number), and asks our voice webhook what to
+ * do — the same TwiML and media stream as a phone call. Nothing about the
+ * audio bridge changes.
+ */
+
+export interface SipSetup { domainName: string; voiceUrl: string; statusUrl: string; username: string; password: string }
+type TwilioRow = { sid?: string; domain_name?: string; message?: string; code?: number };
+
+async function twilioPost(creds: SmsCredentials, path: string, form: Record<string, string>): Promise<{ ok: boolean; status: number; data: TwilioRow }> {
+  const r = await fetch(`${API}/Accounts/${creds.accountSid}/${path}`, {
+    method: 'POST', headers: { Authorization: auth(creds), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form),
+  });
+  return { ok: r.ok, status: r.status, data: await r.json<TwilioRow>().catch(() => ({}) as TwilioRow) };
+}
+
+/**
+ * Make (or update) the SIP domain WhatsApp calls arrive on, with TLS and
+ * SRTP required, and the one credential Meta authenticates with. Returns the
+ * domain's sid and full name. Re-running replaces the credential list, so a
+ * password Meta reset is picked up by pressing the button again.
+ */
+export async function ensureSipDomain(creds: SmsCredentials, o: SipSetup, existingSid = ''): Promise<{ ok: true; sid: string; domain: string } | { ok: false; error: string }> {
+  try {
+    const domainForm = {
+      FriendlyName: 'WhatsApp calls (AI voice agent)', VoiceUrl: o.voiceUrl, VoiceMethod: 'POST',
+      VoiceStatusCallbackUrl: o.statusUrl, VoiceStatusCallbackMethod: 'POST', Secure: 'true', SipRegistration: 'false',
+    };
+    let d = existingSid && /^SD[0-9a-f]{32}$/i.test(existingSid)
+      ? await twilioPost(creds, `SIP/Domains/${existingSid}.json`, domainForm)
+      : await twilioPost(creds, 'SIP/Domains.json', { ...domainForm, DomainName: o.domainName });
+    if (!d.ok && existingSid) d = await twilioPost(creds, 'SIP/Domains.json', { ...domainForm, DomainName: o.domainName });
+    if (d.status === 401) return { ok: false, error: 'Twilio rejected the saved Account SID and auth token. Check them in Settings → Email & SMS.' };
+    if (!d.ok || !d.data.sid) return { ok: false, error: `Twilio would not make the SIP domain (HTTP ${d.status}): ${d.data.message ?? 'no reason given'}` };
+    const sid = d.data.sid;
+    const list = await twilioPost(creds, 'SIP/CredentialLists.json', { FriendlyName: `WhatsApp ${o.username} ${Date.now()}`.slice(0, 64) });
+    if (!list.ok || !list.data.sid) return { ok: false, error: `Twilio would not make the credential list (HTTP ${list.status}): ${list.data.message ?? 'no reason given'}` };
+    const cred = await twilioPost(creds, `SIP/CredentialLists/${list.data.sid}/Credentials.json`, { Username: o.username, Password: o.password });
+    if (!cred.ok) return { ok: false, error: `Twilio would not store Meta's SIP login (HTTP ${cred.status}): ${cred.data.message ?? 'no reason given'}` };
+    const map = await twilioPost(creds, `SIP/Domains/${sid}/Auth/Calls/CredentialListMappings.json`, { CredentialListSid: list.data.sid });
+    /* 409: a list is already mapped (an earlier run) — the new one is added beside it, which is what we want. */
+    if (!map.ok && map.status !== 409) return { ok: false, error: `Twilio would not require the login on the domain (HTTP ${map.status}): ${map.data.message ?? 'no reason given'}` };
+    return { ok: true, sid, domain: d.data.domain_name ?? o.domainName };
+  } catch (e) {
+    return { ok: false, error: `Could not reach Twilio: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/**
+ * A business-initiated WhatsApp call: Twilio dials Meta's SIP address for the
+ * person, authenticating as the business number with Meta's password, and
+ * runs `twiml` (the media stream) when they answer.
+ */
+export async function placeSipCall(creds: SmsCredentials, o: { toUri: string; from: string; username: string; password: string; twiml: string; statusUrl: string }): Promise<{ ok: boolean; sid: string; error: string }> {
+  if (!/^sip:\+\d{8,15}@wa\.meta\.vc;transport=tls$/.test(o.toUri)) return { ok: false, sid: '', error: 'That is not a WhatsApp number in international format.' };
+  const form = new URLSearchParams({ To: o.toUri, From: o.from, Twiml: o.twiml, Timeout: '45', SipAuthUsername: o.username, SipAuthPassword: o.password });
+  if (/^https:\/\//.test(o.statusUrl)) {
+    form.set('StatusCallback', o.statusUrl);
+    form.set('StatusCallbackMethod', 'POST');
+    form.append('StatusCallbackEvent', 'completed');
+  }
+  try {
+    const r = await fetch(`${API}/Accounts/${creds.accountSid}/Calls.json`, { method: 'POST', headers: { Authorization: auth(creds), 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
+    const data = await r.json<{ sid?: string; message?: string }>().catch(() => ({}) as { sid?: string; message?: string });
+    if (r.ok && data.sid) return { ok: true, sid: data.sid, error: '' };
+    return { ok: false, sid: '', error: `Twilio refused the call (HTTP ${r.status}): ${data.message ?? 'no reason given'}` };
+  } catch (e) {
+    return { ok: false, sid: '', error: `Could not reach Twilio: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}

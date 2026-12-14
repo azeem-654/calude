@@ -936,6 +936,52 @@ wrangler :8871, plays Meta). Built for the construction plan
   saving inbound media to the contact, and template creation from the app (do
   it in WhatsApp Manager, then Sync templates).
 
+### WhatsApp calls — the AI voice agent on the WhatsApp number (2026-12-14)
+
+`lib/waCalling.ts` (pure), `routes/whatsappCalls.ts` (actions on
+`/api/whatsapp.php`: `calling_get`, `calling_enable`, `calling_disable`,
+`call_permission_ask`, `call`), migration 0121, the SIP helpers at the end of
+`lib/voiceTwilio.ts`. `npm run test:whatsapp` and `test:voicecalls`.
+
+```
+WhatsApp caller ⇄ Meta (SIP/TLS, SDES-SRTP, G.711) ⇄ Twilio SIP domain ⇄ /api/voice-webhook.php → the phone bridge above
+```
+
+- **Why SIP, not Meta's WebRTC**: a Worker cannot terminate WebRTC media;
+  Twilio turns a SIP call into the Media Stream the bridge already speaks.
+  Nothing in the bridge changed.
+- **Switching on** (owner only): Meta `/settings` → calling + SIP to
+  `pcwa-<random>.sip.twilio.com:5061`, SDES, `additional_codecs` PCMU/PCMA;
+  then Meta's generated SIP password (`include_sip_credentials=true`, never
+  stored here); then the Twilio SIP domain (Secure, voice URL and status
+  callback ours) with one credential list holding that password. A failure
+  after Meta switched on switches Meta back off.
+- **Inbound**: the voice webhook sees `SipDomainSid`, finds the workspace by
+  `crm_whatsapp_config.sip_domain_sid`, proves it with the Twilio signature as
+  for a phone call, reads To/From from the SIP user parts (`sipUserNumber`; a
+  WhatsApp user id instead of a number reads as withheld), and answers with the
+  agent named in `call_agent_id`. Sessions carry `channel = 'whatsapp'`.
+- **Logged** on the engagement timeline (as every call) and, for WhatsApp, on
+  the CRM contact's activities (made if new) and each open deal's activity
+  (`logCallOnCrm`, called from `settle`).
+- **Language**: rule 9 of `callPrompt` — answer in the caller's language
+  (Urdu, English or both), for every call.
+- **Business calls**: Meta refuses without permission (error 138006), so it
+  is checked here first. `call_permission_ask` sends the interactive request
+  inside 24 hours or the named approved template (with its call-permission
+  button) outside; Meta's one-a-day / two-a-week limit is enforced from the
+  message log (`sent_by LIKE 'call request%'`). The answer arrives as an
+  interactive `call_permission_reply` on the signed webhook →
+  `crm_whatsapp_call_permissions` (granted 7 days or permanent, or declined).
+  `call` places a Twilio call to `sip:+<n>@wa.meta.vc;transport=tls` with the
+  business number and Meta's password as the SIP login, same stream token,
+  meter, hours, STOP and rate limit as a phone call.
+- **Not proved**: no real WhatsApp call has gone through this. Meta's SIP
+  docs show a Twilio gateway in an example; whether Twilio accepts Meta's
+  password as a credential (Twilio's password rules) and whether Meta accepts
+  Twilio's From on business calls are the two things a first real call shows.
+  The Twilio debugger says which.
+
 ## Customer Support — the chat code first, a section list on a phone (2026-12-11)
 
 Build-4 audit: an owner looked for the chat widget code for over 90 s (Widgets

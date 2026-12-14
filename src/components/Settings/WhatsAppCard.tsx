@@ -150,6 +150,8 @@ export default function WhatsAppCard() {
         </div>
       )}
 
+      {connected && <WhatsAppCalling readOnly={readOnly} templates={templates.filter(t => t.status === 'APPROVED')} />}
+
       {templates.length > 0 && (
         <div style={{ display: 'grid', gap: 6 }}>
           <strong style={{ fontSize: 13, color: INK }}>Templates</strong>
@@ -162,6 +164,83 @@ export default function WhatsAppCard() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── WhatsApp calls answered by the AI voice agent (worker/src/routes/whatsappCalls.ts) ── */
+
+interface Calling { enabled: boolean; enabledAt: string; agentId: string; sipDomain: string; agents: { id: string; name: string; status: string }[]; twilioConnected: boolean; businessNumber: string }
+
+function WhatsAppCalling({ readOnly, templates }: { readOnly: boolean; templates: Template[] }) {
+  const [c, setC] = useState<Calling | null>(null);
+  const [agentId, setAgentId] = useState('');
+  const [to, setTo] = useState('');
+  const [tpl, setTpl] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; field?: string } | null>(null);
+  const load = useCallback(async () => {
+    const r = await waApi<Calling>('calling_get');
+    if (r.success) { setC(r); setAgentId(a => a || r.agentId || (r.agents[0]?.id ?? '')); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (what: string, action: string, extra: Record<string, unknown>) => {
+    setBusy(what); setMsg(null);
+    const r = await waApi<{ message?: string }>(action, extra);
+    setBusy('');
+    setMsg(r.success ? { ok: true, text: r.message || 'Done.' } : { ok: false, text: r.error || 'That did not work.', field: r.field });
+    if (r.success) void load();
+  };
+  if (!c) return null;
+  const bad = (f: string): React.CSSProperties => (msg && !msg.ok && msg.field === f ? { borderColor: '#dc2626' } : {});
+  const [tName, tLang] = tpl.split('|');
+
+  return (
+    <div style={{ display: 'grid', gap: 10, borderTop: `1px solid ${LINE}`, paddingTop: 14 }}>
+      <strong style={{ fontSize: 14, color: INK }}>WhatsApp calls answered by your AI voice agent</strong>
+      <p style={{ margin: 0, fontSize: 12.5, color: MUTED, lineHeight: 1.55 }}>
+        Clients tap Call in WhatsApp and your voice agent answers in Urdu or English, puts them through to a person when they ask, and the call is logged on their contact and deal.
+        The call reaches the AI through your Twilio account (a secure SIP domain this sets up); calls clients start are free on WhatsApp’s side. Meta requires a messaging limit of at least 2,000 a day on the number.
+      </p>
+      <div role="status" style={{ fontSize: 12.5, fontWeight: 700, color: c.enabled ? '#15803d' : '#475569' }}>
+        {c.enabled ? `On since ${new Date(c.enabledAt).toLocaleString()} — answered by ${c.agents.find(a => a.id === c.agentId)?.name ?? 'a removed agent'}. Not yet tried on a real call: make a test call from your own WhatsApp.` : !c.twilioConnected ? 'Off. Connect Twilio first (Settings → Email & SMS).' : 'Off.'}
+      </div>
+      {!readOnly && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label style={{ ...label, flex: '1 1 200px' }}>Voice agent that answers
+            <select data-field="wa.callAgent" value={agentId} onChange={e => setAgentId(e.target.value)} style={{ ...input, ...bad('wa.callAgent') }}>
+              {!c.agents.length && <option value="">Make one in Customer Support → Voice</option>}
+              {c.agents.map(a => <option key={a.id} value={a.id}>{a.name}{a.status === 'live' ? '' : ` (${a.status})`}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={!!busy || !agentId} style={{ ...btn, background: '#17191c', color: '#fff', border: 'none' }} onClick={() => void run('enable', 'calling_enable', { voiceAgentId: agentId })}>
+            {busy === 'enable' && <Loader size={14} className="spin" />} {c.enabled ? 'Update' : 'Answer WhatsApp calls'}
+          </button>
+          {c.enabled && <button type="button" disabled={!!busy} style={btn} onClick={() => { if (window.confirm('Stop answering WhatsApp calls with the AI? Calling is switched off at Meta.')) void run('disable', 'calling_disable', {}); }}>Switch off</button>}
+        </div>
+      )}
+      {!readOnly && c.enabled && (
+        <div style={{ display: 'grid', gap: 8, background: '#f8fafc', borderRadius: 12, padding: 12 }}>
+          <strong style={{ fontSize: 13, color: INK }}>Call a client on WhatsApp</strong>
+          <span style={{ fontSize: 12, color: MUTED }}>WhatsApp lets a business call only after the client allows it. Ask first (one request a day, two a week); when they tap Allow, press Call.</span>
+          <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+            <label style={label}>Their WhatsApp number
+              <input data-field="wa.callTo" value={to} onChange={e => setTo(e.target.value)} style={{ ...input, ...bad('wa.callTo') }} placeholder="+92 300 1234567" inputMode="tel" />
+            </label>
+            <label style={label}>Ask with (outside 24 hours)
+              <select data-field="wa.callTemplate" value={tpl} onChange={e => setTpl(e.target.value)} style={input}>
+                <option value="">A message (only within 24 hours of their last message)</option>
+                {templates.map(t => <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} ({t.language})</option>)}
+              </select>
+            </label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" disabled={!!busy || !to} style={btn} onClick={() => void run('ask', 'call_permission_ask', { to, ...(tName ? { name: tName, language: tLang } : {}) })}>{busy === 'ask' && <Loader size={14} className="spin" />} Ask permission to call</button>
+            <button type="button" disabled={!!busy || !to} style={btn} onClick={() => void run('call', 'call', { to })}>{busy === 'call' && <Loader size={14} className="spin" />} Call on WhatsApp</button>
+          </div>
+        </div>
+      )}
+      {msg && <div role={msg.ok ? 'status' : 'alert'} style={{ fontSize: 13, fontWeight: 600, color: msg.ok ? '#15803d' : '#b91c1c' }}>{msg.text}</div>}
     </div>
   );
 }

@@ -278,7 +278,7 @@ d1rows(`UPDATE crm_construction_settings SET data = json_set(data, '$.tax.supply
 const qA = await api('quotes.php', { action: 'save', token: A.token, accountId: A.acct, jobId: djA.data.id, marginPct: 20, total: 1 });
 check('A can quote its own approved design, priced by the server', qA.ok && d1rows(`SELECT total FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.total > 300000, JSON.stringify(qA.data).slice(0, 160));
 for (const [act, extra] of [['list', {}], ['get', { id: qA.data.id }], ['save', { id: qA.data.id, marginPct: 1 }], ['save', { jobId: djA.data.id, marginPct: 1 }],
-  ['send', { id: qA.data.id }], ['approve', { id: qA.data.id }], ['mark_sent', { id: qA.data.id }], ['mark_declined', { id: qA.data.id }]]) {
+  ['send', { id: qA.data.id }], ['approve', { id: qA.data.id }], ['mark_sent', { id: qA.data.id }], ['mark_declined', { id: qA.data.id }], ['followup_stop', { id: qA.data.id }]]) {
   const viaA = await api('quotes.php', { action: act, token: B.token, accountId: A.acct, ...extra });
   const viaB = act === 'list' ? { ok: false } : await api('quotes.php', { action: act, token: B.token, accountId: B.acct, ...extra });
   check(`B cannot ${act} A's quotes`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
@@ -317,6 +317,17 @@ for (const act of ['file', 'invoice_pdf', 'receipt_pdf']) {
 const spPortal = await fetch(`${BASE}/api/site-portal.php?t=${'b'.repeat(32)}`, { headers: { Connection: 'close' } }).then(x => x.json());
 check('a made-up project link shows nothing', !spPortal.success, JSON.stringify(spPortal).slice(0, 120));
 check("A's payment and project are untouched", d1rows(`SELECT status FROM crm_site_payments WHERE id = 'pm_secAAAAAAAAAAAAAAAAAAA'`)[0]?.status === 'unmatched' && d1rows(`SELECT title FROM crm_site_projects WHERE id = '${spA.data.id}'`)[0]?.title !== 'x');
+/* PayFast (routes/payfast.ts): B reads, changes or disconnects nothing of A's merchant account,
+   and pays nothing through A's project with a made-up link. */
+const pfA = await api('payfast.php', { action: 'config_save', token: A.token, accountId: A.acct, merchantId: '102', merchantName: 'A Steel', securedKey: 'a-secret-key-1' });
+check('A connects its own PayFast', pfA.ok, JSON.stringify(pfA.data).slice(0, 120));
+for (const [act, extra] of [['config_get', {}], ['config_save', { merchantId: '999', merchantName: 'B', securedKey: 'b' }], ['check', {}], ['disconnect', {}]]) {
+  const viaA = await api('payfast.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  check(`B cannot ${act} A's PayFast`, !viaA.ok && viaA.status === 403 && !JSON.stringify(viaA.data).includes('a-secret-key-1'), JSON.stringify(viaA.data).slice(0, 160));
+}
+check("A's PayFast is untouched", d1rows(`SELECT merchant_id FROM crm_payfast_config WHERE account_id = '${A.acct}'`)[0]?.merchant_id === '102');
+const pfPay = await fetch(`${BASE}/api/payfast.php?pay=1&t=${'c'.repeat(32)}&i=${spInv}`, { headers: { Connection: 'close' } });
+check("a made-up project link cannot start a payment on A's invoice", pfPay.status === 404 && d1rows(`SELECT COUNT(*) AS n FROM crm_payfast_baskets WHERE invoice_id = '${spInv}'`)[0]?.n === 0, String(pfPay.status));
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

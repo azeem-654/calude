@@ -35,6 +35,18 @@ gateway taking most currencies; **Creem is a merchant of record, dollars and
 euros only, and a checkout must name a product that already exists**, so each
 account keeps one reusable product rather than creating one per sale.
 
+**PayFast (Pakistan) is the construction invoices' own gateway, and not in
+`PROVIDERS`** (`lib/payments/payfast.ts`, `routes/payfast.ts`, 2026-12-14). It
+is the storefront pot — a subscriber's client paying the subscriber, on the
+subscriber's merchant account (`crm_payfast_config`) — but its checkout is a
+token then a form POST, PKR only, with no subscriptions or portal, so listing
+it would put it on the billing and shop connect screens where every call
+fails. The amount is the invoice's balance from its row, fixed on a basket;
+an invoice is paid only by a callback whose SHA-256 hash verifies with that
+workspace's Secured Key, once per basket. The token and checkout were checked
+against PayFast's sandbox; the callback's hash is from independent
+integrations until one real sandbox payment comes back (OWNER-CHECKLIST 76).
+
 **Creem plans are made ahead, and found by the plan's own name.** A checkout
 must name an existing product, so `ensurePlan` (optional on the provider
 interface; Creem only) makes one recurring product per plan, price, currency and

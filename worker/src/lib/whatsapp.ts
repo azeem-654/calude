@@ -100,7 +100,11 @@ export async function waSigned(appSecret: string, rawBody: string, header: strin
 
 /* ── The webhook's payload ── */
 
-export interface WaInbound { from: string; name: string; id: string; at: string; type: string; text: string; mediaId: string }
+export interface WaInbound {
+  from: string; name: string; id: string; at: string; type: string; text: string; mediaId: string;
+  /** Their answer to "may we call you on WhatsApp?" (an interactive call_permission_reply). */
+  callPermission?: { accepted: boolean; permanent: boolean; expiresAt: string };
+}
 export interface WaStatus { id: string; status: string; recipient: string; error: string }
 
 /** Pull messages and delivery statuses out of one webhook body, for the number id it names. */
@@ -130,7 +134,13 @@ export function readWebhook(body: unknown): { phoneNumberId: string; messages: W
           : type === 'interactive' ? String(((part.button_reply ?? part.list_reply) as { title?: unknown } | undefined)?.title ?? '')
           : String(part.caption ?? '');
         const ts = Number(m.timestamp);
+        const cpr = type === 'interactive' && part.type === 'call_permission_reply' ? (part.call_permission_reply ?? {}) as Record<string, unknown> : null;
+        const exp = Number(cpr?.expiration_timestamp);
         messages.push({
+          ...(cpr ? { callPermission: {
+            accepted: cpr.response === 'accept', permanent: cpr.is_permanent === true,
+            expiresAt: Number.isFinite(exp) && exp > 0 ? new Date(exp * 1000).toISOString() : '',
+          } } : {}),
           from, name: names.get(from) ?? '', id, type,
           at: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000).toISOString() : nowIso(),
           text: text.slice(0, 4000), mediaId: String(part.id ?? '').slice(0, 200),
@@ -149,6 +159,7 @@ export function readWebhook(body: unknown): { phoneNumberId: string; messages: W
 
 /** What an inbound message reads as in the inbox when it is not text. */
 export function describeInbound(m: WaInbound): string {
+  if (m.callPermission) return m.callPermission.accepted ? `[Agreed to WhatsApp calls${m.callPermission.permanent ? '' : ' for 7 days'}]` : '[Declined WhatsApp calls]';
   if (m.text && (m.type === 'text' || m.type === 'button' || m.type === 'interactive')) return m.text;
   const what: Record<string, string> = { image: 'a photo', document: 'a document', audio: 'a voice note', video: 'a video', location: 'a location', sticker: 'a sticker', contacts: 'a contact card' };
   const kind = what[m.type] ?? `a ${m.type || 'message'}`;
@@ -190,6 +201,17 @@ export const sendTemplate = (c: WaConfig, to: string, name: string, language: st
       messaging_product: 'whatsapp', to: waDigits(to), type: 'template',
       template: { name, language: { code: language }, ...(params.length ? { components: [{ type: 'body', parameters: params.map(text => ({ type: 'text', text })) }] } : {}) },
     },
+  });
+
+/**
+ * "May we call you on WhatsApp?" — the free-form request, only inside the
+ * 24-hour window (outside it, a template with a call-permission button).
+ * Meta allows one a day and two a week per person (WhatsApp Calling docs).
+ */
+export const sendCallPermission = (c: WaConfig, to: string, body: string) =>
+  graph(c.accessToken, `${encodeURIComponent(c.phoneNumberId)}/messages`, {
+    method: 'POST',
+    body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: waDigits(to), type: 'interactive', interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: body.slice(0, 1024) } } },
   });
 
 export const WINDOW_MS = 24 * 3600 * 1000;

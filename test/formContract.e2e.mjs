@@ -474,6 +474,22 @@ for (const [what, settings, field] of [
   ok(`Construction settings: ${what} is refused on its box`, r.field === field, JSON.stringify(r));
   ok('Construction settings: …and that box is on screen', (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
 }
+/* PayFast on the same settings page (routes/payfast.ts): each refusal lands on its box. */
+await p.goto(`${B}/estimating?tab=settings`, { waitUntil: 'networkidle' });
+await settle();
+for (const [what, extra, field] of [
+  ['a Merchant ID that is not digits', { merchantId: 'abc', merchantName: 'Al Test', securedKey: 'k' }, 'pf.merchantId'],
+  ['no merchant name', { merchantId: '102', merchantName: '', securedKey: 'k' }, 'pf.merchantName'],
+  ['no Secured Key on a first save', { merchantId: '102', merchantName: 'Al Test' }, 'pf.securedKey'],
+]) {
+  const r = await p.evaluate(async x => {
+    const acct = localStorage.getItem('crm_active_account');
+    const res = await fetch('/api/payfast.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'cookie', accountId: acct, action: 'config_save', ...x }) });
+    return res.json();
+  }, extra);
+  ok(`PayFast: ${what} is refused on its box`, r.field === field, JSON.stringify(r));
+  ok('PayFast: …and that box is on screen', (await p.locator(`[data-field="${field}"]:visible`).count()) === 1);
+}
 await p.goto(`${B}/design-reviews?estimate=est_missing`, { waitUntil: 'networkidle' });
 await settle();
 /* The client email and due date boxes are proved by test:construction, which has a real estimate to send. */

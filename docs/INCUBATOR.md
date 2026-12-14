@@ -188,6 +188,12 @@ only met a test that plays Meta (`npm run test:whatsapp`).
 Before release: a real Meta app connected on testing, a message received and
 answered, a template sent outside 24 hours, and STOP honoured.
 
+Since 2026-12-14 the same card also switches on **WhatsApp calls answered by
+the AI voice agent** (through the workspace's Twilio; `docs/claude/platform.md`
+→ WhatsApp calls). Before that part is released: one real WhatsApp call
+answered in Urdu and one in English, a hand-over to a person, and one business
+call after the client tapped Allow.
+
 ### `construction` — the construction modules for Al-Azeem Engineering (since 2026-12-12)
 
 The **Construction** business type (sign-up questions, Settings → Features),
@@ -196,8 +202,9 @@ The **Construction** business type (sign-up questions, Settings → Features),
 client's link at `/q/<token>`) and the **Project tracker** (stages, site
 photos, milestone invoices and payments; the client's project page at
 `/c/<token>`), with each later release of
-`docs/CONSTRUCTION-PLAN.md` (design sign-off, quotes, WhatsApp, PKR milestone
-billing) behind the same name. The **Steel construction** industry snapshot
+`docs/CONSTRUCTION-PLAN.md` (design sign-off, quotes and their follow-up
+reminders, WhatsApp, PKR milestone billing and PayFast pay links) behind the
+same name. The **Steel construction** industry snapshot
 sits with the other snapshots under `trade-services`. Held back because it is
 new and built for one business first; the plan's ledger says what is done.
 
