@@ -892,6 +892,9 @@ export async function handleEngagement(req: Request, env: Env): Promise<Response
     if (sourceId) { where.push('source_id = ?'); bind.push(sourceId); }
     if (who) { where.push('recipient = ?'); bind.push(who.toLowerCase()); }
     if (s(d.status, 20)) { where.push('status = ?'); bind.push(s(d.status, 20)); }
+    /* The SMS tab's log shows texts only, the mailbox tab's emails only (live test, 2026-12-14: the SMS tab listed email sends). */
+    const channel = s((d as { channel?: unknown }).channel, 10);
+    if (channel === 'sms' || channel === 'email') { where.push('channel = ?'); bind.push(channel); }
 
     const { results } = await env.DB.prepare(
       `SELECT id, channel, source, source_id AS sourceId, source_name AS sourceName,

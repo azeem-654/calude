@@ -116,10 +116,16 @@ export default function Engagement() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [busy, setBusy] = useState(true);
   const [merging, setMerging] = useState(false);
+  /* Why the overview could not be read, if it could not. Until it has been
+     read once, the counts are "reading", never 0 — live test, 2026-12-14: the
+     page showed every count as 0 and "No conversations yet" for a moment
+     before the 11 open conversations arrived. */
+  const [overviewError, setOverviewError] = useState('');
 
   const refresh = useCallback(async () => {
     setBusy(true);
     const [o, c, t] = await Promise.all([overview(), listConversations(), listTickets()]);
+    setOverviewError(o.success ? '' : String(o.error ?? 'The overview could not be read.'));
     if (o.success) {
       setCounts(o.counts as EngageCounts);
       setRecent((o.recent ?? []) as typeof recent);
@@ -188,10 +194,11 @@ export default function Engagement() {
     background: '#fff', border: `1px solid ${LINE}`, borderRadius: 16, padding: 18,
   };
 
-  const stat = (label: string, value: number, hint?: string, warn?: boolean) => (
-    <div key={label} style={{ ...card, padding: 16 }}>
-      <div style={{ fontSize: 26, fontWeight: 800, color: warn && value > 0 ? '#b42318' : INK, letterSpacing: '-0.02em' }}>
-        {value}
+  /* null: not read yet — a reading mark, never a 0 that is not true. */
+  const stat = (label: string, value: number | null, hint?: string, warn?: boolean) => (
+    <div key={label} style={{ ...card, padding: 16 }} aria-busy={value === null}>
+      <div style={{ fontSize: 26, fontWeight: 800, color: warn && (value ?? 0) > 0 ? '#b42318' : INK, letterSpacing: '-0.02em', minHeight: 32 }}>
+        {value === null ? <span style={{ color: '#cbd5e1' }} aria-label="Reading">—</span> : value}
       </div>
       <div style={{ fontSize: 12.5, fontWeight: 700, color: INK, marginTop: 2 }}>{label}</div>
       {hint && <div style={{ fontSize: 11.5, color: MUTED, marginTop: 3, lineHeight: 1.5 }}>{hint}</div>}
@@ -263,21 +270,26 @@ export default function Engagement() {
           <ChatOnSiteCard onOpen={hasOne => setTab('widgets', hasOne ? {} : { new: '1' })} />
           <EngageSetup onGo={t => setTab(t as Tab)} />
 
+          {overviewError && !counts && <p role="alert" style={{ margin: 0, color: '#b42318', fontSize: 13 }}>{overviewError} Press Refresh to try again.</p>}
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))' }}>
-            {stat('Waiting on a person', counts?.waitingOnHuman ?? 0,
+            {stat('Waiting on a person', counts ? counts.waitingOnHuman ?? 0 : null,
               'Somebody is sitting in front of a chat window', true)}
-            {stat('Waiting to share a screen', counts?.liveWaiting ?? 0,
+            {stat('Waiting to share a screen', counts ? counts.liveWaiting ?? 0 : null,
               'Open Live help to join them', true)}
-            {stat('Open conversations', counts?.openConversations ?? 0)}
-            {stat('Open tickets', counts?.openTickets ?? 0)}
-            {stat('New submissions', counts?.newSubmissions ?? 0)}
-            {stat('People captured', counts?.people ?? 0, 'From forms, chat and voice')}
+            {stat('Open conversations', counts ? counts.openConversations ?? 0 : null)}
+            {stat('Open tickets', counts ? counts.openTickets ?? 0 : null)}
+            {stat('New submissions', counts ? counts.newSubmissions ?? 0 : null)}
+            {stat('People captured', counts ? counts.people ?? 0 : null, 'From forms, chat and voice')}
           </div>
 
           <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
             <div style={card}>
               <h3 style={{ fontSize: 14.5, fontWeight: 800, color: INK, margin: '0 0 4px' }}>How much the assistant handles</h3>
-              {resolution.conversations === 0 ? (
+              {!counts ? (
+                <p style={{ fontSize: 13, color: MUTED, margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {busy ? <><Loader size={13} className="spin" /> Reading…</> : 'Not read yet.'}
+                </p>
+              ) : resolution.conversations === 0 ? (
                 <p style={{ fontSize: 13, color: MUTED, margin: 0, lineHeight: 1.6 }}>
                   No conversations yet. This fills in once a widget is live on a website.
                 </p>
@@ -297,7 +309,11 @@ export default function Engagement() {
 
             <div style={{ ...card, gridColumn: 'span 2', minWidth: 0 }}>
               <h3 style={{ fontSize: 14.5, fontWeight: 800, color: INK, margin: '0 0 10px' }}>What has happened</h3>
-              {recent.length === 0 ? (
+              {!counts ? (
+                <p style={{ fontSize: 13, color: MUTED, margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {busy ? <><Loader size={13} className="spin" /> Reading…</> : 'Not read yet.'}
+                </p>
+              ) : recent.length === 0 ? (
                 <p style={{ fontSize: 13, color: MUTED, margin: 0, lineHeight: 1.6 }}>
                   Nothing yet. Build an AI agent, put a widget on your website, and this becomes the log of
                   everybody who got in touch.

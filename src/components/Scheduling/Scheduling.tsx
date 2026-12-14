@@ -314,7 +314,7 @@ export default function Scheduling() {
                   </button>
                 ))}
               </div>
-              <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>{filteredBookings.length} bookings</span>
+              <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>{filteredBookings.length} {filteredBookings.length === 1 ? 'booking' : 'bookings'}</span>
             </div>
 
             {filteredBookings.length === 0 ? (

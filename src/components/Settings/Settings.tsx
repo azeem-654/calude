@@ -512,8 +512,8 @@ function EmailSMSTab({ section }: { section: 'mailbox' | 'sms' }) {
           (crm_delivery_log), with the full, searchable log one click away. */}
       {card(
         <>
-          {sectionHead(<Send size={20} color="#f59e0b" />, 'Message Delivery Log', 'Your latest outgoing messages, as the sending server answered')}
-          <RecentDeliveries />
+          {sectionHead(<Send size={20} color="#f59e0b" />, 'Message Delivery Log', section === 'sms' ? 'Your latest text messages, as the sending provider answered' : 'Your latest outgoing emails, as the sending server answered')}
+          <RecentDeliveries channel={section === 'sms' ? 'sms' : 'email'} key={section === 'sms' ? 'sms' : 'email'} />
         </>
       )}
 
@@ -580,19 +580,20 @@ function EmailArea({ tab, onTab }: { tab: string | null; onTab: (id: string) => 
  * The newest few rows of the real delivery log. "Sent" means the sending
  * server accepted it — not that it reached the inbox — and the wording says so.
  */
-function RecentDeliveries() {
+/** The newest sends on this tab's own channel: texts on the SMS tab, emails on the mailbox and domain tabs. */
+function RecentDeliveries({ channel }: { channel: 'sms' | 'email' }) {
   const navigate = useNavigate();
   const [rows, setRows] = useState<{ id: string; channel: string; recipient: string; subject: string; status: string; detail: string; createdAt: string }[] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
-    void deliveryLog().then(r => {
+    void deliveryLog({ channel }).then(r => {
       if (!alive) return;
       if (r.success === false) { setError(r.error ?? 'The delivery log could not be read.'); setRows([]); return; }
       setRows(((r.entries ?? []) as NonNullable<typeof rows>).slice(0, 5));
     });
     return () => { alive = false; };
-  }, []);
+  }, [channel]);
   const tone: Record<string, { bg: string; color: string }> = {
     sent: { bg: '#f0fdf4', color: '#16a34a' },
     failed: { bg: '#fef2f2', color: '#dc2626' },
@@ -604,7 +605,7 @@ function RecentDeliveries() {
       {error && <p style={{ fontSize: 13, color: '#b42318', margin: '0 0 8px' }}>{error}</p>}
       {!error && rows.length === 0 && (
         <p style={{ fontSize: 13, color: '#64748b', margin: 0, lineHeight: 1.6 }}>
-          Nothing has been sent from this workspace yet. Each email and SMS appears here the moment the server tries to send it, with what the receiving server said.
+          {channel === 'sms' ? 'No text messages have been sent from this workspace yet. Each one appears here the moment the server tries to send it, with what the provider said.' : 'No emails have been sent from this workspace yet. Each one appears here the moment the server tries to send it, with what the receiving server said.'}
         </p>
       )}
       {rows.map(row => {

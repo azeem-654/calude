@@ -215,8 +215,8 @@ export const widgetAvatarUrl = (key: string): string =>
  * campaign send" and "what has this address ever been sent", which are the two
  * ways anybody ever comes at a delivery log.
  */
-export const deliveryLog = (filter: { sourceId?: string; recipient?: string; status?: string } = {}) =>
-  call('delivery_log', { id: filter.sourceId ?? '', assignedTo: filter.recipient ?? '', status: filter.status ?? '' });
+export const deliveryLog = (filter: { sourceId?: string; recipient?: string; status?: string; channel?: 'sms' | 'email' } = {}) =>
+  call('delivery_log', { id: filter.sourceId ?? '', assignedTo: filter.recipient ?? '', status: filter.status ?? '', ...(filter.channel ? { channel: filter.channel } : {}) });
 
 /* One pair per record type, so adding a knowledge article and adding a widget
    are the same two calls rather than eight endpoints to remember. */

@@ -40,7 +40,8 @@ export const GOVERNING_LAW = 'the laws of the State of Delaware and the federal 
 export const REFUND_WINDOW_DAYS = 14;
 export const PRIVACY_CONTACT = 'privacy@protectedcentral.com';
 
-export interface LegalSection { id: string; title: string; body: string[]; list?: string[] }
+/** `steps`: the list is steps in order, drawn numbered (the delete-account steps, live test 2026-12-14). */
+export interface LegalSection { id: string; title: string; body: string[]; list?: string[]; steps?: boolean }
 
 export const PRIVACY: LegalSection[] = [
   {
@@ -493,7 +494,7 @@ export const COOKIES: LegalSection[] = [
 export const DELETE_ACCOUNT_UPDATED = '11 December 2026';
 export const DELETE_ACCOUNT: LegalSection[] = [
   {
-    id: 'steps', title: 'How to delete your account',
+    id: 'steps', title: 'How to delete your account', steps: true,
     body: [
       'You can delete your Protected Central account yourself, at any time, on the website or in the Protected Central app:',
     ],

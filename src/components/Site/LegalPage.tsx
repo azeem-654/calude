@@ -38,7 +38,7 @@ export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
 
         <nav aria-label="Contents" style={{ marginTop: 22, padding: '14px 16px', borderRadius: 12, background: '#f8fafc', border: `1px solid ${LINE}` }}>
           <b style={{ fontSize: 12, color: MUTED, letterSpacing: '0.05em', textTransform: 'uppercase' }}>Contents</b>
-          <ol style={{ margin: '8px 0 0', paddingLeft: 20, display: 'grid', gap: 4, fontSize: 13.5 }}>
+          <ol style={{ margin: '8px 0 0', paddingLeft: 20, display: 'grid', gap: 4, fontSize: 13.5, listStyleType: 'decimal' }}>
             {sections.map(s => <li key={s.id}><a href={`#${s.id}`} style={{ color: '#4c39d1', textDecoration: 'none' }}>{s.title}</a></li>)}
           </ol>
         </nav>
@@ -49,8 +49,14 @@ export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
               <span style={{ color: MUTED, fontWeight: 700 }}>{n + 1}.</span> {s.title}
             </h2>
             {s.body.map((p, i) => <p key={i} style={{ margin: '10px 0 0', fontSize: 14, color: '#374151', lineHeight: 1.75 }}>{linked(p)}</p>)}
-            {s.list && (
-              <ul style={{ margin: '10px 0 0', paddingLeft: 22, display: 'grid', gap: 6 }}>
+            {/* The list style is set here, not left to the browser: the app's reset strips it. */}
+            {s.list && s.steps && (
+              <ol style={{ margin: '10px 0 0', paddingLeft: 24, display: 'grid', gap: 6, listStyleType: 'decimal' }}>
+                {s.list.map(li => <li key={li} style={{ fontSize: 14, color: '#374151', lineHeight: 1.7, paddingLeft: 2 }}>{li}</li>)}
+              </ol>
+            )}
+            {s.list && !s.steps && (
+              <ul style={{ margin: '10px 0 0', paddingLeft: 22, display: 'grid', gap: 6, listStyleType: 'disc' }}>
                 {s.list.map(li => <li key={li} style={{ fontSize: 14, color: '#374151', lineHeight: 1.7 }}>{li}</li>)}
               </ul>
             )}
