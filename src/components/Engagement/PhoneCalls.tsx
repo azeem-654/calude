@@ -16,7 +16,7 @@ import { AlertTriangle, Check, Copy, Loader, Phone, PhoneOff, RefreshCw } from '
 import { useApp } from '../../context/AppContext';
 import { askConfirm } from '../shared/ConfirmDialog';
 import { featureReady } from '../../services/features';
-import { listOf, phoneCall, phoneConnectNumber, phoneHangup, phoneNumbers, phoneSessions, phoneStatus } from '../../services/engagement';
+import { listOf, phoneCall, phoneConnectNumber, phoneHangup, phoneNumbers, phoneSessions, phoneStatus, phoneVapi } from '../../services/engagement';
 
 const INK = '#0f172a';
 const MUTED = '#64748b';
@@ -28,13 +28,15 @@ interface Status {
   twilioConnected?: boolean; aiReady?: boolean; httpsReady?: boolean;
   voiceUrl?: string; statusUrl?: string;
   minutes?: { ok: boolean; left?: number; message?: string };
+  /** The install offers Vapi (the owner's key and model are set). */
+  vapi?: { ready: boolean; checked: boolean };
 }
 interface VoiceNumber { sid: string; number: string; friendly: string; voice: boolean; pointsHere: boolean }
 interface Session {
   id: string; voiceAgentId: string; direction: string; fromNumber: string; toNumber: string;
-  durationSeconds: number; transcript: string; outcome: string; status: string; createdAt: string;
+  durationSeconds: number; transcript: string; outcome: string; status: string; createdAt: string; channel?: string; provider?: string;
 }
-interface VoiceAgent { id: string; name: string; phone_number: string; provider: string; status: string; agent_id: string }
+interface VoiceAgent { id: string; name: string; phone_number: string; provider: string; status: string; agent_id: string; vapi_assistant_id?: string; vapi_phone_number_id?: string }
 
 export default function PhoneCalls({ rev }: { rev: number }) {
   const { addNotification } = useApp();
@@ -99,7 +101,7 @@ export default function PhoneCalls({ rev }: { rev: number }) {
   }
   if (!status) return <div style={card}>{header}<p style={{ fontSize: 13, color: MUTED, margin: 0 }}>Loading…</p></div>;
 
-  if (!status.twilioConnected) {
+  if (!status.twilioConnected && !status.vapi?.ready) {
     return (
       <div style={card}>
         {header}
@@ -160,7 +162,7 @@ export default function PhoneCalls({ rev }: { rev: number }) {
         Your voice agent answers a number on your Twilio account and can ring people for you. Twilio bills its call charges to your Twilio account; the AI’s time counts against your plan’s phone minutes.
       </p>
 
-      {!status.aiReady && note('This install has no AI key that can hold a live spoken conversation (a Google AI key), so calls would not be answered. Callers hear a short apology and nothing is dialled until one is added.', 'warn')}
+      {!status.aiReady && note(`This install has no AI key that can hold a live spoken conversation (a Google AI key), so calls through Twilio would not be answered. Callers hear a short apology and nothing is dialled until one is added.${status.vapi?.ready ? ' Agents on Vapi are not affected.' : ''}`, 'warn')}
       {!status.httpsReady && note('This address is not https, so Twilio cannot reach it. Calls only work on the real site.', 'warn')}
       {status.minutes && !status.minutes.ok && note(status.minutes.message ?? 'This month’s phone minutes are used.', 'warn')}
       {status.minutes?.ok && typeof status.minutes.left === 'number' && status.minutes.left >= 0 && (
@@ -178,11 +180,15 @@ export default function PhoneCalls({ rev }: { rev: number }) {
             </select>
           </label>
 
-          {agent && (
+          {agent && !status.twilioConnected && note(<>Twilio is not connected, so this agent can use Vapi only (below). To answer your own number, add Twilio in{' '}
+            <button type="button" onClick={() => navigate('/settings?tab=email-sms')} style={linkBtn}>Settings → Email &amp; SMS</button>.</>)}
+          {agent && status.twilioConnected && (
             <div style={{ display: 'grid', gap: 10 }}>
               <span style={lbl}>Its number</span>
               <p style={{ fontSize: 13, color: INK, margin: 0, lineHeight: 1.6 }}>
-                {agent.phone_number && agent.provider === 'twilio'
+                {agent.provider === 'vapi'
+                  ? <>On Vapi{agent.phone_number ? <>, answering <strong>{agent.phone_number}</strong></> : ''} — see Vapi below. Choosing a Twilio number here moves it back to Twilio.</>
+                  : agent.phone_number && agent.provider === 'twilio'
                   ? <>Answers <strong>{agent.phone_number}</strong>{current ? (current.pointsHere ? ' — Twilio sends its calls here.' : ' — but Twilio sends its calls somewhere else. Use it again below.') : ' — not found on your Twilio account.'}</>
                   : 'No number yet. Choose one of your Twilio numbers.'}
               </p>
@@ -228,6 +234,10 @@ export default function PhoneCalls({ rev }: { rev: number }) {
         </>
       )}
 
+      {agent && status.vapi?.ready && (
+        <VapiSection agent={agent} numbers={voiceNumbers} twilio={!!status.twilioConnected} onChanged={() => { void load(); void loadSessions(); }} />
+      )}
+
       <div style={{ display: 'grid', gap: 8 }}>
         <span style={lbl}>Call log</span>
         {sessions.length === 0 ? (
@@ -238,7 +248,8 @@ export default function PhoneCalls({ rev }: { rev: number }) {
           return (
             <details key={c.id} style={{ border: `1px solid ${LINE}`, borderRadius: 12, padding: '10px 12px', minWidth: 0 }}>
               <summary style={{ cursor: 'pointer', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, color: INK }}>
-                <strong>{c.direction === 'outbound' ? `To ${other || '—'}` : `From ${other || 'a withheld number'}`}</strong>
+                <strong>{c.channel === 'web' ? 'Browser test' : c.direction === 'outbound' ? `To ${other || '—'}` : `From ${other || 'a withheld number'}`}</strong>
+                {(c.channel === 'whatsapp' || c.provider === 'vapi') && <span style={{ fontSize: 10.5, fontWeight: 800, color: MUTED }}>{[c.channel === 'whatsapp' && 'WHATSAPP', c.provider === 'vapi' && 'VAPI'].filter(Boolean).join(' · ')}</span>}
                 <span style={{ color: MUTED }}>{new Date(c.createdAt).toLocaleString()}</span>
                 <span style={{ color: MUTED }}>{c.durationSeconds >= 60 ? `${Math.floor(c.durationSeconds / 60)} min ${c.durationSeconds % 60} s` : `${c.durationSeconds} s`}</span>
                 <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.04em', color: live ? '#0f7b3d' : MUTED }}>{(live ? c.status : c.outcome || 'ended').toUpperCase()}</span>
@@ -251,6 +262,65 @@ export default function PhoneCalls({ rev }: { rev: number }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/* ── Vapi: the install's second provider (worker/src/routes/vapiWebhook.ts) ── */
+
+function VapiSection({ agent, numbers, twilio, onChanged }: { agent: VoiceAgent; numbers: VoiceNumber[]; twilio: boolean; onChanged: () => void }) {
+  const { addNotification } = useApp();
+  const [busy, setBusy] = useState('');
+  const [sid, setSid] = useState('');
+  const [area, setArea] = useState('');
+  const [room, setRoom] = useState('');
+  const [err, setErr] = useState<{ field: string; text: string } | null>(null);
+  const run = async (what: string, action: string, extra: Record<string, unknown> = {}) => {
+    setBusy(what); setErr(null);
+    const r = await phoneVapi(action, agent.id, extra);
+    setBusy('');
+    if (!r.success) { setErr({ field: String(r.field ?? ''), text: String(r.error ?? 'Vapi did not do that.') }); return null; }
+    if (r.message) addNotification(String(r.message), 'success');
+    onChanged();
+    return r;
+  };
+  const prepared = !!agent.vapi_assistant_id;
+  const box: React.CSSProperties = { display: 'grid', gap: 10, borderTop: `1px solid ${LINE}`, paddingTop: 14 };
+  const inp: React.CSSProperties = { padding: '9px 11px', border: `1px solid ${LINE}`, borderRadius: 9, fontSize: 13.5, fontFamily: 'inherit', background: '#fff', minWidth: 0, boxSizing: 'border-box' };
+  const primary: React.CSSProperties = { ...smallBtn, background: ACCENT, color: '#fff', border: 'none', padding: '9px 14px' };
+  return (
+    <div style={box}>
+      <span style={{ fontSize: 13, fontWeight: 800, color: INK }}>Vapi</span>
+      <p style={{ fontSize: 12.5, color: MUTED, margin: 0, lineHeight: 1.6 }}>
+        Run this agent on Vapi instead of Twilio and Gemini Live: Vapi handles the voice and the call; the agent’s knowledge and rules are the same. Calls are not recorded; transcripts come to the call log. {agent.provider === 'vapi' ? <strong>This agent is on Vapi now.</strong> : 'This agent is on Twilio now.'}
+      </p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" style={primary} disabled={!!busy} onClick={() => void run('sync', 'vapi_sync')}>{busy === 'sync' && <Loader size={12} className="spin" />} {prepared ? 'Update on Vapi' : 'Prepare on Vapi'}</button>
+        {prepared && <button type="button" style={smallBtn} disabled={!!busy} onClick={async () => { setRoom(''); const r = await run('web', 'web_test'); if (r?.url) setRoom(String(r.url)); }}>{busy === 'web' ? <Loader size={12} className="spin" /> : <Phone size={12} />} Talk to it in your browser</button>}
+        {agent.provider === 'vapi' && <button type="button" style={smallBtn} disabled={!!busy} onClick={() => void run('back', 'vapi_use_twilio')}>Move back to Twilio</button>}
+      </div>
+      {room && <span style={{ fontSize: 12.5, color: INK }}>Your test call is ready: <a href={room} target="_blank" rel="noreferrer" style={{ fontWeight: 700, color: ACCENT }}>open it and allow the microphone</a>. It counts against your phone minutes.</span>}
+      {prepared && twilio && numbers.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select data-field="vapiNumber" style={{ ...inp, flex: '1 1 220px' }} value={sid} onChange={e => setSid(e.target.value)} aria-label="Twilio number for Vapi">
+            <option value="">Answer one of your Twilio numbers on Vapi…</option>
+            {numbers.map(n => <option key={n.sid} value={n.sid}>{n.number}</option>)}
+          </select>
+          <button type="button" style={smallBtn} disabled={!sid || !!busy} onClick={async () => {
+            const n = numbers.find(x => x.sid === sid);
+            if (!n || !await askConfirm({ title: `Answer ${n.number} on Vapi?`, message: `Vapi takes over ${n.number} in your Twilio account: its calls go to Vapi and this agent there. Calls out use it too. Choose it under "Its number" later to bring it back here.`, confirmLabel: 'Move it to Vapi' })) return;
+            void run('import', 'vapi_import_number', { sid });
+          }}>{busy === 'import' && <Loader size={12} className="spin" />} Use on Vapi</button>
+        </div>
+      )}
+      {prepared && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input data-field="vapiArea" style={{ ...inp, width: 110 }} inputMode="numeric" maxLength={3} placeholder="Area code" value={area} onChange={e => setArea(e.target.value)} aria-label="US area code" />
+          <button type="button" style={smallBtn} disabled={!area || !!busy} onClick={() => void run('free', 'vapi_free_number', { areaCode: area })}>{busy === 'free' && <Loader size={12} className="spin" />} Free US test number</button>
+          <span style={{ fontSize: 11, color: MUTED }}>US only, answers calls only, a few per Vapi account.</span>
+        </div>
+      )}
+      {err && <span role="alert" style={{ fontSize: 12, color: BAD, lineHeight: 1.5 }}>{err.text}</span>}
     </div>
   );
 }

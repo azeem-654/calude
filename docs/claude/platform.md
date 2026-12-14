@@ -897,6 +897,58 @@ records a `voice.call` event on their timeline, once.
 answering-machine detection; no booking tool on calls (it takes a message);
 Twilio's signature on the WebSocket handshake is not checked (the token is).
 
+### Vapi — the second AI voice provider, on the install's account (2026-12-14)
+
+`lib/voiceVapi.ts` (key, assistant body, reading Vapi's call), the `vapi`
+entry in `lib/voice.ts` `PROVIDERS`, `routes/vapiWebhook.ts` (the webhook and
+the voice screen's Vapi actions), migration 0122, `VapiKeyPanel.tsx`
+(Platform services) and the Vapi block in `PhoneCalls.tsx`.
+`npm run test:vapi` (wrangler :8876 against a stand-in for api.vapi.ai on
+:8899 via `VAPI_BASE`) and `test:voicecalls`.
+
+```
+caller ⇄ Vapi (speech, model, telephony) ⇄ /api/vapi-webhook.php → settle() as for Twilio
+```
+
+- **Whose account**: Vapi has no sub-accounts, so the **install owner's**
+  private key (`crm_install_providers` kind `vapi`, encrypted, never returned;
+  `platform.php` `vapi_get` / `vapi_save` / `vapi_check`, owner only). The
+  install pays Vapi for every minute, so each workspace's minutes go on its
+  `voice_minutes` meter, checked before any call and recorded once per call
+  (`call:<vapi call id>`). The **model** is the owner's ("provider/model" as
+  Vapi lists it) — never written in code.
+- **No public key is ever issued.** Vapi's public key lets a browser override
+  an assistant, webhook address included. Every call is made by the server:
+  outbound (`POST /call` with the agent's assistant and number), and the
+  browser test as a server-made web call whose room link (Daily `callUrl` +
+  `callToken`) the page opens — so `@vapi-ai/web` is not used.
+- **A voice agent on Vapi** (`vapi_sync`): one assistant per agent, the same
+  `callPrompt` as Twilio calls (business, knowledge, phone rules, Urdu or
+  English), **recording off** (`artifactPlan.recordingEnabled: false`),
+  Gladia transcription on "automatic multiple languages", tools `endCall`,
+  `take_message` (our webhook) and `transferCall` when the agent has an E.164
+  transfer number, `maxDurationSeconds` 900, our webhook with the install's
+  secret in `X-Vapi-Secret`, metadata naming the workspace.
+- **Numbers**: `vapi_import_number` imports the workspace's Twilio number
+  into Vapi (the screen asks first: Vapi re-points it); `vapi_free_number`
+  buys a free Vapi number by US area code (US only, inbound only, a few per
+  Vapi account); `vapi_use_twilio` moves the agent back (then "Use this
+  number" re-points the Twilio number here). Numbers carry no assistant, so
+  each inbound call asks us first (`assistant-request`): a draft agent or no
+  minutes left gets a short spoken goodbye (a transient assistant), never
+  silence; otherwise the session row is written and the assistant id returned.
+- **The webhook** believes nothing without the secret; the end-of-call
+  report and tool calls are then **read back** with `GET /call/{id}` and owned
+  by the workspace whose assistant or number it is in our rows — never the
+  message's `metadata`. Duration from Vapi's `startedAt`/`endedAt`, outcome
+  from `endedReason`, transcript as Caller/Agent lines, then the shared
+  `settle()` (meter, timeline, person). A call that is not ours records
+  nothing. `status-update` moves the call log. Ending a call uses the call's
+  `monitor.controlUrl` (`end-call`).
+- **Not proved**: no real Vapi account was used; the request shapes come from
+  Vapi's OpenAPI schema (2026-12-14). The first real call shows whether Vapi
+  accepts the Gladia setting and the inline tools as written.
+
 ## WhatsApp Business — the official Cloud API, per workspace (2026-12-12)
 
 In the incubator as `whatsapp` (testing only). `lib/whatsapp.ts`,

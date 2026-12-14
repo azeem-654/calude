@@ -60,6 +60,7 @@ test-results/
 .wrangler-construction/
 .wrangler-followups/
 .wrangler-payfast/
+.wrangler-vapi/
 .wrangler-projects/
 .wrangler-sitefunnel/
 

@@ -38,8 +38,9 @@ import { fixConfig } from '../lib/problemFix';
 import { liveAiUsage, usageReport } from '../lib/usageReport';
 import { hostedConfigView } from '../lib/hostedMail';
 import { saveCaps, saveFreeLimits } from '../lib/aiUsage';
+import { loadVapi, markVapi, saveVapi, vapi } from '../lib/voiceVapi';
 
-interface Req { token?: string; action?: string; caps?: unknown; limits?: unknown }
+interface Req { token?: string; action?: string; caps?: unknown; limits?: unknown; privateKey?: string; model?: string }
 
 const isOwner = (u: SessionUser) => u.role === 'agency' && !u.accountId;
 
@@ -368,13 +369,23 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
       where: { label: 'Cloudflare → Workers & Pages → Settings → Variables and Secrets' },
     });
     const voices = Object.keys(VOICE_PROVIDERS).length;
+    const vapiCfg = await loadVapi(env).catch(() => null);
     services.push({
       id: 'voice', name: 'AI voice', optional: true,
       powers: 'Voice agents answering calls',
       state: voices ? 'unchecked' : 'off',
-      detail: voices ? `${voices} provider${voices === 1 ? '' : 's'} built in.` : 'No voice provider is built into this app yet; voice agents say so. Nothing to set.',
+      detail: voices ? `${voices} provider${voices === 1 ? '' : 's'} built in: Twilio on each workspace's own account (Gemini Live), and Vapi on this install's account${vapiCfg ? '' : ' (not set up — below)'}.` : 'No voice provider is built into this app yet; voice agents say so. Nothing to set.',
       checkedAt: null, lastError: '',
-      where: { label: 'docs/OWNER-CHECKLIST.md, section 18' },
+      where: { label: 'docs/OWNER-CHECKLIST.md, row 77' },
+    });
+    /* Vapi: the install pays for every minute, so it is the owner's key, and each workspace's minutes are metered. */
+    services.push({
+      id: 'vapi', name: 'Vapi (AI phone calls)', optional: true,
+      powers: 'Voice agents on Vapi: imported Twilio numbers, free US test numbers, browser test calls',
+      state: !vapiCfg ? 'off' : vapiCfg.status === 'ok' ? 'ok' : vapiCfg.status === 'error' ? 'error' : 'unchecked',
+      detail: vapiCfg ? `Key saved; model ${vapiCfg.model || 'not chosen'}.` : 'Optional. Without it voice agents use Twilio and Gemini Live only.',
+      checkedAt: vapiCfg?.status === 'ok' ? vapiCfg.updatedAt : null, lastError: vapiCfg?.lastError ?? '',
+      where: { label: 'Settings → Platform services → Vapi' },
     });
     const strategy = await loadStrategySettings(env).catch(() => null);
     services.push({
@@ -447,5 +458,21 @@ export async function handlePlatform(req: Request, env: Env): Promise<Response> 
   if (act === 'usage_live') return json({ success: true, ...(await liveAiUsage(env)) });
   if (act === 'save_caps') return json({ success: true, caps: await saveCaps(env, d.caps) });
   if (act === 'save_limits') return json({ success: true, limits: await saveFreeLimits(env, d.limits) });
+  /* Vapi (lib/voiceVapi.ts): the key goes in, never comes back; a check lists one assistant and changes nothing. */
+  if (act === 'vapi_get') {
+    const v = await loadVapi(env);
+    return json({ success: true, vapi: v ? { hasKey: true, model: v.model, status: v.status, lastError: v.lastError, updatedAt: v.updatedAt } : null });
+  }
+  if (act === 'vapi_save') {
+    const r = await saveVapi(env, String(d.privateKey ?? ''), String(d.model ?? ''));
+    return r.ok ? json({ success: true }) : fail(r.error, 200, { field: r.field });
+  }
+  if (act === 'vapi_check') {
+    const v = await loadVapi(env);
+    if (!v) return fail('Save the Vapi key first.', 200, { field: 'vapi.privateKey' });
+    const r = await vapi(env, v.privateKey, '/assistant?limit=1');
+    await markVapi(env, r.ok, r.error);
+    return r.ok ? json({ success: true }) : fail(r.error, 200, { field: 'vapi.privateKey' });
+  }
   return fail(`"${act}" is not something this endpoint does.`);
 }

@@ -25,6 +25,7 @@ import { installSecret, type Env } from './db';
 import { loadSmsConfig } from './sms';
 import { OUTBOUND_TOKEN_MS, signStreamToken, streamTwiml } from './voiceCall';
 import { placeCall, redirectCall } from './voiceTwilio';
+import { loadVapi, vapi } from './voiceVapi';
 
 export interface VoiceSessionInput {
   accountId: string;
@@ -37,6 +38,8 @@ export interface VoiceSessionInput {
   sessionId: string;
   /** The app's own https origin — where Twilio streams the audio and reports the ending. */
   origin: string;
+  /** The longest this call may run, in seconds (the plan's minutes left). Vapi only; Twilio's bridge cuts it itself. */
+  maxSeconds?: number;
 }
 
 export interface VoiceResult {
@@ -98,7 +101,54 @@ const twilio: VoiceProvider = {
   },
 };
 
-export const PROVIDERS: Record<string, VoiceProvider> = { twilio };
+/**
+ * Vapi (lib/voiceVapi.ts): the install's one Vapi account, an assistant per
+ * voice agent. The call is Vapi's end to end; its server messages come to
+ * /api/vapi-webhook.php, which settles it exactly as a Twilio call is settled.
+ */
+const vapiProvider: VoiceProvider = {
+  id: 'vapi',
+  label: 'Vapi (the install’s account)',
+  needs: ['The owner’s Vapi private key and model in Settings → Platform services', 'The voice agent prepared on Vapi', 'A number: the workspace’s Twilio number imported into Vapi, or a free US test number'],
+
+  async startSession(env, input) {
+    const v = await loadVapi(env);
+    if (!v) return { ok: false, error: 'Vapi is not set up on this install. The owner adds the Vapi key in Settings → Platform services.' };
+    const row = await env.DB.prepare('SELECT vapi_assistant_id, vapi_phone_number_id FROM crm_voice_agents WHERE id = ? AND account_id = ?')
+      .bind(input.voiceAgentId, input.accountId).first<{ vapi_assistant_id: string; vapi_phone_number_id: string }>();
+    if (!row?.vapi_assistant_id) return { ok: false, error: 'Prepare this voice agent on Vapi first.' };
+    if (!row.vapi_phone_number_id) return { ok: false, error: 'Give this voice agent a number on Vapi first — calls go out from it.' };
+    const r = await vapi(env, v.privateKey, '/call', {
+      method: 'POST',
+      body: {
+        assistantId: row.vapi_assistant_id, phoneNumberId: row.vapi_phone_number_id, customer: { number: input.toNumber ?? '' },
+        name: `call ${input.sessionId}`.slice(0, 40),
+        assistantOverrides: { ...(input.maxSeconds ? { maxDurationSeconds: input.maxSeconds } : {}), metadata: { accountId: input.accountId, sessionId: input.sessionId, voiceAgentId: input.voiceAgentId } },
+      },
+    });
+    const id = String(r.data.id ?? '');
+    return r.ok && id ? { ok: true, ref: id } : { ok: false, error: r.error || 'Vapi did not start the call.' };
+  },
+
+  async endSession(env, _accountId, ref) {
+    const v = await loadVapi(env);
+    if (!v) return { ok: false, error: 'Vapi is not set up on this install.' };
+    const c = await vapi(env, v.privateKey, `/call/${encodeURIComponent(ref)}`);
+    const control = String(((c.data.monitor ?? {}) as Record<string, unknown>).controlUrl ?? '');
+    if (!c.ok || !/^https:\/\//.test(control)) return { ok: false, error: c.error || 'Vapi gave no way to end that call; it may already have ended.' };
+    try {
+      const r = await fetch(control, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'end-call' }) });
+      return r.ok ? { ok: true, ref } : { ok: false, error: `Vapi refused to end the call (HTTP ${r.status}).` };
+    } catch (e) {
+      return { ok: false, error: `Could not reach Vapi: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  },
+
+  /* Vapi's messages are JSON with a header secret, checked in routes/vapiWebhook.ts — never a Twilio-style form. */
+  async verifyWebhook() { return false; },
+};
+
+export const PROVIDERS: Record<string, VoiceProvider> = { twilio, vapi: vapiProvider };
 
 export const voiceProviders = (): { id: string; label: string; needs: string[] }[] =>
   Object.values(PROVIDERS).map(p => ({ id: p.id, label: p.label, needs: p.needs }));

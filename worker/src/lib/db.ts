@@ -151,6 +151,8 @@ export interface Env {
    * sends can be checked, not just a mock of this module's own answers.
    */
   GOOGLE_PLACES_BASE?: string;
+  /** Where Vapi is reached (lib/voiceVapi.ts). Unset = https://api.vapi.ai; tests point it at a stand-in. */
+  VAPI_BASE?: string;
   /** SerpApi's address (lib/serpReviews.ts) — a test points it at a mock. */
   SERPAPI_BASE?: string;
   /** How many SerpApi searches the install may spend a calendar month (its free plan is 250). */

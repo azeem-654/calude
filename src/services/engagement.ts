@@ -236,6 +236,7 @@ export const phoneConnectNumber = (voiceAgentId: string, sid: string) => call('c
 export const phoneCall = (voiceAgentId: string, to: string) => call('call', { id: voiceAgentId, to }, 'voice');
 export const phoneSessions = (voiceAgentId = '') => call('sessions', { id: voiceAgentId }, 'voice');
 export const phoneHangup = (sessionId: string) => call('hangup', { sessionId }, 'voice');
+export const phoneVapi = (action: string, voiceAgentId: string, extra: Record<string, unknown> = {}) => call(action, { id: voiceAgentId, ...extra }, 'voice');
 export const setSubmission = (id: string, status: string) => call('set_submission', { id, status });
 
 /* Calendar lives on its own endpoint: its OAuth redirect answers a browser with

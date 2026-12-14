@@ -3,6 +3,7 @@
  * and Gemini Live (lib/mulaw.ts), and the stream token, TwiML and prompt
  * (lib/voiceCall.ts). `npm run test:voicecalls` (no network).
  */
+import { assistantBody, secretMatches, vapiOutcome, vapiSeconds, vapiTranscript } from '../src/lib/voiceVapi';
 import { findSipPassword, mayAskAgain, metaCallingSettings, metaSipUri, permissionNow, sipDomainName, sipUserNumber } from '../src/lib/waCalling';
 import { MulawDown, MulawUp, b64ToBytes, bytesToB64, mulawDecode, mulawEncode, pcm16ToBytes } from '../src/lib/mulaw';
 import {
@@ -125,6 +126,19 @@ ok('a permanent yes does not expire', permissionNow({ status: 'granted', permane
 ok('a no is a no', !permissionNow({ status: 'declined', permanent: 0, expires_at: '', asked_at: '' }, t0).ok);
 ok('one request a day', !mayAskAgain(null, ['2026-12-14T02:00:00Z'], t0).ok && mayAskAgain(null, ['2026-12-12T02:00:00Z'], t0).ok);
 ok('two requests a week', !mayAskAgain(null, ['2026-12-12T02:00:00Z', '2026-12-10T02:00:00Z'], t0).ok);
+
+/* ── Vapi (lib/voiceVapi.ts) ── */
+{
+  const voice = { id: 'v1', name: 'Ayesha', agent_id: '', phone_number: '', greeting: '', objectives: '[]', transfer_to: '', record_calls: 0, consent_text: '', status: 'live' };
+  const b = assistantBody({ voice, agent: null, articles: [], model: 'openai/some-model', origin: 'https://app.x', secret: 's3cret', accountId: 'acct1' }) as Record<string, any>;
+  ok('Vapi assistant: recording off, our webhook with the secret, the owner\'s model', b.artifactPlan.recordingEnabled === false && b.server.url === 'https://app.x/api/vapi-webhook.php' && b.server.headers['X-Vapi-Secret'] === 's3cret' && b.model.provider === 'openai' && b.model.model === 'some-model');
+  ok('Vapi assistant: no transfer tool without an E.164 transfer number; a model-made greeting when none is set', !b.model.tools.some((t: any) => t.type === 'transferCall') && b.firstMessageMode === 'assistant-speaks-first-with-model-generated-message');
+  ok('Vapi assistant: the prompt speaks of its own tools, not the Twilio bridge\'s', !/end_call|transfer_to_person/.test(b.model.messages[0].content));
+}
+ok('Vapi outcomes in the call log\'s words', vapiOutcome('customer-ended-call') === 'completed' && vapiOutcome('assistant-forwarded-call') === 'transferred' && vapiOutcome('exceeded-max-duration') === 'time limit' && vapiOutcome('customer-busy') === 'busy' && vapiOutcome('pipeline-error-openai-llm-failed') === 'failed');
+ok('Vapi seconds from its own stamps; 0 when either is missing', vapiSeconds('2026-12-14T10:00:00Z', '2026-12-14T10:02:05Z') === 125 && vapiSeconds('', '2026-12-14T10:00:00Z') === 0);
+ok('Vapi transcript as Caller/Agent lines', vapiTranscript({ artifact: { messages: [{ role: 'system', message: 'x' }, { role: 'bot', message: 'Hi' }, { role: 'user', message: 'Hello' }] } }) === 'Agent: Hi\nCaller: Hello');
+ok('the webhook secret compares exactly', secretMatches('abc', 'abc') && !secretMatches('abd', 'abc') && !secretMatches('', 'abc') && !secretMatches('abcd', 'abc'));
 
 console.log(out.join('\n'));
 const failed = out.filter(l => l.startsWith('FAIL')).length;

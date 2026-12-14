@@ -106,6 +106,7 @@ import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
 import { runQuoteFollowups } from './routes/quoteFollowups';
 import { handlePayFast, handlePayFastWebhook } from './routes/payfast';
+import { handleVapiWebhook } from './routes/vapiWebhook';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -281,6 +282,8 @@ const ROUTES: Record<string, Handler> = {
   '/api/voice-status-webhook.php': handleVoiceStatus,
   '/api/voice-stream-webhook.php': handleVoiceStream,
   '/api/voice.php': handleVoice,
+  /* Vapi's server messages (routes/vapiWebhook.ts): the install's secret header, then read back from Vapi. */
+  '/api/vapi-webhook.php': handleVapiWebhook,
   '/api/extension.php': handleExtension,
 
   '/api/track.php': handleTrack,

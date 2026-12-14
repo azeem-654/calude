@@ -1180,10 +1180,14 @@ console.log("\nPhone calls — B against A's voice agents and calls");
   await api('engagement.php', { action: 'delete_voice_agent', token: A.token, accountId: A.acct, id: sneaky.data.id });
   const sessId = `call-sec-${run}`;
   d1rows(`INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, provider_ref, direction, from_number, transcript, status, created_at) VALUES ('${sessId}', '${A.acct}', '${vid}', 'CA${'0'.repeat(32)}', 'inbound', '+15559990000', 'Caller: my secret', 'in-progress', '2026-12-10T00:00:00Z')`);
-  for (const action of ['call', 'connect_number']) {
-    const r = await api('voice.php', { action, token: B.token, accountId: B.acct, id: vid, to: '+15551234567', sid: 'PN' + '0'.repeat(32) });
+  for (const action of ['call', 'connect_number', 'vapi_sync', 'vapi_free_number', 'vapi_import_number', 'vapi_use_twilio', 'web_test']) {
+    const r = await api('voice.php', { action, token: B.token, accountId: B.acct, id: vid, to: '+15551234567', sid: 'PN' + '0'.repeat(32), areaCode: '415' });
     check(`B cannot ${action} with A's voice agent from its own workspace`, !r.ok && r.status === 404, JSON.stringify(r.data).slice(0, 160));
   }
+  const vapiHook = await fetch(`${BASE}/api/vapi-webhook.php`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify({ message: { type: 'end-of-call-report', call: { id: 'x', metadata: { accountId: A.acct } } } }) });
+  check('a Vapi message without the install secret is refused', vapiHook.status === 401, String(vapiHook.status));
+  const vapiKey = await api('platform.php', { action: 'vapi_save', token: A.token, privateKey: '11111111-2222-3333-4444-555555555555', model: 'x/y' });
+  check("a workspace owner cannot set the install's Vapi key", !vapiKey.ok && vapiKey.status === 403, JSON.stringify(vapiKey.data).slice(0, 160));
   const hang = await api('voice.php', { action: 'hangup', token: B.token, accountId: B.acct, sessionId: sessId });
   check("B cannot hang up A's call by id", !hang.ok && hang.status === 404, JSON.stringify(hang.data).slice(0, 160));
   const bLog = await api('voice.php', { action: 'sessions', token: B.token, accountId: B.acct, id: vid });

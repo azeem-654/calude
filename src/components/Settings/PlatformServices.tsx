@@ -26,6 +26,7 @@ import { AlertTriangle, CheckCircle, ChevronRight, Circle, Loader, RefreshCw, XC
 import { API_BASE } from '../../services/apiBase';
 import { sessionToken } from '../../services/auth';
 import PlacesKeyPanel from './PlacesKeyPanel';
+import VapiKeyPanel from './VapiKeyPanel';
 import SerpReviewsPanel from './SerpReviewsPanel';
 import AiKeysPanel from './AiKeysPanel';
 import OpenAiKeysPanel from './OpenAiKeysPanel';
@@ -177,6 +178,7 @@ export default function PlatformServices({ openTab }: { openTab: (id: string) =>
       <div id="platform-google-maps" style={{ scrollMarginTop: 16 }}><PlacesKeyPanel /></div>
       <div id="platform-serpapi" style={{ scrollMarginTop: 16 }}><SerpReviewsPanel /></div>
       <div id="platform-google-signin" style={{ scrollMarginTop: 16 }}><GoogleSignInPanel /></div>
+      <div id="platform-vapi" style={{ scrollMarginTop: 16 }}><VapiKeyPanel /></div>
     </div>
   );
 }

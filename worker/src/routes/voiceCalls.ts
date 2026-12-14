@@ -63,6 +63,8 @@ import { recordEvent, rid, upsertPerson } from '../lib/engagement';
 import { rateLimit } from '../lib/rateLimit';
 import { sipUserNumber } from '../lib/waCalling';
 import { logCallOnCrm } from './whatsappCalls';
+import { handleVapiActions } from './vapiWebhook';
+import { loadVapi } from '../lib/voiceVapi';
 
 const MAX_CALL_MS = 15 * 60_000;
 const CREDIT_EVERY_MS = 2 * 60_000;
@@ -84,7 +86,7 @@ export async function liveKeys(env: Env, accountId: string): Promise<string[]> {
   return first ? poolKeysFor(first).filter(k => !isOpenRouterKey(k)) : [];
 }
 
-async function readAgents(env: Env, accountId: string, voiceAgentId: string) {
+export async function readAgents(env: Env, accountId: string, voiceAgentId: string) {
   const voice = await env.DB.prepare('SELECT * FROM crm_voice_agents WHERE id = ? AND account_id = ?')
     .bind(voiceAgentId, accountId).first<VoiceAgentRow>();
   const agent = voice?.agent_id
@@ -103,7 +105,7 @@ async function readAgents(env: Env, accountId: string, voiceAgentId: string) {
  * keyed by the call, and the timeline entry is written only by whichever
  * call first moves the row to ended.
  */
-async function settle(env: Env, accountId: string, sessionId: string, o: { durationS: number; outcome: string; transcript?: string }): Promise<void> {
+export async function settle(env: Env, accountId: string, sessionId: string, o: { durationS: number; outcome: string; transcript?: string }): Promise<void> {
   const now = nowIso();
   const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ? AND account_id = ?')
     .bind(sessionId, accountId).first<{ provider_ref: string; direction: string; from_number: string; to_number: string; person_id: string; ended_at: string; voice_agent_id: string; channel: string }>();
@@ -136,7 +138,9 @@ async function settle(env: Env, accountId: string, sessionId: string, o: { durat
   }
   const mins = dur >= 60 ? `${Math.round(dur / 60)} min` : `${dur} s`;
   const wa = row.channel === 'whatsapp' ? 'WhatsApp ' : '';
-  const summary = `${row.direction === 'outbound' ? `AI ${wa}call to` : `AI answered a ${wa}call from`} ${other || 'a withheld number'} — ${mins}, ${o.outcome || 'ended'}`;
+  const summary = row.channel === 'web'
+    ? `AI browser test call — ${mins}, ${o.outcome || 'ended'}`
+    : `${row.direction === 'outbound' ? `AI ${wa}call to` : `AI answered a ${wa}call from`} ${other || 'a withheld number'} — ${mins}, ${o.outcome || 'ended'}`;
   await recordEvent(env, accountId, {
     kind: 'voice.call', personId, refId: sessionId, summary,
     detail: { direction: row.direction, durationS: dur, outcome: o.outcome, voiceAgentId: row.voice_agent_id, channel: row.channel || 'phone' },
@@ -477,6 +481,52 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
 
 interface VoiceReq { token?: string; accountId?: string; action?: string; id?: string; sid?: string; to?: string; sessionId?: string }
 
+/**
+ * "Call me to test" and every outbound call: the same refusals whichever
+ * provider carries it (STOP, the AI agent's hours, 20 an hour, the plan's
+ * minutes); Twilio also needs the Google key and an https address for its
+ * audio, Vapi only its number on Vapi.
+ */
+async function placeCallFor(env: Env, o: { accountId: string; user: { email: string }; voice: VoiceAgentRow & { provider: string }; to: string; origin: string; viaVapi: boolean }): Promise<Response> {
+  const { accountId, voice, to, origin } = o;
+  if (!E164.test(to)) return fail('Enter the number in international format, e.g. +15551234567.', 200, { field: 'callTo' });
+  if (!o.viaVapi && (voice.provider !== 'twilio' || !E164.test(voice.phone_number))) return fail('Choose this agent’s Twilio number first — calls go out from it.', 200, { field: 'voiceNumber' });
+  if (o.viaVapi && !E164.test(voice.phone_number)) return fail('Give this agent a number on Vapi first — calls go out from it. A free Vapi number answers calls only; import your Twilio number to call out.', 200, { field: 'vapiNumber' });
+  if (await isOptedOut(env, accountId, to)) return fail(`${to} has asked this workspace to stop contacting them (they replied STOP), so it will not be called.`, 409, { field: 'callTo' });
+  const agent = voice.agent_id
+    ? await env.DB.prepare('SELECT * FROM crm_ai_agents WHERE id = ? AND account_id = ?').bind(voice.agent_id, accountId).first<AgentConfig>()
+    : null;
+  if (agent && !withinHours(agent)) {
+    return fail(`It is outside ${agent.name}’s hours (${agent.hours_from}–${agent.hours_to}, ${agent.hours_days}, ${agent.timezone}). Calls go out only while it is open — change the hours on the AI agent if this is wrong.`);
+  }
+  const lim = await rateLimit(env, { what: 'voice-call', who: accountId, max: 20, windowSeconds: 3600 });
+  if (!lim.allowed) return fail(`That is 20 calls this hour from this workspace. Try again in ${Math.ceil(lim.retryAfter / 60)} minutes.`, 429);
+  const room = await allowanceCheck(env, accountId, 'voice_minutes', 1);
+  if (!room.ok) return fail(room.message, 402, refusalBody(room));
+  if (!o.viaVapi && !(await liveKeys(env, accountId)).length) return fail('Phone calls need a Google AI key that can hold a live conversation, and this install has none. Nothing was dialled.');
+  if (!/^https:\/\//.test(origin)) return fail('This install has no https address for the call to report back to. Nothing was dialled.');
+
+  const sessionId = rid('call');
+  const now = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, direction, from_number, to_number, status, started_by, provider, created_at, updated_at)
+     VALUES (?,?,?, 'outbound', ?,?, 'queued', ?, ?, ?,?)`,
+  ).bind(sessionId, accountId, voice.id, voice.phone_number, to, o.user.email, o.viaVapi ? 'vapi' : 'twilio', now, now).run();
+  const r = await startVoiceSession(env, {
+    accountId, voiceAgentId: voice.id, toNumber: to, fromNumber: voice.phone_number,
+    agentId: voice.agent_id, sessionId, origin,
+    /* The call is cut at the plan's minutes left (and fifteen), as the Twilio bridge cuts its own. */
+    maxSeconds: Math.min(15, typeof room.left === 'number' && room.left >= 0 ? Math.max(1, room.left) : 15) * 60,
+  });
+  if (!r.ok) {
+    await env.DB.prepare("UPDATE crm_voice_sessions SET status = 'ended', outcome = 'not placed', ended_at = ?, updated_at = ? WHERE id = ?").bind(now, now, sessionId).run();
+    return fail(r.error ?? 'The call could not be placed.');
+  }
+  await env.DB.prepare("UPDATE crm_voice_sessions SET provider_ref = CASE WHEN provider_ref = '' THEN ? ELSE provider_ref END, status = CASE WHEN status = 'queued' THEN 'ringing' ELSE status END, updated_at = ? WHERE id = ?")
+    .bind(r.ref ?? '', nowIso(), sessionId).run();
+  return json({ success: true, id: sessionId, message: `Calling ${to} from ${voice.phone_number}${o.viaVapi ? ' on Vapi' : ''}. Answer it to hear your agent.` });
+}
+
 export async function handleVoice(req: Request, env: Env): Promise<Response> {
   const d = await body<VoiceReq>(req);
   const user = await userFromToken(env.DB, d.token);
@@ -497,6 +547,8 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
       voiceUrl: `${origin}/api/voice-webhook.php`,
       statusUrl: `${origin}/api/voice-status-webhook.php?a=${encodeURIComponent(accountId)}`,
       aiReady: (await liveKeys(env, accountId)).length > 0,
+      /* Whether this install offers Vapi (lib/voiceVapi.ts): the key and model are the owner's, never shown here. */
+      vapi: await loadVapi(env).then(v => ({ ready: !!v?.model, checked: v?.status === 'ok' })).catch(() => ({ ready: false, checked: false })),
       minutes: room.ok ? { ok: true, left: room.left } : { ok: false, message: room.message, ...refusalBody(room) },
     });
   }
@@ -506,7 +558,7 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
     const { results } = await env.DB.prepare(
       `SELECT id, voice_agent_id AS voiceAgentId, direction, from_number AS fromNumber, to_number AS toNumber,
               duration_s AS durationSeconds, transcript, outcome, status, metered_min AS meteredMinutes,
-              created_at AS createdAt, ended_at AS endedAt, channel
+              created_at AS createdAt, ended_at AS endedAt, channel, provider
        FROM crm_voice_sessions WHERE account_id = ? AND (? = '' OR voice_agent_id = ?) ORDER BY created_at DESC LIMIT 100`,
     ).bind(accountId, vid, vid).all();
     return json({ success: true, sessions: results ?? [] });
@@ -527,6 +579,12 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
     const r = await endVoiceSession(env, accountId, row.voice_agent_id, row.provider_ref);
     return r.ok ? json({ success: true }) : fail(r.error ?? 'Twilio would not end the call.');
   }
+
+  if (act.startsWith('vapi_') || act === 'web_test') {
+    return handleVapiActions(env, { act, accountId, user, d: d as unknown as Record<string, unknown>, origin, voice: voice as Parameters<typeof handleVapiActions>[1]['voice'] });
+  }
+  /* A Vapi agent's calls go out through Vapi's number; Twilio and the Google key are not needed for them. */
+  if (act === 'call' && voice?.provider === 'vapi') return placeCallFor(env, { accountId, user, voice, to: phone(d.to), origin, viaVapi: true });
 
   if (!connected || !creds) return fail('Twilio is not connected to this workspace. Add your Twilio Account SID and auth token in Settings → Email & SMS.', 200, { code: 'twilio_not_connected' });
 
@@ -549,42 +607,7 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
     return json({ success: true, number: n.number, message: `${n.number} now rings this voice agent.` });
   }
 
-  if (act === 'call' && voice) {
-    const to = phone(d.to);
-    if (!E164.test(to)) return fail('Enter the number in international format, e.g. +15551234567.', 200, { field: 'callTo' });
-    if (voice.provider !== 'twilio' || !E164.test(voice.phone_number)) return fail('Choose this agent’s Twilio number first — calls go out from it.', 200, { field: 'voiceNumber' });
-    if (await isOptedOut(env, accountId, to)) return fail(`${to} has asked this workspace to stop contacting them (they replied STOP), so it will not be called.`, 409, { field: 'callTo' });
-    const agent = voice.agent_id
-      ? await env.DB.prepare('SELECT * FROM crm_ai_agents WHERE id = ? AND account_id = ?').bind(voice.agent_id, accountId).first<AgentConfig>()
-      : null;
-    if (agent && !withinHours(agent)) {
-      return fail(`It is outside ${agent.name}’s hours (${agent.hours_from}–${agent.hours_to}, ${agent.hours_days}, ${agent.timezone}). Calls go out only while it is open — change the hours on the AI agent if this is wrong.`);
-    }
-    const lim = await rateLimit(env, { what: 'voice-call', who: accountId, max: 20, windowSeconds: 3600 });
-    if (!lim.allowed) return fail(`That is 20 calls this hour from this workspace. Try again in ${Math.ceil(lim.retryAfter / 60)} minutes.`, 429);
-    const room = await allowanceCheck(env, accountId, 'voice_minutes', 1);
-    if (!room.ok) return fail(room.message, 402, refusalBody(room));
-    if (!(await liveKeys(env, accountId)).length) return fail('Phone calls need a Google AI key that can hold a live conversation, and this install has none. Nothing was dialled.');
-    if (!/^https:\/\//.test(origin)) return fail('This install has no https address for Twilio to stream the call to. Nothing was dialled.');
-
-    const sessionId = rid('call');
-    const now = nowIso();
-    await env.DB.prepare(
-      `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, direction, from_number, to_number, status, started_by, created_at, updated_at)
-       VALUES (?,?,?, 'outbound', ?,?, 'queued', ?,?,?)`,
-    ).bind(sessionId, accountId, voice.id, voice.phone_number, to, user.email, now, now).run();
-    const r = await startVoiceSession(env, {
-      accountId, voiceAgentId: voice.id, toNumber: to, fromNumber: voice.phone_number,
-      agentId: voice.agent_id, sessionId, origin,
-    });
-    if (!r.ok) {
-      await env.DB.prepare("UPDATE crm_voice_sessions SET status = 'ended', outcome = 'not placed', ended_at = ?, updated_at = ? WHERE id = ?").bind(now, now, sessionId).run();
-      return fail(r.error ?? 'The call could not be placed.');
-    }
-    await env.DB.prepare("UPDATE crm_voice_sessions SET provider_ref = CASE WHEN provider_ref = '' THEN ? ELSE provider_ref END, status = CASE WHEN status = 'queued' THEN 'ringing' ELSE status END, updated_at = ? WHERE id = ?")
-      .bind(r.ref ?? '', nowIso(), sessionId).run();
-    return json({ success: true, id: sessionId, message: `Calling ${to} from ${voice.phone_number}. Answer it to hear your agent.` });
-  }
+  if (act === 'call' && voice) return placeCallFor(env, { accountId, user, voice, to: phone(d.to), origin, viaVapi: false });
 
   return fail(`"${act}" is not something this endpoint does.`, 400);
 }
