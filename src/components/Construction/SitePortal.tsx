@@ -29,6 +29,8 @@ interface View {
   upcoming: { label: string; pct: number; amount: number }[];
   payments: { id: string; invoiceId: string; amount: number; receivedOn: string; status: string; source: string }[];
   pay: ConstructionSettings['payment'] | null;
+  /** The business's own PayFast account is connected and checked (routes/payfast.ts). */
+  online?: boolean;
   hasDrawing: boolean;
 }
 
@@ -73,6 +75,8 @@ export default function SitePortal() {
   if (missing) return <main style={{ minHeight: '100vh', background: '#f6f7f9', display: 'grid', placeItems: 'center', padding: 16 }}><div style={{ ...box, maxWidth: 480, textAlign: 'center', color: INK }}>{missing}</div></main>;
   if (!v) return <main style={{ minHeight: '100vh', background: '#f6f7f9', display: 'grid', placeItems: 'center', color: MUTED }}>Loading your project…</main>;
 
+  /* Back from PayFast (routes/payfast.ts): what the rows say, not what the redirect hoped. */
+  const back = new URLSearchParams(window.location.search).get('payment');
   const done_ = v.stages.filter(s => s.status === 'done').length;
   const owing = v.invoices.filter(i => i.status !== 'paid');
   const p = v.pay;
@@ -124,6 +128,13 @@ export default function SitePortal() {
           })}
         </section>
 
+        {back && (
+          <div role="status" style={{ ...box, fontSize: 14, fontWeight: 600, color: back === 'paid' ? OK : back === 'failed' ? BAD : INK }}>
+            {back === 'paid' ? 'Thank you — your payment through PayFast is received. Your receipt is below and on its way to you.'
+              : back === 'failed' ? 'The payment did not go through, and nothing was taken. You can try again or pay by bank transfer.'
+              : 'PayFast has not confirmed your payment yet. It will show here as soon as it does — please do not pay twice.'}
+          </div>
+        )}
         <section style={{ ...box, display: 'grid', gap: 10 }}>
           <h2 style={{ margin: 0, textAlign: 'left', fontSize: 17 }}>Invoices</h2>
           <div style={{ fontSize: 13, color: MUTED }}>Contract total {rs(v.project.contractTotal)} including taxes.</div>
@@ -140,6 +151,7 @@ export default function SitePortal() {
                   {i.number} · {i.status === 'paid' ? 'Paid in full — thank you' : `${rs(i.amount - i.paidAmount)} due by ${day(i.dueOn)}`}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {v.online && i.status !== 'paid' && <a style={{ ...ghost, background: INK, color: '#fff', borderColor: INK }} href={`${API_BASE}/api/payfast.php?pay=1&t=${t}&i=${encodeURIComponent(i.id)}`}>Pay {rs(i.amount - i.paidAmount)} online</a>}
                   <a style={ghost} href={`${base}&invoice=${i.id}`}>Invoice (PDF)</a>
                   {recs.filter(x => x.status === 'matched').map(x => <a key={x.id} style={ghost} href={`${base}&receipt=${x.id}`}>Receipt for {rs(x.amount)}</a>)}
                   {recs.filter(x => x.status === 'suggested').map(x => <span key={x.id} style={{ fontSize: 12.5, color: MUTED, alignSelf: 'center' }}>Your receipt for {rs(x.amount)} is being checked.</span>)}

@@ -14,6 +14,7 @@ import { DEFAULT_STAGES, EMPTY_SETTINGS, milestoneTotal, type ConstructionSettin
 import { PRESETS } from '../../../worker/src/lib/estimating';
 import { BAD, MUTED, OK, box, btn, call, grid, input, label, primary } from './ui';
 import { useApp } from '../../context/AppContext';
+import PayFastCard from './PayFastCard';
 import { SNAPSHOT_PIPELINE } from '../../../worker/src/lib/quoteFollowup';
 
 type Num = number | null | string;
@@ -172,7 +173,7 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
 
       <section style={{ ...box, display: 'grid', gap: 12 }}>
         <h2 style={{ margin: 0, fontSize: 15 }}>Payments</h2>
-        <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>Printed on every milestone invoice and shown on the client’s project page. An invoice is not sent until there is a bank account (with its title) or a Raast ID here. Card and wallet links need a Pakistani payment provider, which is not connected yet.</p>
+        <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>Printed on every milestone invoice and shown on the client’s project page. An invoice is not sent until there is a bank account (with its title) or a Raast ID here. Card, wallet and bank-app payments go through your own PayFast account, below, once it is connected and checked.</p>
         <div style={grid(220)}>
           {text('cs.accountTitle', 'Account title', f.payment.accountTitle, v => set('payment', { accountTitle: v }))}
           {text('cs.bankName', 'Bank', f.payment.bankName, v => set('payment', { bankName: v }))}
@@ -183,6 +184,8 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
         </div>
         {area('cs.payInstructions', 'Anything else the client should know about paying', f.payment.instructions, v => set('payment', { instructions: v }))}
       </section>
+
+      <PayFastCard readOnly={readOnly} />
 
       <section style={{ ...box, display: 'grid', gap: 12 }}>
         <h2 style={{ margin: 0, fontSize: 15 }}>Project tracker</h2>

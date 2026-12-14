@@ -105,6 +105,7 @@ import { handleDesignJobs } from './routes/designJobs';
 import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
 import { runQuoteFollowups } from './routes/quoteFollowups';
+import { handlePayFast, handlePayFastWebhook } from './routes/payfast';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -301,6 +302,10 @@ const ROUTES: Record<string, Handler> = {
   '/api/quote-view.php': handleQuoteView,
   '/api/site-projects.php': handleSiteProjects,
   '/api/site-portal.php': handleSitePortal,
+  /* PayFast for milestone invoices: the subscriber's own merchant account, a client's Pay button, and
+     PayFast's signed callback ("webhook" in the path passes the testing site's lock). */
+  '/api/payfast.php': handlePayFast,
+  '/api/payfast-webhook.php': handlePayFastWebhook,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
   '/api/deliverability.php': handleDeliverability,

@@ -19,7 +19,7 @@ export const chip = (color: string): React.CSSProperties => ({ display: 'inline-
 
 export type Answer<T> = T & { success?: boolean; error?: string; field?: string; code?: string };
 
-export async function call<T>(route: 'design-jobs' | 'quotes' | 'estimates' | 'site-projects', action: string, extra: Record<string, unknown> = {}): Promise<Answer<T>> {
+export async function call<T>(route: 'design-jobs' | 'quotes' | 'estimates' | 'site-projects' | 'payfast', action: string, extra: Record<string, unknown> = {}): Promise<Answer<T>> {
   try {
     const r = await fetch(`${API_BASE}/api/${route}.php`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

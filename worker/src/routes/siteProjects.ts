@@ -43,6 +43,7 @@ import { invoicePdf, receiptPdf, type InvoiceView } from '../lib/sitePdf';
 import { quotePdf } from '../lib/quotePdf';
 import { clientDrawing, loadSettings, tellBusiness, viewOf, type QuoteRow } from './quotes';
 import { sendWhatsApp, waWindowOpen } from './whatsapp';
+import { payFastReady, payLink } from './payfast';
 import { waDigits } from '../lib/whatsapp';
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, n);
@@ -63,7 +64,7 @@ export interface ProjectRow {
 }
 interface StageRow { id: string; account_id: string; project_id: string; position: number; label: string; status: string; started_at: string; done_at: string; done_by: string; note: string; updated_at: string }
 interface PhotoRow { id: string; account_id: string; project_id: string; stage_id: string; r2_key: string; mime: string; bytes: number; lat: number | null; lng: number | null; accuracy_m: number | null; note: string; uploaded_by: string; at: string; notify: string; notify_detail: string }
-interface InvoiceRow {
+export interface InvoiceRow {
   id: string; account_id: string; project_id: string; seq: number; number: string; label: string; pct: number; amount: number;
   supply: number; service: number; supply_tax: number; service_tax: number; supply_tax_pct: number; service_tax_pct: number; service_province: string;
   trigger_on: string; gate_stage_id: string; status: string; issued_at: string; due_on: string; paid_amount: number; paid_at: string;
@@ -75,7 +76,7 @@ interface PaymentRow {
   confirmed_by: string; confirmed_at: string; created_by: string; created_at: string;
 }
 
-async function event(env: Env, accountId: string, projectId: string, kind: string, detail: string, by: string): Promise<void> {
+export async function event(env: Env, accountId: string, projectId: string, kind: string, detail: string, by: string): Promise<void> {
   await env.DB.prepare('INSERT INTO crm_site_events (id, account_id, project_id, kind, detail, by_who, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(rid('se'), accountId, projectId, kind, detail.slice(0, 1000), by.slice(0, 200), nowIso()).run();
 }
@@ -165,7 +166,7 @@ async function tellClient(env: Env, p: ProjectRow, s: ConstructionSettings, m: O
   return out;
 }
 
-const portalUrl = (origin: string, p: ProjectRow) => `${origin}/c/${p.portal_token}`;
+export const portalUrl = (origin: string, p: ProjectRow) => `${origin}/c/${p.portal_token}`;
 const photoUrl = (origin: string, p: ProjectRow, id: string) => `${origin}/api/site-portal.php?t=${p.portal_token}&photo=${id}`;
 const caption = (stage: string, ph: PhotoRow) => [stage, pkt(ph.at), ph.lat !== null && ph.lng !== null ? `${ph.lat.toFixed(5)}, ${ph.lng.toFixed(5)}` : '', ph.note].filter(Boolean).join(' · ');
 
@@ -230,12 +231,14 @@ async function issueInvoice(env: Env, p: ProjectRow, inv: InvoiceRow, s: Constru
   const first = p.client_name.split(/\s+/)[0] || p.client_name;
   const hold = s.site.stopWhenUnpaid && gate ? ` Work on ${gate.label} starts once it is paid.` : '';
   const payLine = [s.payment.raastId && `Raast ID ${s.payment.raastId}`, (s.payment.iban || s.payment.accountNumber) && `${s.payment.accountTitle}, ${s.payment.bankName ? `${s.payment.bankName}, ` : ''}${s.payment.iban || s.payment.accountNumber}`].filter(Boolean).join(' or ');
+  /* Online only when the workspace's own PayFast account is connected and checked (routes/payfast.ts). */
+  const online = await payFastReady(env, p.account_id) ? payLink(origin, p, inv.id) : '';
   const told = await tellClient(env, p, s, {
     subject: `Invoice ${number} from ${company}: ${row.label}`,
     html: `<p>Dear ${esc(p.client_name)},</p><p>Invoice <strong>${esc(number)}</strong> for <strong>${esc(row.label)}</strong> on ${esc(p.title)} is attached: <strong>${esc(money(row.amount))}</strong> including taxes, due by ${esc(due)}.${esc(hold)}</p>`
-      + `<p>Pay to ${esc(payLine)}, and write <strong>${esc(number)}</strong> as the reference.</p>`
+      + `<p>Pay to ${esc(payLine)}, and write <strong>${esc(number)}</strong> as the reference.${online ? ` Or <a href="${esc(online)}">pay online</a> by card, wallet or bank through PayFast.` : ''}</p>`
       + `<p><a href="${esc(portalUrl(origin, p))}">Your project page</a> has every invoice, the progress photos and the drawings. You can send us your payment receipt from there.</p><p>${esc(company)}</p>`,
-    waText: `Assalam-o-Alaikum ${first}, invoice ${number} for ${row.label} is ${money(row.amount)} including taxes, due by ${due}.${hold} Pay to ${payLine} with reference ${number}. Invoice, photos and receipts: ${portalUrl(origin, p)}`,
+    waText: `Assalam-o-Alaikum ${first}, invoice ${number} for ${row.label} is ${money(row.amount)} including taxes, due by ${due}.${hold} Pay to ${payLine} with reference ${number}.${online ? ` Or pay online: ${online}` : ''} Invoice, photos and receipts: ${portalUrl(origin, p)}`,
     attachment: { filename: `${number}.pdf`, bytes: invoicePdf(invoiceView(p, row, s)) },
   }, by, origin);
   const via = [told.email === 'sent' && 'email', told.whatsapp.startsWith('sent') && 'whatsapp'].filter(Boolean).join(',');
@@ -310,7 +313,7 @@ export async function createProjectFromQuote(env: Env, accountId: string, quoteI
  * unmatched to matched only once (the status is in the WHERE), so a double
  * press or two people confirming cannot count it twice.
  */
-async function applyPayment(env: Env, accountId: string, paymentId: string, invoiceId: string, by: string, origin: string): Promise<{ ok: true; paid: boolean; number: string } | { ok: false; error: string }> {
+export async function applyPayment(env: Env, accountId: string, paymentId: string, invoiceId: string, by: string, origin: string): Promise<{ ok: true; paid: boolean; number: string } | { ok: false; error: string }> {
   const inv = await env.DB.prepare('SELECT * FROM crm_site_invoices WHERE id = ? AND account_id = ?').bind(invoiceId, accountId).first<InvoiceRow>();
   if (!inv) return { ok: false, error: 'That invoice is not in this workspace.' };
   if (inv.status !== 'issued' && inv.status !== 'part_paid') return { ok: false, error: inv.status === 'paid' ? `${inv.number} is already paid in full.` : 'Only an issued invoice can take a payment.' };
@@ -876,6 +879,7 @@ export async function handleSitePortal(req: Request, env: Env): Promise<Response
       upcoming: invoices.filter(i => i.status === 'scheduled').map(i => ({ label: i.label, pct: i.pct, amount: i.amount })),
       payments: (payments.results ?? []).map(x => ({ id: x.id, invoiceId: x.invoice_id, amount: x.amount, receivedOn: x.received_on, status: x.status, source: x.source })),
       pay: shown.some(i => i.status !== 'paid') ? s.payment : null,
+      online: shown.some(i => i.status !== 'paid') && await payFastReady(env, acct),
       hasDrawing: !!drawing,
     });
   }
