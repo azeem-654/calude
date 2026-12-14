@@ -32,7 +32,8 @@ export interface Auth {
   token: string;
   deviceId: string;
   user: { name: string; email: string };
-  workspace: { id: string; name: string };
+  /** `label`: the workspace's name as the app shows it, said by the app's page (background.ts nameWorkspace). */
+  workspace: { id: string; name: string; label?: string };
 }
 
 export async function loadAuth(): Promise<Auth | null> {

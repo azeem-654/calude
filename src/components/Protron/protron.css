@@ -726,7 +726,10 @@ html[data-pt-dock] .app-shell { padding-right: var(--pt-dock-w); box-sizing: bor
 
 /* Dark mode inverts the page (index.css); the rail keeps its own colours, and its portrait is not inverted twice. */
 html[data-theme="dark"] .pt-rail[data-noinvert] img { filter: none; }
-/* At a quarter of the window the first row is narrow: the words take the row, the buttons go under them. */
-.pt-panel[data-dock="1"] .pt-hero { flex-wrap: wrap; }
-.pt-panel[data-dock="1"] .pt-hero-copy { flex: 1 1 160px; }
-.pt-panel[data-dock="1"] .pt-hero .pt-btn { flex: 1 1 auto; justify-content: center; }
+/* The first row is narrow — docked at a quarter of the window, and in the
+   floating window too (local test J, 2026-12-14: the words were squeezed to
+   one per line under Report a problem / Talk live): the words take the row,
+   the buttons go under them. */
+.pt-hero { flex-wrap: wrap; }
+.pt-hero-copy { flex: 1 1 160px; }
+.pt-hero .pt-btn { flex: 1 1 auto; justify-content: center; }

@@ -41,7 +41,7 @@ import { findPhi, phiRefusal } from '../lib/phiGuard';
 import { transcribe } from './intake';
 import { voiceReply, VOICES } from './protron';
 import {
-  BROWSER_ACTIONS, MAX_ACTIONS_PER_REPLY, SITE_POLICIES, checkBrowserCall, describeBrowserActions, hostOf, policyFor, safeName,
+  BLANK_TAB_ACTIONS, BROWSER_ACTIONS, MAX_ACTIONS_PER_REPLY, SITE_POLICIES, checkBlankTabCall, checkBrowserCall, describeBrowserActions, hostOf, policyFor, safeName,
   type SitePolicy,
 } from '../../../src/services/protron/browserAgent';
 
@@ -57,6 +57,7 @@ export const EXT_SYSTEM = [
   'To act, return actions from ACTIONS; the browser carries them out visibly, one after another, and then shows you the page again. Do one screen at a time: fill what is on this page, press the button that moves on, then look again. Keep going without being told "continue" until the job is done, then call done with a truthful summary — partly done is said as partly done.',
   'Talk while you work, in "reply": one or two short spoken sentences, under 35 words, saying what you are doing and — when you choose words for them (a cover letter line, an answer on a form, a cell value) — what you chose and why, so they can change it.',
   'Anything that sends, submits, applies, posts, saves or creates is press_after_ok: name the button exactly as under PAGE and say what pressing it will do; it waits for the customer\'s yes. Never claim they agreed — the browser tells you.',
+  'Choices are boxes too, filled with fill_form: a "one of" group or a drop-down takes the words of one of its choices; a "tick box" takes "yes" or "no". When the customer asked for test or example data, or the choice is plainly theirs to make from what they said, pick and say which you picked; when it is a fact about them you do not know, ask.',
   'Ask one short question in "reply" (with no actions) when you need something only the customer knows. Never invent facts about them: an answer on a job application, a phone number, an address, a date, a salary or a qualification comes from the conversation or KNOWN, or you ask.',
   'Never: type a password, a card number or a one-time code; solve or try to get past a CAPTCHA or "are you a robot" check (ask the customer to do it, then continue); pay, buy or move money; accept terms or sign anything for them; delete anything. Say which button is theirs instead.',
   'Details about the business on a form (company name, address, phone, website, what it does, who it serves) come from ONE business workspace under BUSINESS WORKSPACES. When more than one is listed and the conversation has not said which, ask first — "Which business workspace should I fill this for: A or B?" — and then use only that one for the rest of the task. Never mix two, and never fill a business detail that is not in it: ask instead.',
@@ -233,7 +234,9 @@ export function describePage(page: PageIn | undefined, tabs: unknown): string {
   const shape = page?.shape ?? {};
   const fields = (Array.isArray(shape.fields) ? shape.fields : []).slice(0, 80).map(f => {
     const o = (f ?? {}) as Record<string, unknown>;
-    return `  [${s(o.key, 80)}] ${s(o.label, 80) || '(no label)'} — ${s(o.kind, 20) || 'text'}, ${o.filled ? 'filled' : 'empty'}${o.required ? ', required' : ''}`;
+    /* The choices of a drop-down or a "one of" group: without them the model cannot pick one (D3, 2026-12-14: pizza size skipped). */
+    const choices = list(o.options, 15, 40);
+    return `  [${s(o.key, 80)}] ${s(o.label, 80) || '(no label)'} — ${s(o.kind, 20) || 'text'}, ${o.filled ? 'filled' : 'empty'}${o.required ? ', required' : ''}${choices.length ? `; choices: ${choices.join(' / ')}` : ''}`;
   });
   const tabLines = (Array.isArray(tabs) ? tabs : []).slice(0, 30).map(t => {
     const o = (t ?? {}) as Record<string, unknown>;
@@ -275,7 +278,6 @@ async function turn(env: Env, dev: Device, d: TurnReq): Promise<Response> {
      navigate (each target judged below), and nothing else. */
   const blank = !host;
   const policy: SitePolicy = blank ? 'read' : policyFor(host, policies);
-  const BLANK_OK = new Set(['open_tab', 'navigate', 'switch_tab', 'done']);
   const convo = conversationOf(d.conversation);
   if (!convo.some(t => t.role === 'user')) return fail('There was no request to work on.');
 
@@ -317,7 +319,7 @@ async function turn(env: Env, dev: Device, d: TurnReq): Promise<Response> {
     EXT_SYSTEM,
     '',
     blank ? 'ACTIONS (the current tab has no web page: go somewhere first — open_tab, navigate, switch_tab or done)' : 'ACTIONS (for this site, which the customer has set to: ' + policy + ')',
-    blank ? describeBrowserActions('read').split('\n').filter(l => /^- (open_tab|navigate|switch_tab|done)\(/.test(l)).join('\n') : describeBrowserActions(policy),
+    blank ? describeBrowserActions('read').split('\n').filter(l => BLANK_TAB_ACTIONS.some(n => l.startsWith(`- ${n}(`))).join('\n') : describeBrowserActions(policy),
     '',
     'KNOWN',
     `The customer: ${dev.user.name || 'unknown name'}${biz ? `, of ${biz}` : ''}.`,
@@ -347,8 +349,7 @@ async function turn(env: Env, dev: Device, d: TurnReq): Promise<Response> {
   const actions: { name: string; args: unknown; tier: string; confirmText?: string }[] = [];
   const refused: { name: string; error: string }[] = [];
   for (const call of (Array.isArray(out.actions) ? out.actions : []).slice(0, MAX_ACTIONS_PER_REPLY)) {
-    let c = checkBrowserCall(call, host, policy);
-    if (c.ok && blank && !BLANK_OK.has(c.name)) c = { ok: false, error: 'This tab has no web page yet — open one first.' };
+    let c = blank ? checkBlankTabCall(call) : checkBrowserCall(call, host, policy);
     /* Going somewhere is judged by where it goes too: a site the customer set to never is not opened. */
     if (c.ok && (c.name === 'open_tab' || c.name === 'navigate')) {
       const target = hostOf(String(c.args.url));

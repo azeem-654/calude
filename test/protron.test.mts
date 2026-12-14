@@ -23,6 +23,9 @@
  *   P20 2026-12-10 brief: docked prefs, a press with the customer's OK
  *       (press_after_ok — the one sensitive action), and a spoken yes or no
  *   P21 Protron for Chrome: site policies and the browser action check
+ *   P22 Protron's folder and business workspaces
+ *   P23 the local test's fixes (2026-12-14): blank tab, "Submit order",
+ *       choices, Sheets read-back
  */
 const store = new Map<string, string>();
 const ls = {
@@ -546,6 +549,39 @@ const owner = { isClient: false, isOwner: true };
   ok('P22 FILES lists each business workspace\'s folder, empty ones too', /Bakery\/\n\s+CV\.pdf \(20 KB\)/.test(fl) && /Roofing\/\n\s+\(empty\)/.test(fl));
   ok('P22 no folder, or a folder Chrome wants allowed again, says what the customer presses', /no folder chosen/.test(X.describeFiles([], 'none', [])) && /allow it again/.test(X.describeFiles([], 'locked', [])));
   ok('P22 the instructions say to ask which business workspace and never mix two', /Which business workspace should I fill this for/.test(X.EXT_SYSTEM) && /Never mix two/.test(X.EXT_SYSTEM));
+
+  /* P23 — fixes from the local test of 2026-12-14 */
+  ok('P23 a blank tab may open, navigate and switch tabs — and nothing else', G.checkBlankTabCall({ name: 'open_tab', args: { url: 'https://www.indeed.com/jobs?q=plumber' } }).ok
+    && G.checkBlankTabCall({ name: 'switch_tab', args: { tab_id: 4 } }).ok && G.checkBlankTabCall({ name: 'done', args: { summary: 'x' } }).ok
+    && !G.checkBlankTabCall({ name: 'fill_form', args: { fields: { a: 'b' } } }).ok && !G.checkBlankTabCall({ name: 'read_page', args: {} }).ok);
+  const P = await import('../src/services/protron/pressRules.ts');
+  ok('P23 "Submit order" on a form gets the yes card; pressing it still waits for the yes', P.approvedPressSafety('Submit order') === '' && P.pressSafety('Submit order', 'button') !== ''
+    && chk({ name: 'press_after_ok', args: { label: 'Submit order', what: 'Sends the test form' } }).ok);
+  ok('P23 placing or paying for an order stays the customer\'s, even with a yes', ['Place order', 'Order now', 'Confirm order', 'Complete order', 'Order', 'Buy now', 'Pay and place order', 'Checkout'].every(l => P.approvedPressSafety(l) !== ''));
+  ok('P23 on a page that takes payment, any "order" button stays the customer\'s', P.approvedPressSafety('Submit order', { takesPayment: true }) !== '' && P.approvedPressSafety('Submit application', { takesPayment: true }) === '');
+  const pg = X.describePage({ url: 'https://httpbin.org/forms/post', title: 'Pizza', shape: { headings: [], buttons: ['Submit order'], messages: [], fields: [
+    { key: 'radio:size', label: 'Pizza Size', kind: 'one of', filled: false, required: false, options: ['Small', 'Medium', 'Large'] },
+    { key: 'f2', label: 'Bacon', kind: 'tick box', filled: false, required: false }] }, text: '' } as never, []);
+  ok('P23 the model sees a group\'s choices (pizza size), so it can pick one', /Pizza Size — one of, empty; choices: Small \/ Medium \/ Large/.test(pg) && /Bacon — tick box, empty$/m.test(pg));
+  ok('P23 the instructions say choices and tick boxes are filled too', /tick box" takes "yes" or "no"/.test(X.EXT_SYSTEM));
+
+  const SG = await import('../extension/src/sheetGrid.ts');
+  ok('P23 cells: A1 arithmetic', SG.cellName(SG.parseCell('b7')!) === 'B7' && SG.colName(27) === 'AA' && SG.parseCell('A0') === null && SG.blockOf(SG.parseCell('A1')!, [['a', 'b', 'c'], ['d']]) === 'A1:C2');
+  const rows = [['Name', 'City', 'Phone'], ['Alice Smith', 'Austin', '555-0101'], ['Bob Jones', 'Dallas', '555-0102'], ['Charlie Lee', 'Houston', '555-0103']];
+  ok('P23 a block becomes one tab-separated paste, and a copy reads back the same', JSON.stringify(SG.parseTsv(SG.toTsv(rows))) === JSON.stringify(rows)
+    && SG.toTsv([['a\tb', 'line\nbreak']]) === 'a b\tline break' && JSON.stringify(SG.parseTsv('"say ""hi"""\tx\n"two\nlines"\t')) === JSON.stringify([['say "hi"', 'x'], ['two\nlines', '']]));
+  const blank = Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => ''));
+  const e2 = blank.map(r => r.slice());
+  e2[0][2] = 'Alice Smith'; e2[0][4] = 'Bob Jones'; e2[0][6] = 'Charlie Lee';
+  const bad = SG.checkWrite(SG.parseCell('A1')!, rows, e2, blank);
+  const badWords = SG.describeWrite(bad, 'A1:C4', 'pasted as one block');
+  ok('P23 the E2 sheet (C1, E1, G1 only) is reported as it is, never as "12 cells typed"', !badWords.ok && bad.landed === 0 && /only 0 of 12/.test(badWords.message)
+    && /C1 shows “Alice Smith”, not “Phone”/.test(badWords.message) && /outside the block: E1 “Bob Jones”, G1 “Charlie Lee”/.test(badWords.message), badWords.message);
+  const good = blank.map(r => r.slice());
+  rows.forEach((r, i) => r.forEach((v, j) => { good[i][j] = v; }));
+  const fine = SG.describeWrite(SG.checkWrite(SG.parseCell('A1')!, rows, good, blank), 'A1:C4', 'pasted as one block');
+  ok('P23 a write that read back right says so, with the count', fine.ok && /Wrote 12 cells at A1:C4/.test(fine.message) && /read them back/.test(fine.message), fine.message);
+  ok('P23 Sheets showing 1000 as "1,000" is the same value; "1/2" shown as a date is not', SG.sameValue('1000', '1,000') && SG.sameValue('5', '$5') && !SG.sameValue('1/2', '2-Jan'));
 }
 
 console.log(out.join('\n'));

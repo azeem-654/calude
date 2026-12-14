@@ -130,9 +130,10 @@ export class LiveVoice {
 
     const host = API_BASE ? new URL(API_BASE).host : location.host;
     const secure = API_BASE ? API_BASE.startsWith('https') : location.protocol === 'https:';
-    const ws = new WebSocket(`${secure ? 'wss' : 'ws'}://${host}/api/live.php?accountId=${encodeURIComponent(accountId)}${mode === 'assist' ? '&mode=assist' : ''}`);
+    const query = `accountId=${encodeURIComponent(accountId)}${mode === 'assist' ? '&mode=assist' : ''}`;
+    const ws = new WebSocket(`${secure ? 'wss' : 'ws'}://${host}/api/live.php?${query}`);
     this.ws = ws;
-    let ready = false;
+    let ready = false, opened = false;
 
     node.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
       if (!ready || ws.readyState !== WebSocket.OPEN) return;
@@ -141,6 +142,7 @@ export class LiveVoice {
     };
 
     ws.onopen = () => {
+      opened = true;
       ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: context }] }], turnComplete: true } }));
     };
     ws.onmessage = async ev => {
@@ -191,8 +193,30 @@ export class LiveVoice {
       }
       if (m.goAway) this.h.onState('ended', 'The live conversation is ending — press Talk live to carry on.');
     };
-    ws.onerror = () => { if (!ready) this.h.onState('error', 'The live voice could not connect. Type your answers instead, or try again.', 'connect'); };
-    ws.onclose = () => { if (!this.stopped) { this.h.onState(ready ? 'ended' : 'error', ready ? 'The live conversation ended.' : 'The live voice could not connect.'); this.stop(true); } };
+    /* Refused before it opened (close 1006, no words): ask the same address why — routes/live.ts `check=1` runs the upgrade's own checks. */
+    const why = async (): Promise<string> => {
+      try {
+        const r = await fetch(`${API_BASE}/api/live.php?${query}&check=1`, { credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store' });
+        if (r.status === 401 && !(r.headers.get('Content-Type') ?? '').includes('json')) return 'the testing site\'s lock refused it — open the site again and sign in to the lock';
+        const d = await r.json() as { success?: boolean; error?: string };
+        if (!d.success) return String(d.error ?? 'the server refused it').replace(/\.$/, '');
+        return 'every check on our side passes, so something between this browser and our server closed it (a proxy, a firewall or a browser extension)';
+      } catch { return 'the server could not be reached'; }
+    };
+    ws.onerror = () => { if (opened && !ready) this.h.onState('error', 'The live voice could not connect. Type your answers instead, or try again.', 'connect'); };
+    ws.onclose = () => {
+      if (this.stopped) return;
+      if (!opened) {
+        void why().then(reason => {
+          if (this.stopped) return;
+          this.h.onState('error', `The live voice could not connect: ${reason}. Type your answers instead, or try again.`, 'connect');
+          this.stop(true);
+        });
+        return;
+      }
+      this.h.onState(ready ? 'ended' : 'error', ready ? 'The live conversation ended.' : 'The live voice could not connect.');
+      this.stop(true);
+    };
     this.meter();
   }
 

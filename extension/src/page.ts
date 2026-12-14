@@ -437,11 +437,21 @@ function findControl(label: string): Element | null {
   return starts.length === 1 ? starts[0] : null;
 }
 
+/**
+ * Does this page take payment? Card boxes (which read() never lists), or a
+ * payment provider's frame. An "order" button on such a page stays the
+ * customer's even with a yes (pressRules.ts, ORDER_SPEND).
+ */
+function takesPayment(): boolean {
+  if (document.querySelector('input[autocomplete^="cc-"], input[name*="card" i][name*="num" i], input[name*="cvc" i], input[name*="cvv" i], input[id*="cardnumber" i]')) return true;
+  return [...document.querySelectorAll('iframe')].some(f => /stripe\.com|braintree|adyen|paypal\.com|checkout\.com|squareup|klarna|razorpay|payoneer/i.test(f.src || ''));
+}
+
 async function press(label: string, approved: boolean): Promise<Outcome> {
   const el = findControl(label);
   if (!el) return { ok: false, label, message: `There is no “${label.slice(0, 40)}” on this page right now, so I did not press anything.` };
   const name = controlName(el);
-  const why = approved ? approvedPressSafety(name) : pressSafety(name, kindOfControl(el));
+  const why = approved ? approvedPressSafety(name, { takesPayment: takesPayment() }) : pressSafety(name, kindOfControl(el));
   await bringIntoView(el);
   if (why) {
     await pointAt(el, `Press “${name.slice(0, 30)}” yourself`);

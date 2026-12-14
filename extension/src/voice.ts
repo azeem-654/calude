@@ -4,8 +4,9 @@
  * A side panel cannot show Chrome's microphone prompt, so the first time the
  * customer presses the mic, permission.html opens in a tab and asks once;
  * after that the extension's origin has the permission and the panel records
- * directly. Recording stops by itself after ~1.4 s of quiet once speech has
- * started (a plain loudness gate), or when the mic is pressed again.
+ * directly. Recording stops by itself after ~1.8 s of quiet once speech has
+ * started (a loudness gate measured against the room), or when the mic is
+ * pressed again.
  */
 import { toBase64 } from './browser';
 
@@ -22,14 +23,29 @@ export function askForMic(): void {
 
 export interface Recording { stop(): void; done: Promise<{ mime: string; audio: string } | null> }
 
-const QUIET_MS = 1400;
-const NOTHING_SAID_MS = 8000;
+/*
+ * When to stop by itself (local test B, 2026-12-14: "I did not catch that"
+ * every time). It used to stop 1.4 s after the first sample above a fixed
+ * 0.02 — so the click of pressing the mic counted as speech, and recording
+ * ended before the customer had said a word. Now:
+ *  - the first 400 ms only measure the room (the click falls in it), and
+ *    "loud" is well above that room's level, never below LOUD_MIN;
+ *  - speech is at least SPEECH_MS of loud frames, not one sample;
+ *  - after speech, QUIET_MS of quiet ends it;
+ *  - pressing the mic again sends what was recorded, judged or not — the
+ *    customer knows they spoke even when the gate does not.
+ */
+const SETTLE_MS = 400;
+const SPEECH_MS = 300;
+const QUIET_MS = 1800;
+const NOTHING_SAID_MS = 10000;
 const LONGEST_MS = 60000;
-const LOUD = 0.02;
+const LOUD_MIN = 0.012;
+const FRAME_MS = 80;
 
 /** Starts recording; `onLevel` gets 0..1 for the button's glow. Resolves null when nothing was said. */
 export async function record(onLevel: (lvl: number) => void): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
   const rec = new MediaRecorder(stream, { mimeType: mime });
   const chunks: Blob[] = [];
@@ -40,7 +56,8 @@ export async function record(onLevel: (lvl: number) => void): Promise<Recording>
   ctx.createMediaStreamSource(stream).connect(an);
   const buf = new Float32Array(an.fftSize);
   const started = Date.now();
-  let spoke = false, lastLoud = 0, timer = 0;
+  let spoke = false, lastLoud = 0, timer = 0, loudMs = 0, byHand = false;
+  let floor = 0, floorN = 0;
 
   const done = new Promise<{ mime: string; audio: string } | null>(resolve => {
     rec.onstop = async () => {
@@ -48,7 +65,8 @@ export async function record(onLevel: (lvl: number) => void): Promise<Recording>
       stream.getTracks().forEach(t => t.stop());
       void ctx.close();
       onLevel(0);
-      if (!spoke || !chunks.length) { resolve(null); return; }
+      const long = Date.now() - started > 700;
+      if (!chunks.length || !(spoke || (byHand && long))) { resolve(null); return; }
       const blob = new Blob(chunks, { type: 'audio/webm' });
       resolve({ mime: 'audio/webm', audio: await toBase64(blob) });
     };
@@ -61,11 +79,16 @@ export async function record(onLevel: (lvl: number) => void): Promise<Recording>
     const rms = Math.sqrt(sum / buf.length);
     onLevel(Math.min(1, rms * 8));
     const now = Date.now();
-    if (rms > LOUD) { spoke = true; lastLoud = now; }
+    if (now - started < SETTLE_MS) { floor += rms; floorN++; return; }
+    const loud = Math.max(LOUD_MIN, (floorN ? floor / floorN : 0) * 3);
+    if (rms > loud) {
+      loudMs += FRAME_MS;
+      if (loudMs >= SPEECH_MS) { spoke = true; lastLoud = now; }
+    } else if (!spoke) loudMs = Math.max(0, loudMs - FRAME_MS / 2);
     if ((spoke && now - lastLoud > QUIET_MS) || (!spoke && now - started > NOTHING_SAID_MS) || now - started > LONGEST_MS) stop();
-  }, 80);
+  }, FRAME_MS);
   rec.start(250);
-  return { stop, done };
+  return { stop: () => { byHand = true; stop(); }, done };
 }
 
 /* ── Speaking ── */

@@ -13,7 +13,7 @@ extension/                      the extension (Manifest V3), TypeScript, bundled
   src/background.ts             service worker: opens the side panel on the toolbar button, takes the app's pairing message
   src/panel.ts + panel.html     the side panel: chat, voice, cards, Stop, the site's policy chip — and the agent loop
   src/page.ts                   injected into the tab: reads the page's shape, fills boxes, presses buttons, scrolls
-  src/sheets.ts                 Google Sheets typing through chrome.debugger (trusted keys)
+  src/sheets.ts                 Google Sheets writes through chrome.debugger: one TSV paste, then read back (sheetGrid.ts checks it)
   src/files.ts                  Protron's folder on the computer (File System Access), one folder per business workspace
   src/permission.html/.ts       asks once for the microphone (a side panel cannot show the prompt itself)
   dist/                         the build (not committed); load it with "Load unpacked"
@@ -122,6 +122,46 @@ has answered, so a failed first turn leaves nothing open.
 
 The app can also send `{ type: 'pc-ping' }` → `{ ok, version, paired }` to
 tell whether the extension is installed here.
+
+### Fixed after the local test of 2026-12-14
+
+Results: `docs/audit/2026-12-14-protron-chrome-results.md` (branch `local/results`).
+
+- **Sheets (E2)** said "Typed 12 cells" with 3 in the wrong cells. Now
+  `sheets.ts` proves the cursor's place from the Name Box (falling back to
+  `#gid=…&range=`), writes the block as one paste of tab-separated text, falls
+  back to cell-by-cell (Name Box → keys → Tab, never Enter), and reads the
+  block plus a margin back (a copy event; the formula bar when copy is not
+  answered). The outcome is `ok` only when every cell reads back as written;
+  otherwise it names empty cells, wrong values and anything written outside
+  the block. Pure parts in `sheetGrid.ts`, tested (P23). Not yet proven on a
+  real sheet.
+- **"Submit order" (D4)**: "order" alone is no longer money. `ORDER_SPEND`
+  (place / confirm / complete / pay … order, "Order now", a bare "Order")
+  stays the customer's, and so does any "order" button on a page that takes
+  payment (card boxes or a payment provider's frame — `takesPayment()` in
+  page.ts, judged at the press).
+- **Choices (D3)**: `describePage` now sends a drop-down's or radio group's
+  choices to the model, and the instructions say choices and tick boxes are
+  filled too.
+- **Voice (B)**: the first 400 ms measure the room, speech is ≥ 300 ms of
+  loud frames above it, 1.8 s of quiet ends it, and pressing the mic again
+  always sends what was recorded.
+- **Blank tab**: the panel's live check judged a tab with no host as `never`
+  and refused `open_tab`. Both sides now use `checkBlankTabCall`
+  (`BLANK_TAB_ACTIONS`).
+- **Header**: the workspace's name lives only in the app's browser storage;
+  the app's card says it (`pc-ping` / `pc-pair` carry `accountId`,
+  `workspaceName`) and the extension keeps it as `auth.workspace.label` for
+  the paired workspace only.
+- **The card**: "Show a code to type instead" mints a code without handing it
+  to this browser's extension; Disconnect clears the green "Connected" note;
+  a pairing the extension refused shows its words.
+- **Live voice in the app (J)**: a refused upgrade is a bare close 1006. The
+  page now asks `GET /api/live.php?…&check=1` (same checks, Sec-Fetch-Site
+  standing in for Origin) and shows the named reason — or that every check
+  passed, which points at something between browser and server. The real
+  cause on testing is still to be read from that message.
 
 ### Extension build & test
 

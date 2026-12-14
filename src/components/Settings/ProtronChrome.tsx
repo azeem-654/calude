@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, PanelRight, Loader, Unplug } from 'lucide-react';
 import {
-  disconnectBrowser, listBrowsers, listRuns, offerCodeToExtension, startPairing,
+  disconnectBrowser, listBrowsers, listRuns, offerCodeToExtension, startPairing, tellExtensionWorkspace,
   type BrowserRun, type PairedBrowser,
 } from '../../services/protronChrome';
 
@@ -20,7 +20,8 @@ const PRIMARY: React.CSSProperties = { ...BTN, background: 'linear-gradient(135d
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 const ACTION_WORDS: Record<string, string> = {
   read_page: 'Read the page', open_tab: 'Opened a tab', switch_tab: 'Switched tab', navigate: 'Went to a page', scroll: 'Scrolled',
-  fill_form: 'Filled boxes', press: 'Pressed', press_after_ok: 'Pressed, with your OK', sheet_write: 'Wrote into a sheet', done: 'Finished',
+  fill_form: 'Filled boxes', press: 'Pressed', press_after_ok: 'Pressed, with your OK', sheet_write: 'Wrote into a sheet',
+  attach_file: 'Attached a file, with your OK', save_file: 'Saved a document in Protron\'s folder', done: 'Finished',
 };
 
 export default function ProtronChrome() {
@@ -37,23 +38,36 @@ export default function ProtronChrome() {
     if (r.success) setRuns((r.runs as BrowserRun[]) ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  /* A connected extension learns this workspace's name for its header (it lives only in this browser). */
+  useEffect(() => { void tellExtensionWorkspace(); }, []);
 
-  const connect = async () => {
+  /*
+   * `typeIt`: show the code instead of handing it over — for connecting
+   * another browser or computer, or when this browser's extension would not
+   * take it (local test A, 2026-12-14: with the extension installed the card
+   * never showed a code, so typing one could not be tried from here).
+   */
+  const connect = async (typeIt = false) => {
     setError('');
     setState('working');
     const r = await startPairing();
     if (!r.success) { setState('idle'); setError(String(r.error ?? 'Could not make a code.')); return; }
     const c = { code: String(r.code), expiresAt: String(r.expiresAt) };
     setCode(c);
+    if (typeIt) { setState('type'); return; }
     /* Installed here: the extension takes the code itself and connects. */
     const handed = await offerCodeToExtension(c.code);
-    setState(handed ? 'handed' : 'type');
-    if (handed) { setCode(null); void load(); }
+    if (handed.ok) { setState('handed'); setCode(null); void load(); return; }
+    setState('type');
+    if (handed.error) setError(`This browser's Protron for Chrome could not connect: ${handed.error} Type the code below into its side panel instead.`);
   };
 
   const disconnect = async (id: string) => {
     const r = await disconnectBrowser(id);
     if (!r.success) setError(String(r.error ?? 'Could not disconnect it.'));
+    /* The green "Connected" note was about the connection just ended (local test A, 2026-12-14). */
+    setState('idle');
+    setCode(null);
     void load();
   };
 
@@ -67,9 +81,15 @@ export default function ProtronChrome() {
             Protron in Chrome&rsquo;s side panel, working in your own tabs — web forms, Google Sheets, job applications. Just talk; it fills and clicks while you watch. Anything that sends, submits or applies waits for your yes, and it stays away from banks, payments, sign-in and government sites.
           </p>
         </div>
-        <button type="button" style={PRIMARY} onClick={() => void connect()} disabled={state === 'working'} data-testid="protron-chrome-connect">
-          {state === 'working' ? <Loader size={15} className="spin" /> : <PanelRight size={15} />} Connect this browser
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+          <button type="button" style={PRIMARY} onClick={() => void connect()} disabled={state === 'working'} data-testid="protron-chrome-connect">
+            {state === 'working' ? <Loader size={15} className="spin" /> : <PanelRight size={15} />} Connect this browser
+          </button>
+          <button type="button" onClick={() => void connect(true)} disabled={state === 'working'} data-testid="protron-chrome-show-code"
+            style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: '#6d28d9', textDecoration: 'underline' }}>
+            Show a code to type instead
+          </button>
+        </div>
       </div>
 
       {state === 'handed' && (

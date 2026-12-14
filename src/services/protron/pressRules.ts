@@ -48,14 +48,25 @@ export function pressSafety(label: string, kind: PressKind): string {
  * misheard in a noisy room should be able to do. */
 
 /** Never pressed by Protron, approved or not. */
-export const PRESS_NEVER_EVEN_APPROVED = /\b(delete|remove|erase|destroy|pay|payment|charge|refund|buy|purchase|order|checkout|subscribe|upgrade|downgrade|plan|billing|invoice|card|transfer|withdraw|payout|invite|connect|disconnect|password|sign ?out|log ?out|unsubscribe|subscription|block|ban|close (my |this )?(account|workspace)|import|export|download|upload|reset|restore|merge|deactivate|disable|turn off)\b/i;
+export const PRESS_NEVER_EVEN_APPROVED = /\b(delete|remove|erase|destroy|pay|payment|charge|refund|buy|purchase|checkout|subscribe|upgrade|downgrade|plan|billing|invoice|card|transfer|withdraw|payout|invite|connect|disconnect|password|sign ?out|log ?out|unsubscribe|subscription|block|ban|close (my |this )?(account|workspace)|import|export|download|upload|reset|restore|merge|deactivate|disable|turn off)\b/i;
+/*
+ * "Order" on its own is not money (local test D4, 2026-12-14): "Submit order"
+ * on a test form is a form submit, and blocking every "order" meant its yes
+ * card never appeared. Words that place or pay for an order still never
+ * pass, and an "order" button on a page that takes payment (card boxes, a
+ * payment frame — `takesPayment`, read by page.ts at the moment of the
+ * press) stays the customer's even with a yes.
+ */
+export const ORDER_SPEND = /\b(place|confirm|complete|finali[sz]e|pay|buy|check ?out)\b[\w\s]{0,20}\border\b|\border\b\s*(now|and pay|& pay)\b|^\s*order\s*$/i;
+
 /** What an approved press is for: words that make something happen in the app. */
 export const PRESS_APPROVABLE = /\b(send|launch|schedule|publish|post|go live|save|create|generate|regenerate|submit|start|run|activate|enable|turn on|finish|complete|book|apply|add|update|approve|confirm|continue|next|done)\b/i;
 
 /** '' when Protron may press it once the customer has approved; otherwise why not. Pure — tested. */
-export function approvedPressSafety(label: string): string {
+export function approvedPressSafety(label: string, page: { takesPayment?: boolean } = {}): string {
   const l = label.replace(/\s+/g, ' ').trim();
   if (!l) return 'That control has no name I can be sure of.';
+  if (ORDER_SPEND.test(l) || (page.takesPayment && /\border\b/i.test(l))) return `“${l}” places an order that may spend money — that one stays yours to press, even with your OK.`;
   if (PRESS_NEVER_EVEN_APPROVED.test(l)) return `“${l}” deletes, spends, changes access or moves your data — that one stays yours to press, even with your OK.`;
   return PRESS_APPROVABLE.test(l) ? '' : `“${l}” is not a button I press for you — I only press ones that send, save, publish, schedule or create.`;
 }

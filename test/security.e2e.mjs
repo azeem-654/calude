@@ -990,6 +990,18 @@ console.log('\nLive voice — /api/live.php is a same-site WebSocket for the ses
   check('A opens one in its own workspace', await upgrade(`?accountId=${A.acct}`, { Origin: origin, ...cookie(A.token) }) === 101);
   const plain = await fetch(`${BASE}/api/live.php?accountId=${A.acct}`, { headers: { Connection: 'close' } });
   check('Without an upgrade it answers 426', plain.status === 426, String(plain.status));
+  /* ?check=1 (2026-12-14): after a refused upgrade the page asks why. It names the check that failed, and nothing more. */
+  const probe = (q, headers) => new Promise(done => {
+    const r = request(`${BASE}/api/live.php${q}&check=1`, { headers });
+    r.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { try { done(JSON.parse(b)); } catch { done({}); } }); });
+    r.on('error', () => done({}));
+    r.end();
+  });
+  const same = { 'Sec-Fetch-Site': 'same-origin' };
+  check('The live probe: no session is named as such', (await probe(`?accountId=${A.acct}`, same)).code === 'unauthorised');
+  check('…a page on another site is told only that it must come from this site', (await probe(`?accountId=${A.acct}`, { 'Sec-Fetch-Site': 'cross-site', ...cookie(A.token) })).code === 'origin');
+  check("…B probing A's workspace is told it is not B's", (await probe(`?accountId=${A.acct}`, { ...same, ...cookie(B.token) })).code === 'workspace');
+  check('…A in its own workspace: every check passes', (await probe(`?accountId=${A.acct}`, { ...same, ...cookie(A.token) })).success === true);
 }
 
 console.log('\nPublished websites and funnels — /s/<slug> (H3/H4)');

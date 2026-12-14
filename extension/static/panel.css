@@ -118,6 +118,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .say { display: flex; gap: 8px; width: 100%; }
 .say input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; }
 .btn.send { flex: none; }
+/* A short window (local test B, 2026-12-14: about 600 px tall left the chat
+   about four lines): the mic shrinks and sits beside the typing box, the hint
+   goes, and the conversation gets the height. */
+@media (max-height: 720px) {
+  .dock { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; padding: 8px 12px 10px; }
+  .dock .steps-left, .dock .btn.stop { grid-column: 1 / -1; }
+  .steps-left:empty { display: none; }
+  .mic { width: 46px; height: 46px; }
+  .mic svg { width: 24px; height: 24px; }
+  .hint { display: none; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .mic { transition: box-shadow 90ms linear, transform .15s ease; }

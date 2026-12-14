@@ -47,7 +47,7 @@
  * Origin must be this site (cross-site WebSocket hijacking), and the
  * workspace is checked with `canAccess`.
  */
-import { fail } from '../lib/http';
+import { fail, json } from '../lib/http';
 import { canAccess, userFromToken, type Env } from '../lib/db';
 import { cookieToken, sameOrigin } from '../lib/session';
 import { aiBase, aiBudget, aiRefund, googleHeaders, loadAiKey } from '../lib/ai';
@@ -237,19 +237,45 @@ export function allowedFromClient(raw: string): string | null {
   return null;
 }
 
-export async function handleLive(req: Request, env: Env): Promise<Response> {
-  if ((req.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
-    return fail('This address takes a live voice connection.', 426, { code: 'upgrade_required' });
-  }
+/**
+ * Why an upgrade would be refused, or null. One list of checks for the
+ * upgrade itself and for `?check=1`.
+ *
+ * The probe exists because a refused WebSocket upgrade reaches the page as a
+ * bare close 1006 with no status and no words (local test J, 2026-12-14:
+ * "could not connect", every time, nothing to say which check). After such a
+ * close, the page asks the same address with a plain same-origin GET and
+ * `check=1`, and shows the named reason. A GET carries no Origin, so for the
+ * probe the browser's own Sec-Fetch-Site stands in; the answer is only which
+ * check failed — nothing a foreign page could use.
+ */
+async function liveRefusal(req: Request, env: Env, probe: boolean): Promise<{ status: number; error: string; code: string } | { user: NonNullable<Awaited<ReturnType<typeof userFromToken>>>; accountId: string; mode: LiveMode }> {
   /* A browser always sends Origin on a WebSocket; a foreign page must not borrow the cookie. */
-  if (!req.headers.get('Origin') || !sameOrigin(req)) return fail('This connection must come from this site.', 403);
+  const fromHere = probe ? (req.headers.get('Sec-Fetch-Site') === 'same-origin' || (!!req.headers.get('Origin') && sameOrigin(req))) : (!!req.headers.get('Origin') && sameOrigin(req));
+  if (!fromHere) return { status: 403, error: 'This connection must come from this site.', code: 'origin' };
   const user = await userFromToken(env.DB, cookieToken(req));
-  if (!user) return fail('Sign in again — this needs a current session.', 401, { code: 'unauthorised' });
+  if (!user) return { status: 401, error: 'Sign in again — this needs a current session.', code: 'unauthorised' };
   const params = new URL(req.url).searchParams;
   const accountId = (params.get('accountId') ?? '').trim();
   /* Only the name of a mode crosses from the page; its instructions never do. */
   const mode: LiveMode = params.get('mode') === 'assist' ? 'assist' : 'intake';
-  if (!accountId || !(await canAccess(env.DB, user, accountId))) return fail('That workspace is not yours.', 403);
+  if (!accountId || !(await canAccess(env.DB, user, accountId))) return { status: 403, error: 'That workspace is not yours.', code: 'workspace' };
+  return { user, accountId, mode };
+}
+
+export async function handleLive(req: Request, env: Env): Promise<Response> {
+  const upgrade = (req.headers.get('Upgrade') ?? '').toLowerCase() === 'websocket';
+  const probe = !upgrade && req.method === 'GET' && new URL(req.url).searchParams.get('check') === '1';
+  if (!upgrade && !probe) {
+    return fail('This address takes a live voice connection.', 426, { code: 'upgrade_required' });
+  }
+  const r = await liveRefusal(req, env, probe);
+  if ('error' in r) {
+    console.log(`[live] ${probe ? 'probe' : 'upgrade'} refused: ${r.code}`);
+    return probe ? fail(r.error, 200, { code: r.code }) : fail(r.error, r.status, { code: r.code });
+  }
+  if (probe) return json({ success: true, message: 'Every check for a live voice connection passes.' });
+  const { accountId, mode } = r;
 
   const pair = new WebSocketPair();
   const [client, server] = [pair[0], pair[1]];

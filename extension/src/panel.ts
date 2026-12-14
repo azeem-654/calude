@@ -13,7 +13,7 @@
  * Nothing the model writes and nothing on a page can approve a card.
  */
 import {
-  MAX_ACTIONS_PER_REPLY, MAX_TURNS_PER_REQUEST, checkBrowserCall, hostOf, policyAllows, policyFor,
+  MAX_ACTIONS_PER_REPLY, MAX_TURNS_PER_REQUEST, checkBlankTabCall, checkBrowserCall, hostOf, policyAllows, policyFor,
   type BrowserArgs, type BrowserChecked, type SitePolicy,
 } from '../../src/services/protron/browserAgent';
 import { spokenAnswer } from '../../src/services/protron/approval';
@@ -165,7 +165,7 @@ function describe(a: { name: string; args: BrowserArgs }): string {
     case 'fill_form': { const n = Object.keys((g.fields ?? {}) as object).length; return `Fill in ${n} box${n === 1 ? '' : 'es'}`; }
     case 'press': return `Press “${String(g.label)}”`;
     case 'press_after_ok': return `Press “${String(g.label)}” — after your yes`;
-    case 'sheet_write': { const rows = (g.rows ?? []) as string[][]; return `Type ${rows.reduce((n, r) => n + r.length, 0)} cells from ${String(g.range)}`; }
+    case 'sheet_write': { const rows = (g.rows ?? []) as string[][]; return `Write ${rows.reduce((n, r) => n + r.length, 0)} cells from ${String(g.range)}, then read them back`; }
     case 'attach_file': return `Attach “${String(g.file).split('/').pop()}” to the form`;
     case 'save_file': return `Save “${String(g.name)}” in Protron's folder (${String(g.folder)})`;
     case 'done': return 'Finish';
@@ -321,7 +321,7 @@ async function onMic(): Promise<void> {
   setMic('listening');
   const got = await recording.done;
   recording = null;
-  if (!got) { setMic('idle'); return; }
+  if (!got) { setMic('idle'); say('note', 'I did not hear anything — press the mic and talk, or type it.'); return; }
   setMic('thinking');
   try {
     const r = await api<{ text?: string }>('transcribe', { mime: got.mime, audio: got.audio });
@@ -392,7 +392,8 @@ async function gather(tab: TabInfo | null): Promise<{ page: Record<string, unkno
 /** The action checked again, now, for the tab in front of the customer. */
 async function checkLive(a: ServerAction, tab: TabInfo | null): Promise<BrowserChecked> {
   const host = tab?.host ?? '';
-  const c = checkBrowserCall({ name: a.name, args: a.args }, host, policyFor(host, policies));
+  /* A blank tab or a Chrome page may open or switch tabs (browserAgent.ts BLANK_TAB_ACTIONS), as on the server. */
+  const c = host ? checkBrowserCall({ name: a.name, args: a.args }, host, policyFor(host, policies)) : checkBlankTabCall({ name: a.name, args: a.args });
   if (!c.ok) return c;
   if (c.name === 'open_tab' || c.name === 'navigate') {
     const h = hostOf(String(c.args.url));
@@ -636,7 +637,7 @@ async function startChat(): Promise<void> {
   if (!auth) { showConnect(); return; }
   $('connect').hidden = true;
   $('chat').hidden = false;
-  $('workspace').textContent = [auth.workspace.name, auth.user.name || auth.user.email].filter(Boolean).join(' · ');
+  $('workspace').textContent = [auth.workspace.label || auth.workspace.name, auth.user.name || auth.user.email].filter(Boolean).join(' · ');
   if (!log().children.length) showEmpty();
   await showSite();
   try {
@@ -645,7 +646,9 @@ async function startChat(): Promise<void> {
     /* An older server sends no list: everything goes in "General". */
     setBusinessWorkspaces((h.businessWorkspaces ?? []).map(b => String(b.name ?? '')).filter(Boolean));
     await showFolder();
-    if (h.workspace?.name || h.user?.name) $('workspace').textContent = [h.workspace?.name, h.user?.name || h.user?.email].filter(Boolean).join(' · ');
+    /* The app's own name for the workspace first (background.ts nameWorkspace); the server's business name when the app never said one. */
+    const label = (await loadAuth())?.workspace.label || h.workspace?.name || auth?.workspace.name;
+    $('workspace').textContent = [label || 'Workspace', h.user?.name || auth?.user.name || h.user?.email || auth?.user.email].filter(Boolean).join(' · ');
     showSteps(h.stepsLeft);
     await showSite();
   } catch (e) {
@@ -691,7 +694,12 @@ async function init(): Promise<void> {
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local' || !('auth' in ch)) return;
     void loadAuth().then(a => {
-      if (a && (!auth || a.token !== auth.token)) { auth = a; void startChat(); }
+      if (a && (!auth || a.token !== auth.token)) { auth = a; void startChat(); return; }
+      /* Same connection, the app said the workspace's name: the header follows. */
+      if (a && auth && a.workspace.label && a.workspace.label !== auth.workspace.label) {
+        auth = a;
+        $('workspace').textContent = [a.workspace.label, a.user.name || a.user.email].filter(Boolean).join(' · ');
+      }
     });
   });
   auth = await loadAuth();

@@ -107,7 +107,7 @@ export const BROWSER_ACTIONS: BrowserActionDef[] = [
   { name: 'sheet_write', needs: 'fill', tier: 'now', params: {
     range: { kind: 'text', required: true, max: 12, desc: 'the top-left cell, like A1 or B7' },
     rows: { kind: 'rows', required: true, max: SHEET_CELLS_MAX, desc: 'rows of cell text, top to bottom' },
-  }, description: `Google Sheets only: type rows of values starting at a cell, like a person would. More than ${SHEET_CELLS_WITHOUT_YES} cells waits for the customer's yes.` },
+  }, description: `Google Sheets only: write rows of values starting at a cell (the whole block at once, then read back from the sheet — the result says what really landed; report that, never more). More than ${SHEET_CELLS_WITHOUT_YES} cells waits for the customer's yes.` },
   { name: 'attach_file', needs: 'fill', tier: 'yes', params: {
     box: { kind: 'text', required: true, max: 80, desc: 'the key of a file box (kind "file") from PAGE' },
     file: { kind: 'text', required: true, max: 160, desc: 'a file from FILES, as "Folder/name.ext"' },
@@ -158,6 +158,22 @@ export function policyFor(host: string, chosen?: Record<string, SitePolicy>): Si
 }
 
 export const policyAllows = (policy: SitePolicy, needs: SitePolicy): boolean => RANK[policy] >= RANK[needs] && policy !== 'never';
+
+/**
+ * A new tab or a Chrome page has no host. It is not `never`: from it Protron
+ * may go somewhere, and nothing else. The server offers only these, and the
+ * extension's live check must judge such a tab the same way — it used
+ * policyFor('') = 'never' and refused open_tab from a blank tab (found in the
+ * local test, 2026-12-14). One list, used by both.
+ */
+export const BLANK_TAB_ACTIONS = ['open_tab', 'navigate', 'switch_tab', 'done'];
+
+/** The check for a tab with no web page: as `read`, and only the actions that go somewhere. Pure — tested. */
+export function checkBlankTabCall(call: unknown): BrowserChecked {
+  const c = checkBrowserCall(call, '', 'read');
+  if (c.ok && !BLANK_TAB_ACTIONS.includes(c.name)) return { ok: false, error: 'This tab has no web page yet — open one first.' };
+  return c;
+}
 
 /* ── Checking a proposed action ── */
 
