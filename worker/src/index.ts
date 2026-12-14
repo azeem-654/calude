@@ -104,6 +104,7 @@ import { handleEstimates } from './routes/estimates';
 import { handleDesignJobs } from './routes/designJobs';
 import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
+import { runQuoteFollowups } from './routes/quoteFollowups';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
 import { handleStripeConfig, handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -684,6 +685,10 @@ export default {
          After the campaign sends so a busy construction tick never delays them; never throws. */
       const site = await runSiteWork(env);
       if (site.photos || site.reminders || site.weekly || site.notes.length) console.log(`[cron] site: ${site.photos} photo(s), ${site.reminders} reminder(s), ${site.weekly} weekly; ${site.notes.join('; ')}`);
+      /* Quote reminders on the owner's days (spec: 1, 3, 7, 14, 30) until the client replies,
+         accepts or says STOP. Same place and rules as the site work; never throws. */
+      const fu = await runQuoteFollowups(env);
+      if (fu.sent || fu.stopped || fu.notes.length) console.log(`[cron] quote follow-ups: ${fu.sent} sent, ${fu.stopped} stopped; ${fu.notes.join('; ')}`);
       /*
        * The digest goes last, and only in the customer's own morning.
        *

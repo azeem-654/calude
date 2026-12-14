@@ -17,6 +17,7 @@ import {
 import { cleanLibrary, estimate, type Estimate } from '../worker/src/lib/estimating';
 import { PdfDoc, textWidth, wrap } from '../worker/src/lib/pdf';
 import { quotePdf } from '../worker/src/lib/quotePdf';
+import { DEFAULT_FOLLOWUP_DAYS, cleanDays, dueStep, moveClientDeal } from '../worker/src/lib/quoteFollowup';
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) pass++; else fail++; console.log(`${c ? '  ✓' : '  ✗'} ${n}${c ? '' : ` — ${JSON.stringify(d).slice(0, 400)}`}`); };
@@ -135,6 +136,40 @@ if (p.ok) {
   ok('nothing of cost or margin is printed', !/3,550,000|Margin|margin|Cost\b/.test(s));
   const blankDoc = new PdfDoc('x').bytes();
   ok('an empty document is still a valid file', new TextDecoder('latin1').decode(blankDoc).includes('/Count 1'));
+}
+
+console.log('\nFollow-ups: the schedule and the deal');
+{
+  ok('settings default to the spec\'s days, switched on', EMPTY_SETTINGS.followUp.on && cleanSettings({}).followUp.days.join() === '1,3,7,14,30');
+  ok('days typed as text are cleaned: sorted, unique, 1–90, at most eight', cleanDays('7, 3, 3, 0, 200, 1') .join() === '1,3,7' && cleanDays([1,2,3,4,5,6,7,8,9,10]).length === 8);
+  ok('blank days mean the spec\'s five, never an empty schedule', cleanDays('').join() === DEFAULT_FOLLOWUP_DAYS.join() && cleanDays([]).length === 5);
+  ok('switching off is kept', cleanSettings({ followUp: { on: false } }).followUp.on === false);
+  const sent = '2026-12-01T10:00:00.000Z', day = 86_400_000, t0 = Date.parse(sent);
+  ok('nothing due before day 1', dueStep(sent, [1, 3, 7], 0, t0 + day - 1000) === 0);
+  ok('day 1 is due on the day', dueStep(sent, [1, 3, 7], 0, t0 + day) === 1);
+  ok('…and not twice', dueStep(sent, [1, 3, 7], 1, t0 + day + 5000) === 0);
+  ok('a run missed for a week sends only the latest due, never three at once', dueStep(sent, [1, 3, 7], 0, t0 + 8 * day) === 3);
+  ok('after the last step nothing more', dueStep(sent, [1, 3, 7], 3, t0 + 60 * day) === 0);
+  ok('an unreadable send time sends nothing', dueStep('', [1], 0, Date.now()) === 0);
+
+  const pipes = (dealStage: number, extra: Record<string, unknown> = {}) => JSON.stringify([{ id: 'p1', name: 'Construction enquiries', stages: ['New', 'Quote sent', 'Won', 'In production'].map((n, i) => ({
+    id: `s${i}`, name: n, deals: i === dealStage ? [{ id: 'd1', title: 'Warehouse', contactId: 'c1', contactPhone: '+92 300 1234567', createdAt: '2026-11-01', status: 'active', value: 0, ...extra }] : [],
+  })) }]);
+  const who = { contactIds: [], phone: '0300-1234567', email: '' };
+  let m = moveClientDeal(pipes(0), 'p1', 's1', who, sent, 'Quote Q-1 sent');
+  ok('the client\'s deal (matched by phone) moves New → Quote sent', m.ok && m.from === 'New' && m.to === 'Quote sent', m);
+  const after = m.ok ? JSON.parse(m.next)[0].stages : [];
+  ok('…out of New, into Quote sent, with the change dated and noted', after[0].deals.length === 0 && after[1].deals[0].lastStageChangedAt === sent && after[1].deals[0].activity[0].text === 'Quote Q-1 sent');
+  m = moveClientDeal(pipes(1), 'p1', 's2', { contactIds: ['c1'], phone: '', email: '' }, sent, 'accepted', { value: 4_962_563 });
+  const won = m.ok ? JSON.parse(m.next)[0].stages[2].deals[0] : null;
+  ok('acceptance moves it to Won and marks it won at the accepted total', m.ok && won.status === 'won' && won.probability === 100 && won.value === 4_962_563, won);
+  m = moveClientDeal(pipes(3), 'p1', 's2', { contactIds: ['c1'], phone: '', email: '' }, sent, 'late');
+  ok('a deal already further on is never pulled back', !m.ok && /already at In production/.test(m.why), m);
+  m = moveClientDeal(pipes(0, { status: 'lost' }), 'p1', 's1', { contactIds: ['c1'], phone: '', email: '' }, sent, 'x');
+  ok('a closed deal is not touched', !m.ok && /no open deal/.test(m.why), m);
+  m = moveClientDeal(pipes(0), 'p1', 's1', { contactIds: ['someone-else'], phone: '0311 0000000', email: 'x@y.z' }, sent, 'x');
+  ok('another client\'s deal is not moved', !m.ok, m);
+  ok('a missing pipeline or stage says so', !moveClientDeal(pipes(0), 'nope', 's1', who, sent, 'x').ok && !moveClientDeal(pipes(0), 'p1', 'gone', who, sent, 'x').ok);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

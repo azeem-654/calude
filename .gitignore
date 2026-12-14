@@ -58,6 +58,8 @@ test-results/
 .wrangler-mobile/
 .wrangler-whatsapp/
 .wrangler-construction/
+.wrangler-followups/
+.wrangler-payfast/
 .wrangler-projects/
 .wrangler-sitefunnel/
 

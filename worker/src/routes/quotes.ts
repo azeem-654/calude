@@ -39,6 +39,7 @@ import { quotePdf } from '../lib/quotePdf';
 import { sendWhatsApp, waWindowOpen } from './whatsapp';
 import { waDigits } from '../lib/whatsapp';
 import { createProjectFromQuote } from './siteProjects';
+import { moveDealForQuote, nextFollowup, stopFollowups } from './quoteFollowups';
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, n);
 const rid = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -66,6 +67,8 @@ export interface QuoteRow {
   internal: string; client: string; terms: string; held_reasons: string; approved_by: string; sent_at: string; sent_via: string;
   valid_until: string; accepted_at: string; accepted_name: string; accepted_ip: string; accepted_ua: string;
   created_by: string; created_at: string; updated_at: string;
+  /** Reminders sent so far, why they ended ('' = running or not started), and the last one (migration 0119). */
+  followups: number; followup_stop: string; last_followup_at: string;
 }
 
 async function event(env: Env, accountId: string, quoteId: string, kind: string, detail: string, by: string): Promise<void> {
@@ -286,7 +289,10 @@ export async function sendQuote(env: Env, accountId: string, id: string, by: str
     .bind(status, release || r.approved_by, sent.any ? now : '', via, sent.any ? validDay : '', now, id, accountId).run();
   if (release) await event(env, accountId, id, 'approved', `Approved by ${release}`, release);
   await event(env, accountId, id, sent.any ? 'sent' : 'not_sent', `Email: ${sent.email}. WhatsApp: ${sent.whatsapp}.`, by);
-  if (sent.any) await supersedeOlder(env, accountId, r.number, r.version);
+  if (sent.any) {
+    await supersedeOlder(env, accountId, r.number, r.version);
+    await event(env, accountId, id, 'deal', await moveDealForQuote(env, { ...r, status: 'sent' }, s, 'sent'), 'pipeline');
+  }
   return { ok: true, outcome: { status, held: [], channels: { email: sent.email, whatsapp: sent.whatsapp } } };
 }
 
@@ -355,7 +361,11 @@ export async function handleQuotes(req: Request, env: Env): Promise<Response> {
     const r = await env.DB.prepare('SELECT * FROM crm_quotes WHERE id = ? AND account_id = ?').bind(id, accountId).first<QuoteRow>();
     if (!r) return fail('That quote is not in this workspace.', 404, { code: 'not_found' });
     const { results } = await env.DB.prepare('SELECT kind, detail, by_who AS byWho, at FROM crm_quote_events WHERE account_id = ? AND quote_id = ? ORDER BY at DESC LIMIT 100').bind(accountId, id).all();
-    return json({ success: true, quote: shape(r, true), events: results ?? [] });
+    const s = await loadSettings(env, accountId);
+    return json({
+      success: true, quote: shape(r, true), events: results ?? [],
+      followUp: { sent: r.followups, of: s.followUp.days.length, days: s.followUp.days, stopped: r.followup_stop, next: nextFollowup(r, s) },
+    });
   }
 
   if (action === 'save') {
@@ -398,11 +408,23 @@ export async function handleQuotes(req: Request, env: Env): Promise<Response> {
       await env.DB.prepare("UPDATE crm_quotes SET status = 'sent', sent_at = ?, sent_via = 'by hand', valid_until = ?, updated_at = ? WHERE id = ? AND account_id = ?").bind(now, validDay, now, id, accountId).run();
       await event(env, accountId, id, 'sent', 'The link was shared by hand.', user.email);
       await supersedeOlder(env, accountId, r.number, r.version);
+      await event(env, accountId, id, 'deal', await moveDealForQuote(env, r, await loadSettings(env, accountId), 'sent'), 'pipeline');
     } else {
       if (r.status !== 'sent') return fail('Only a sent quote can be marked as declined.');
       await env.DB.prepare("UPDATE crm_quotes SET status = 'declined', updated_at = ? WHERE id = ? AND account_id = ?").bind(now, id, accountId).run();
       await event(env, accountId, id, 'declined', clip(d.reason, 300) || 'Marked declined.', user.email);
+      await stopFollowups(env, accountId, id, 'the client declined', user.email);
     }
+    return json({ success: true });
+  }
+
+  if (action === 'followup_stop') {
+    if (!canEdit) return fail('Only the business can change a quote.', 403, { code: 'not_allowed' });
+    const r = await env.DB.prepare('SELECT status, followup_stop FROM crm_quotes WHERE id = ? AND account_id = ?').bind(id, accountId).first<{ status: string; followup_stop: string }>();
+    if (!r) return fail('That quote is not in this workspace.', 404, { code: 'not_found' });
+    if (r.status !== 'sent' || r.followup_stop) return fail('Reminders are not running on this quote.');
+    const why = clip(d.reason, 200);
+    await stopFollowups(env, accountId, id, why ? `${why} (stopped by ${user.email})` : `stopped by ${user.email}`, user.email);
     return json({ success: true });
   }
 
@@ -477,6 +499,8 @@ export async function handleQuoteView(req: Request, env: Env): Promise<Response>
     const told = await tellBusiness(env, r.account_id, s, `Accepted: quote ${r.number} by ${name}`,
       `<p><strong>${esc(name)}</strong> accepted quote <strong>${esc(r.number)}</strong> (version ${r.version}) for ${esc(money(r.total))}.</p><p><a href="${esc(appLink)}">Open the quote</a></p>`);
     await event(env, r.account_id, r.id, 'told', told, 'quote link');
+    await stopFollowups(env, r.account_id, r.id, 'the client accepted', 'quote link');
+    await event(env, r.account_id, r.id, 'deal', await moveDealForQuote(env, r, s, 'won'), 'pipeline');
     /* Accepted is won: the project starts, with its first milestone invoice (Release 5). A failure here
        never undoes the acceptance — the business can start it from the project tracker. */
     const proj = await createProjectFromQuote(env, r.account_id, r.id, 'client acceptance', (env.APP_ORIGIN || url.origin).replace(/\/$/, ''))
@@ -492,6 +516,7 @@ export async function handleQuoteView(req: Request, env: Env): Promise<Response>
     if (action === 'call' && waDigits(phone).length < 8) return fail('Give a number we can call, with its country code.', 200, { field: 'qv.phone' });
     const detail = action === 'question' ? text : `Call ${phone}${text ? ` — ${text}` : ''}`;
     await event(env, r.account_id, r.id, action, detail, 'client');
+    await stopFollowups(env, r.account_id, r.id, action === 'question' ? 'they asked a question on the quote’s page' : 'they asked for a call on the quote’s page', 'quote link');
     const told = await tellBusiness(env, r.account_id, s, action === 'question' ? `Question on quote ${r.number}` : `Call requested on quote ${r.number}`,
       `<p>${esc(r.client_name)} ${action === 'question' ? 'asked' : 'asked for a call'} about quote <strong>${esc(r.number)}</strong>:</p><p>${esc(detail)}</p><p><a href="${esc(appLink)}">Open the quote</a></p>`,
       r.client_email || undefined);

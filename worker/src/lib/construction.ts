@@ -20,6 +20,7 @@
  * one left after the discount.
  */
 import { PRESETS, presetById, type Estimate, type PresetId } from './estimating';
+import { DEFAULT_FOLLOWUP_DAYS, cleanDays } from './quoteFollowup';
 
 export const DEFAULT_VALIDITY_DAYS = 10;
 
@@ -74,6 +75,18 @@ export interface ConstructionSettings {
     waTemplate: string;
     waLanguage: string;
   };
+  /** Reminders after a quote is sent, and the deal it moves (lib/quoteFollowup.ts; the cron is routes/quoteFollowups.ts). */
+  followUp: {
+    /** The spec's rule, on by default: reminders until the client replies, accepts, declines or says STOP. */
+    on: boolean;
+    /** Days after sending. Blank = the spec's 1, 3, 7, 14 and 30. */
+    days: number[];
+    /** A Meta-approved utility template for a reminder outside the 24-hour window: {{1}} name, {{2}} the quote's link. */
+    waTemplate: string;
+    waLanguage: string;
+    /** The client's deal moves to `sentStageId` when a quote goes out and `wonStageId` when it is accepted. Blank = the Steel construction snapshot's, if installed. */
+    pipelineId: string; sentStageId: string; wonStageId: string;
+  };
 }
 
 /** The spec's stages (Feature Spec → Construction project tracker). Labels, not figures; the owner changes them. */
@@ -94,6 +107,7 @@ export const EMPTY_SETTINGS: ConstructionSettings = {
   limits: { minMarginPct: null, maxDiscountPct: null, autoSendCapPkr: null, blockedCities: [], allowedPresets: [] },
   payment: { bankName: '', accountTitle: '', accountNumber: '', iban: '', raastId: '', instructions: '', dueDays: null },
   site: { supervisorName: '', supervisorEmail: '', stages: [], stopWhenUnpaid: true, waTemplate: '', waLanguage: '' },
+  followUp: { on: true, days: [...DEFAULT_FOLLOWUP_DAYS], waTemplate: '', waLanguage: '', pipelineId: '', sentStageId: '', wonStageId: '' },
 };
 
 const str = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, n);
@@ -116,7 +130,7 @@ export const milestoneTotal = (ms: Milestone[]) => Math.round(ms.reduce((s, m) =
 export function cleanSettings(raw: unknown): ConstructionSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, Record<string, unknown>>;
   const c = r.company ?? {}, e = r.engineer ?? {}, v = r.reviewer ?? {}, t = r.tax ?? {}, q = r.quote ?? {}, l = r.limits ?? {};
-  const p = r.payment ?? {}, st = r.site ?? {};
+  const p = r.payment ?? {}, st = r.site ?? {}, fu = r.followUp ?? {};
   const days = numOrNull(q.validityDays, 1, 365);
   const due = numOrNull(p.dueDays, 0, 180);
   return {
@@ -150,6 +164,12 @@ export function cleanSettings(raw: unknown): ConstructionSettings {
       stages: (Array.isArray(st.stages) ? st.stages : []).map(x => str(x, 80)).filter(Boolean).slice(0, 30),
       stopWhenUnpaid: st.stopWhenUnpaid !== false,
       waTemplate: str(st.waTemplate, 120), waLanguage: str(st.waLanguage, 20),
+    },
+    followUp: {
+      on: fu.on !== false,
+      days: cleanDays(fu.days),
+      waTemplate: str(fu.waTemplate, 120), waLanguage: str(fu.waLanguage, 20),
+      pipelineId: str(fu.pipelineId, 80), sentStageId: str(fu.sentStageId, 80), wonStageId: str(fu.wonStageId, 80),
     },
   };
 }

@@ -34,6 +34,7 @@
     "test:sitework": "npx --yes tsx test/sitework.test.mts",
     "test:projects": "node test/projects.e2e.mjs",
     "test:construction": "node test/construction.e2e.mjs",
+    "test:followups": "node test/followups.e2e.mjs",
     "test:whatsapp": "node test/whatsapp.e2e.mjs",
     "test:rcm": "npx --yes tsx test/rcm.test.mts",
     "test:rcme2e": "node test/rcm.e2e.mjs",

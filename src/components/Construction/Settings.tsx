@@ -13,17 +13,20 @@ import { Loader, Plus, Save, Trash2 } from 'lucide-react';
 import { DEFAULT_STAGES, EMPTY_SETTINGS, milestoneTotal, type ConstructionSettings } from '../../../worker/src/lib/construction';
 import { PRESETS } from '../../../worker/src/lib/estimating';
 import { BAD, MUTED, OK, box, btn, call, grid, input, label, primary } from './ui';
+import { useApp } from '../../context/AppContext';
+import { SNAPSHOT_PIPELINE } from '../../../worker/src/lib/quoteFollowup';
 
 type Num = number | null | string;
 /* Numbers are held as typed, so a half-typed "1." is not snapped to 1. */
-type Form = Omit<ConstructionSettings, 'tax' | 'quote' | 'limits' | 'payment' | 'site'> & {
+type Form = Omit<ConstructionSettings, 'tax' | 'quote' | 'limits' | 'payment' | 'site' | 'followUp'> & {
+  followUp: Omit<ConstructionSettings['followUp'], 'days'> & { days: string };
   payment: Omit<ConstructionSettings['payment'], 'dueDays'> & { dueDays: Num };
   site: Omit<ConstructionSettings['site'], 'stages'> & { stages: string };
   tax: { supplyPct: Num; servicePct: Num; serviceProvince: string };
   quote: Omit<ConstructionSettings['quote'], 'defaultMarginPct' | 'validityDays' | 'milestones'> & { defaultMarginPct: Num; validityDays: Num; milestones: { label: string; pct: Num }[] };
   limits: Omit<ConstructionSettings['limits'], 'minMarginPct' | 'maxDiscountPct' | 'autoSendCapPkr' | 'blockedCities'> & { minMarginPct: Num; maxDiscountPct: Num; autoSendCapPkr: Num; blockedCities: string };
 };
-const toForm = (s: ConstructionSettings): Form => ({ ...s, limits: { ...s.limits, blockedCities: s.limits.blockedCities.join(', ') }, site: { ...s.site, stages: s.site.stages.join('\n') } });
+const toForm = (s: ConstructionSettings): Form => ({ ...s, limits: { ...s.limits, blockedCities: s.limits.blockedCities.join(', ') }, site: { ...s.site, stages: s.site.stages.join('\n') }, followUp: { ...s.followUp, days: s.followUp.days.join(', ') } });
 const numText = (v: Num) => (v === null || v === undefined ? '' : String(v));
 
 export default function ConstructionSettingsPanel({ readOnly }: { readOnly: boolean }) {
@@ -31,6 +34,7 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
   const [saved, setSaved] = useState('');
   const [busy, setBusy] = useState(false);
+  const { pipelines } = useApp();
 
   useEffect(() => {
     void call<{ settings: ConstructionSettings }>('design-jobs', 'settings_get').then(r => {
@@ -42,7 +46,7 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
   const set = <K extends keyof Form>(k: K, patch: Partial<Form[K]>) => { setF({ ...f, [k]: { ...f[k], ...patch } }); setSaved(''); };
   const save = async () => {
     setBusy(true); setError(null); setSaved('');
-    const settings = { ...f, limits: { ...f.limits, blockedCities: f.limits.blockedCities.split(',').map(s => s.trim()).filter(Boolean) }, site: { ...f.site, stages: f.site.stages.split('\n').map(s => s.trim()).filter(Boolean) } };
+    const settings = { ...f, limits: { ...f.limits, blockedCities: f.limits.blockedCities.split(',').map(s => s.trim()).filter(Boolean) }, site: { ...f.site, stages: f.site.stages.split('\n').map(s => s.trim()).filter(Boolean) }, followUp: { ...f.followUp, days: f.followUp.days } };
     const r = await call<{ settings: ConstructionSettings }>('design-jobs', 'settings_save', { settings });
     setBusy(false);
     if (r.success) { setF(toForm(r.settings)); setSaved('Saved.'); } else setError({ field: r.field || '', message: r.error || 'Not saved.' });
@@ -200,6 +204,37 @@ export default function ConstructionSettingsPanel({ readOnly }: { readOnly: bool
           {text('cs.siteTemplate', 'WhatsApp update template', f.site.waTemplate, v => set('site', { waTemplate: v }), { hint: 'A Meta-approved utility template for updates more than 24 hours after the client last wrote: {{1}} their first name, {{2}} their project page link.' })}
           {text('cs.siteTemplateLang', 'Template language code', f.site.waLanguage, v => set('site', { waLanguage: v }), { placeholder: 'en' })}
         </div>
+      </section>
+
+      <section style={{ ...box, display: 'grid', gap: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>Follow-ups</h2>
+        <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>After a quote is sent, the client is reminded by email and WhatsApp on these days until they accept, decline, reply, ask a question on the quote’s page or say STOP. A reply to a mailbox the app does not read cannot be seen — press <em>Stop reminders</em> on the quote when they answer that way.</p>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13 }}>
+          <input type="checkbox" data-field="cs.followOn" checked={f.followUp.on} disabled={readOnly} onChange={e => set('followUp', { on: e.target.checked })} />
+          <span>Send follow-up reminders</span>
+        </label>
+        <div style={grid(220)}>
+          {text('cs.followDays', 'On these days after sending', f.followUp.days, v => set('followUp', { days: v }), { placeholder: '1, 3, 7, 14, 30', hint: 'Whole days, up to 90. Blank: 1, 3, 7, 14 and 30.' })}
+          {text('cs.followTemplate', 'WhatsApp reminder template', f.followUp.waTemplate, v => set('followUp', { waTemplate: v }), { hint: 'A Meta-approved utility template for reminders more than 24 hours after the client last wrote: {{1}} their first name, {{2}} the quote’s link.' })}
+          {text('cs.followTemplateLang', 'Template language code', f.followUp.waLanguage, v => set('followUp', { waLanguage: v }), { placeholder: 'en' })}
+        </div>
+        <div style={grid(220)}>
+          <label style={label}>The client’s deal is on
+            <select data-field="cs.followPipeline" style={input} value={f.followUp.pipelineId} disabled={readOnly} onChange={e => set('followUp', { pipelineId: e.target.value, sentStageId: '', wonStageId: '' })}>
+              <option value="">{pipelines.some(p => p.id === SNAPSHOT_PIPELINE) ? 'Steel construction (installed)' : 'Steel construction — not installed, nothing moves'}</option>
+              {pipelines.filter(p => p.id !== SNAPSHOT_PIPELINE).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          {f.followUp.pipelineId && (['sentStageId', 'wonStageId'] as const).map(k => (
+            <label key={k} style={label}>{k === 'sentStageId' ? 'When a quote is sent, move it to' : 'When the client accepts, move it to (and mark won)'}
+              <select data-field={`cs.${k}`} style={input} value={f.followUp[k]} disabled={readOnly} onChange={e => set('followUp', { [k]: e.target.value })}>
+                <option value="">Do not move it</option>
+                {(pipelines.find(p => p.id === f.followUp.pipelineId)?.stages ?? []).map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        {!f.followUp.pipelineId && <span style={{ fontSize: 11.5, color: MUTED }}>With the Steel construction pipeline the deal moves to <em>Quote sent</em>, then <em>Won</em> on acceptance — forward only, never back from a later stage.</span>}
       </section>
 
       {!readOnly && (

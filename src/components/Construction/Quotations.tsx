@@ -30,6 +30,8 @@ interface QuoteSummary {
   validUntil: string; expired: boolean; accepted: { name: string; at: string; ip: string } | null; createdAt: string; updatedAt: string;
 }
 interface QuoteFull extends QuoteSummary { internal: InternalFigures; figures: ClientFigures; terms: QuoteTerms; linkPath: string }
+/** The reminder plan as the server sees it (routes/quoteFollowups.ts). `next` is a time, 'off', or ''. */
+interface FollowUp { sent: number; of: number; days: number[]; stopped: string; next: string }
 interface Who { settings: ConstructionSettings; canEdit: boolean; isReviewer: boolean }
 interface JobLite { id: string; title: string; clientName: string; status: string; preset: string }
 interface JobFull { job: JobLite & { clientPhone: string; clientEmail: string; approved: Estimate | null; engineerName: string; drawingVersion: number }; estimate: { inputs: { city?: string } } | null }
@@ -222,21 +224,22 @@ function QuoteDetail({ id, who, onBack, onEdit, onChanged, onOpen }: { id: strin
   const navigate = useNavigate();
   const [q, setQ] = useState<QuoteFull | null>(null);
   const [events, setEvents] = useState<{ kind: string; detail: string; byWho: string; at: string }[]>([]);
+  const [fu, setFu] = useState<FollowUp | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [outcome, setOutcome] = useState('');
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await call<{ quote: QuoteFull; events: typeof events }>('quotes', 'get', { id });
-    if (r.success) { setQ(r.quote); setEvents(r.events); } else setError(r.error || 'Could not open the quote.');
+    const r = await call<{ quote: QuoteFull; events: typeof events; followUp: FollowUp }>('quotes', 'get', { id });
+    if (r.success) { setQ(r.quote); setEvents(r.events); setFu(r.followUp ?? null); } else setError(r.error || 'Could not open the quote.');
   }, [id]);
   useEffect(() => { void load(); }, [load]);
   if (!q) return error ? <div role="alert" style={{ ...box, color: BAD, fontSize: 13 }}>{error}</div> : <div style={{ ...box, color: MUTED, fontSize: 13 }}><Loader size={14} className="spin" /> Opening…</div>;
 
-  const act = async (action: string) => {
+  const act = async (action: string, extra: Record<string, unknown> = {}) => {
     setBusy(action); setError(''); setOutcome('');
-    const r = await call<{ status?: string; held?: string[]; channels?: { email: string; whatsapp: string } }>('quotes', action, { id });
+    const r = await call<{ status?: string; held?: string[]; channels?: { email: string; whatsapp: string } }>('quotes', action, { id, ...extra });
     setBusy('');
     if (!r.success) { setError(r.error || 'That did not work.'); return; }
     if (r.channels) setOutcome(r.status === 'held' ? `Held for approval. Reviewer: ${r.channels.email}; ${r.channels.whatsapp}.` : `Email: ${r.channels.email}. WhatsApp: ${r.channels.whatsapp}.`);
@@ -262,6 +265,17 @@ function QuoteDetail({ id, who, onBack, onEdit, onChanged, onOpen }: { id: strin
         {q.status === 'superseded' && <div role="status" style={{ fontSize: 13, color: MUTED }}>A newer version replaced this one. The client’s link shows the newest version sent.</div>}
         {q.expired && <div role="status" style={{ fontSize: 13, color: BAD }}>Expired on {day(q.validUntil)} — the client can no longer accept it. Make a new version to send a fresh price.</div>}
         {q.accepted && <div role="status" style={{ fontSize: 13, color: OK }}><strong>Accepted</strong> by {q.accepted.name} on {new Date(q.accepted.at).toLocaleString()}{q.accepted.ip ? ` from ${q.accepted.ip}` : ''}.</div>}
+        {fu && q.status === 'sent' && (
+          <div role="status" style={{ fontSize: 12.5, color: '#334155', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>
+              <strong>Reminders</strong> (days {fu.days.join(', ')}): {fu.sent} of {fu.of} sent.{' '}
+              {fu.stopped ? `Stopped: ${fu.stopped}.` : fu.next === 'off' ? 'Switched off in Construction settings → Follow-ups.' : fu.next ? `Next ${new Date(fu.next).toLocaleString()}.` : ''}
+            </span>
+            {who.canEdit && !fu.stopped && fu.next && fu.next !== 'off' && (
+              <button type="button" style={btn} disabled={!!busy} onClick={() => { const reason = window.prompt('Stop the reminders? Say why, e.g. "They replied by email" (optional).'); if (reason !== null) void act('followup_stop', { reason }); }}>Stop reminders</button>
+            )}
+          </div>
+        )}
         {outcome && <div role="status" style={{ fontSize: 13, color: '#334155' }}>{outcome}</div>}
         {error && <div role="alert" style={{ fontSize: 13, color: BAD }}>{error}</div>}
 
