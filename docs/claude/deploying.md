@@ -63,8 +63,16 @@ promotion will refuse until you have merged it back into `staging`.
 
 **testing.protectedcentral.com is locked** (since 2026-10-26,
 `lib/stagingGate.ts`): every request to the staging Worker — page, static file
-or API — needs HTTP Basic credentials first, then a 30-day `pc_gate` cookie
-stands in for them. Staging sets `assets.run_worker_first: true` so the lock
+or API — needs the testing username and password first, then a 30-day
+`pc_gate` cookie stands in for them. Since 2026-12-14 a browser opening a page
+gets the lock's own sign-in page (plain HTML served by the lock, no script,
+still a 401) that posts to `/__gate` — not the browser's Basic pop-up, which
+a cloud browser cannot answer; nothing sends `WWW-Authenticate` any more. The
+form takes 10 tries per address in 15 minutes, only from the testing site's
+own page, and goes back only to a path on that site. A script can still send
+Basic credentials up front (`curl -u user:password`; Playwright's
+`httpCredentials` waits for a challenge that no longer comes, so set an
+`Authorization` header instead). Staging sets `assets.run_worker_first: true` so the lock
 covers the bundle too; live keeps its short list and has no lock. Only a hash
 is committed (`STAGING_GATE_HASH`); the owner's `STAGING_GATE` secret
 (`user:password`) overrides it. `robots.txt` answers `Disallow: /`, every

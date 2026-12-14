@@ -10,15 +10,22 @@
  * anybody with the address still saw everything. A lock answers both: a crawler
  * gets a 401 (never indexed) and a person needs the password.
  *
- * ── Why HTTP Basic, and a cookie after it ──
+ * ── A page of its own, and a cookie after it ──
  *
- * Basic is what a browser understands with no page of ours involved — the lock
- * cannot be broken by a bundle that fails to load, because it runs before the
- * bundle is served (staging sets `run_worker_first: true` in wrangler.jsonc;
- * the live Worker does not, so static files there never reach this code). After
- * the first correct answer a cookie stands in for it, so a phone does not ask
- * again after every browser restart and a WebSocket or beacon that would not
- * repeat the Authorization header still gets through.
+ * The lock runs before the bundle is served (staging sets
+ * `run_worker_first: true` in wrangler.jsonc; the live Worker does not, so
+ * static files there never reach this code), so it cannot be broken by a
+ * bundle that fails to load. It used to be HTTP Basic: the browser's own
+ * pop-up. Since 2026-12-14 (owner: the cloud-browser test session's browser
+ * cannot answer that pop-up, so the docked Protron could not be tested) a
+ * page navigation gets a small sign-in page of the lock's own, served from
+ * here — plain HTML, no bundle, no script — that posts to `/__gate`. Nothing
+ * answers with `WWW-Authenticate` any more, so no browser shows the pop-up; a
+ * script may still send Basic credentials up front (`curl -u`), checked the
+ * same way. After the first correct answer a cookie stands in for it, so a
+ * phone does not ask again after every browser restart and a WebSocket or
+ * beacon still gets through. The form takes 10 tries per address in 15
+ * minutes, and only from the testing site's own page.
  *
  * ── Where the password lives ──
  *
@@ -48,8 +55,8 @@
  * email button's HMAC or that one report's key (routes/problemFix.ts).
  */
 import type { Env } from './db';
+import { rateLimit } from './rateLimit';
 
-const REALM = 'Protected Central testing site';
 const COOKIE = 'pc_gate';
 
 const enc = new TextEncoder();
@@ -109,18 +116,87 @@ export async function stagingGate(req: Request, env: Env, url: URL): Promise<{ s
     let pair = '';
     try { pair = new TextDecoder().decode(Uint8Array.from(atob(auth.replace(/^Basic\s+/i, '').trim()), c => c.charCodeAt(0))); } catch { pair = ''; }
     const key = pair ? await keyFor(pair) : '';
-    if (key && same(await sha256Hex(key), want)) {
-      return { setCookie: `${COOKIE}=${key}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` };
-    }
+    if (key && same(await sha256Hex(key), want)) return { setCookie: gateCookie(key) };
   }
-  return { stop: refuse('This is a private testing site. Sign in with the testing username and password.') };
+
+  /* The lock's own sign-in page posts here. */
+  if (url.pathname === GATE_PATH && req.method === 'POST') return { stop: await answerForm(req, env, want) };
+  return { stop: wantsPage(req, url) ? signInPage(nextOf(`${url.pathname}${url.search}`), '') : refuse('This is a private testing site. Open it in a browser and sign in to its lock first.') };
 }
 
+const GATE_PATH = '/__gate';
+const gateCookie = (key: string) => `${COOKIE}=${key}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax`;
+
+/** A person opening a page (not a script, a file or an API call): they get the sign-in page. */
+function wantsPage(req: Request, url: URL): boolean {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (url.pathname.startsWith('/api/') || /\.[a-z0-9]{1,8}$/i.test(url.pathname)) return false;
+  const mode = req.headers.get('Sec-Fetch-Mode');
+  return mode ? mode === 'navigate' : /text\/html/.test(req.headers.get('Accept') ?? '');
+}
+
+/** Where to go after signing in: a path on this site only — never "//elsewhere" or a full address. Pure — tested. */
+export function nextOf(raw: string): string {
+  const n = String(raw ?? '').slice(0, 500);
+  return /^\/(?![\/\\])[^\s]*$/.test(n) && !n.startsWith(GATE_PATH) ? n : '/';
+}
+
+async function answerForm(req: Request, env: Env, want: string): Promise<Response> {
+  /* From this site's own page only: a form on another site cannot try passwords through a visitor's browser. */
+  const origin = req.headers.get('Origin');
+  const site = req.headers.get('Sec-Fetch-Site');
+  let fromHere = site ? site === 'same-origin' : true;
+  if (origin) { try { fromHere = fromHere && new URL(origin).host === new URL(req.url).host; } catch { fromHere = false; } }
+  if (!fromHere) return refuse('This sign-in must come from the testing site itself.');
+
+  let form: FormData | null = null;
+  try { form = await req.formData(); } catch { form = null; }
+  const user = String(form?.get('user') ?? '').trim().slice(0, 200);
+  const password = String(form?.get('password') ?? '').slice(0, 500);
+  const next = nextOf(String(form?.get('next') ?? '/'));
+
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const lim = await rateLimit(env, { what: 'staging-gate', who: ip, max: 10, windowSeconds: 900 });
+  if (!lim.allowed) return signInPage(next, `Too many tries. Wait ${Math.max(1, Math.ceil(lim.retryAfter / 60))} minutes and try again.`, 429);
+
+  const key = user && password ? await keyFor(`${user}:${password}`) : '';
+  if (!key || !same(await sha256Hex(key), want)) return signInPage(next, 'That username and password are not right.');
+  return new Response(null, {
+    status: 303,
+    headers: { Location: next, 'Set-Cookie': gateCookie(key), 'Cache-Control': 'no-store', 'X-Robots-Tag': NOINDEX },
+  });
+}
+
+const esc = (t: string) => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** The lock's sign-in page: no script, no outside files, nothing from the app. Still a 401, so nothing indexes it. */
+function signInPage(next: string, error: string, status = 401): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Private testing site</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f7;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#17191c;padding:16px;box-sizing:border-box}
+main{width:100%;max-width:360px;background:#fff;border:1px solid #e6e9f0;border-radius:16px;padding:24px;box-sizing:border-box}
+h1{font-size:19px;margin:0 0 6px}p{margin:0 0 16px;color:#64748b;font-size:13.5px}label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d6dae3;border-radius:10px;font:inherit}
+button{margin-top:18px;width:100%;padding:11px;border:0;border-radius:10px;background:#17191c;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.err{color:#b42318;margin:0 0 4px;font-size:13.5px}</style></head>
+<body><main><h1>Private testing site</h1><p>This is Protected Central's testing site. Enter the testing username and password to go on.</p>
+${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<form method="post" action="${GATE_PATH}"><input type="hidden" name="next" value="${esc(next)}">
+<label for="user">Username</label><input id="user" name="user" autocomplete="username" required autofocus>
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button type="submit">Open the testing site</button></form></main></body></html>`;
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': NOINDEX, 'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    },
+  });
+}
+
+/* No WWW-Authenticate: it is what makes a browser show its pop-up, which the sign-in page replaces. */
 function refuse(text: string): Response {
   return new Response(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Private</title><p style="font:16px system-ui;margin:3em auto;max-width:32em">${text}</p>`, {
     status: 401,
     headers: {
-      'WWW-Authenticate': `Basic realm="${REALM}", charset="UTF-8"`,
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Robots-Tag': NOINDEX,

@@ -6,7 +6,7 @@
  * invisible in a typecheck — an open testing site looks exactly like a working one.
  */
 import { createHash } from 'node:crypto';
-import { markGated, stagingGate } from '../worker/src/lib/stagingGate.ts';
+import { markGated, nextOf, stagingGate } from '../worker/src/lib/stagingGate.ts';
 
 const out: string[] = [];
 const ok = (n: string, p: boolean, d = '') => out.push(`${p ? 'PASS' : 'FAIL'}  ${n}${p ? '' : ` — ${d}`}`);
@@ -23,7 +23,7 @@ const basic = (pair: string) => ({ Authorization: `Basic ${Buffer.from(pair).toS
 ok('live has no lock', (await run(live, '/')) === null);
 
 const anon = await run(env, '/');
-ok('a stranger is refused with a password prompt', !!anon && 'stop' in anon && anon.stop.status === 401 && /^Basic /.test(anon.stop.headers.get('WWW-Authenticate') ?? ''));
+ok('a stranger is refused (401)', !!anon && 'stop' in anon && anon.stop.status === 401);
 ok('the refusal is not for indexing', !!anon && 'stop' in anon && /noindex/.test(anon.stop.headers.get('X-Robots-Tag') ?? ''));
 const asset = await run(env, '/assets/index-abc.js');
 ok('static files are locked too', !!asset && 'stop' in asset);
@@ -70,6 +70,36 @@ ok('…and changing it signs old browsers out of the lock', !!oldCookie && 'stop
 
 const broken = await run({ STAGING_GATE_HASH: 'not-a-hash' } as never, '/', basic(PAIR));
 ok('a broken setting stays shut rather than open', !!broken && 'stop' in broken);
+
+/* The lock's own sign-in page (2026-12-14): it replaces the browser's pop-up. */
+const nav = { 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html' };
+const page = await run(env, '/settings?tab=sms', nav);
+const pageHtml = page && 'stop' in page ? await page.stop.text() : '';
+ok('a person opening a page gets the sign-in page, still a 401', !!page && 'stop' in page && page.stop.status === 401 && /<form method="post" action="\/__gate">/.test(pageHtml));
+ok('…which remembers where they were going', /name="next" value="\/settings\?tab=sms"/.test(pageHtml));
+ok('…with no script and no outside files', !/<script/i.test(pageHtml) && /default-src 'none'/.test(page && 'stop' in page ? page.stop.headers.get('Content-Security-Policy') ?? '' : ''));
+ok('nothing asks for the browser\'s pop-up any more', [anon, asset, api, page].every(r => !!r && 'stop' in r && !r.stop.headers.get('WWW-Authenticate')));
+ok('a file or an API call gets a plain refusal, not the page', !!api && 'stop' in api && !/<form/.test(await api.stop.text()));
+
+const post = (fields: Record<string, string>, headers: Record<string, string> = { 'Sec-Fetch-Site': 'same-origin', Origin: 'https://testing.protectedcentral.com' }, e: never = env) => {
+  const u = 'https://testing.protectedcentral.com/__gate';
+  return stagingGate(new Request(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() }), e, new URL(u));
+};
+const [user, pw] = [PAIR.slice(0, PAIR.indexOf(':')), PAIR.slice(PAIR.indexOf(':') + 1)];
+const bad = await post({ user, password: 'wrong', next: '/contacts' });
+const badHtml = bad && 'stop' in bad ? await bad.stop.text() : '';
+ok('the form: a wrong password shows the page again and says so, no cookie', !!bad && 'stop' in bad && bad.stop.status === 401 && /not right/.test(badHtml) && !bad.stop.headers.get('Set-Cookie'));
+const good = await post({ user, password: pw, next: '/contacts?x=1' });
+const goodCookie = good && 'stop' in good ? good.stop.headers.get('Set-Cookie') ?? '' : '';
+ok('the form: the right username and password go on to where they were going', !!good && 'stop' in good && good.stop.status === 303 && good.stop.headers.get('Location') === '/contacts?x=1');
+ok('…with the same 30-day pc_gate cookie as before', goodCookie.split(';')[0] === cookie && /Max-Age=2592000/.test(goodCookie) && /HttpOnly/.test(goodCookie) && /Secure/.test(goodCookie));
+const away = await post({ user, password: pw, next: '//evil.example/x' });
+ok('…and never to another site', !!away && 'stop' in away && away.stop.headers.get('Location') === '/');
+const foreign = await post({ user, password: pw }, { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://evil.example' });
+ok('a form on another site cannot sign in through a visitor\'s browser', !!foreign && 'stop' in foreign && foreign.stop.status === 401 && !foreign.stop.headers.get('Set-Cookie'));
+const viaSecret = await post({ user: 'owner', password: 'new-password-here' }, undefined, secret);
+ok('the owner\'s secret works through the form too', !!viaSecret && 'stop' in viaSecret && viaSecret.stop.status === 303);
+ok('next: only a path on this site', nextOf('/a?b=1') === '/a?b=1' && nextOf('https://evil.example') === '/' && nextOf('//evil.example') === '/' && nextOf('/\\evil.example') === '/' && nextOf('/__gate') === '/');
 
 const marked = markGated(new Response('hi', { headers: { 'Content-Type': 'text/plain' } }), 'pc_gate=x; Path=/');
 ok('every answer behind the lock says noindex', /noindex/.test(marked.headers.get('X-Robots-Tag') ?? '') && marked.headers.get('Set-Cookie') === 'pc_gate=x; Path=/');
