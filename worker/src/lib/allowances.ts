@@ -800,6 +800,10 @@ export interface StaffRole extends AddOnPrice {
   /** The interview: one sample task, done in the workspace's own brand before paying. */
   interview: string;
   allowance: StaffAllowance[];
+  /** Working hours a month included in the salary: the AI work this staff
+   *  member does (tasks, goals, talk, weekly ideas) is measured against it in
+   *  STAFF_WORK_MINUTES. Past it, the customer is asked to buy overtime. */
+  hours: number;
   /** Managers only: how many staff one can oversee. */
   oversees?: number;
   /** Where its work is finished in the app, for "Open in …"; null when the
@@ -807,36 +811,36 @@ export interface StaffRole extends AddOnPrice {
   module: { path: string; label: string } | null;
 }
 export const STAFF_ROLES: StaffRole[] = [
-  { id: 'manager', title: 'Manager', usdCents: 1_500, pkr: 2_999, oversees: 6, allowance: [],
+  { id: 'manager', title: 'Manager', usdCents: 1_500, pkr: 2_999, oversees: 6, allowance: [], hours: 40,
     does: 'Turns your goals into tasks for the staff, sends a morning summary at 9 AM and raises problems early.',
     interview: 'Write a one-week plan for this business: three goals and the first task for each kind of staff member.',
     module: { path: '/autopilot', label: 'AI Autopilot' } },
-  { id: 'receptionist', title: 'Receptionist', usdCents: 500, pkr: 999,
-    allowance: [{ unit: 'replies', label: 'replies', amount: 500, meter: 'ai_requests' }],
+  { id: 'receptionist', title: 'Receptionist', usdCents: 500, pkr: 999, hours: 50,
+    allowance: [{ unit: 'replies', label: 'replies', amount: 500, meter: null }],
     does: 'Drafts replies to chat and inbox messages for you to approve.',
     interview: 'Draft a friendly reply to a new enquiry asking what this business offers and how to get started.',
     module: { path: '/conversations', label: 'Unified Inbox' } },
-  { id: 'email_marketer', title: 'Email marketer', usdCents: 500, pkr: 999,
+  { id: 'email_marketer', title: 'Email marketer', usdCents: 500, pkr: 999, hours: 40,
     allowance: [{ unit: 'emails', label: 'AI emails', amount: 1_000, meter: 'ai_emails' }],
     does: 'Writes follow-ups and campaign emails; nothing is sent until you approve it.',
     interview: 'Write a short follow-up email to someone who enquired last week and has not replied.',
     module: { path: '/marketing', label: 'Email campaigns' } },
-  { id: 'social_manager', title: 'Social media manager', usdCents: 500, pkr: 999,
+  { id: 'social_manager', title: 'Social media manager', usdCents: 500, pkr: 999, hours: 20,
     allowance: [{ unit: 'posts', label: 'posts', amount: 60, meter: 'social_posts' }],
     does: 'Plans and writes social posts in your brand for you to approve.',
     interview: 'Write three social media posts for this business for the coming week.',
     module: { path: '/social-creator', label: 'Graphics Designer & Editor' } },
-  { id: 'accounts', title: 'Accounts and invoicing', usdCents: 500, pkr: 999,
+  { id: 'accounts', title: 'Accounts and invoicing', usdCents: 500, pkr: 999, hours: 30,
     allowance: [{ unit: 'invoices', label: 'invoices and reminders', amount: 200, meter: null }],
     does: 'Drafts invoices and polite payment reminders; nothing goes out without your OK.',
     interview: 'Write a polite reminder for an invoice that is seven days overdue.',
     module: null },
-  { id: 'designer', title: 'Graphics designer', usdCents: 2_000, pkr: 3_999,
+  { id: 'designer', title: 'Graphics designer', usdCents: 2_000, pkr: 3_999, hours: 40,
     allowance: [{ unit: 'designs', label: 'designs', amount: 100, meter: null }],
     does: 'Briefs and words designs (posters, ads, social graphics) in your brand, ready for the Graphics Designer.',
     interview: 'Write the brief and the words for one poster advertising this business’s main service.',
     module: { path: '/social-creator', label: 'Graphics Designer & Editor' } },
-  { id: 'video_editor', title: 'Video editor', usdCents: 2_500, pkr: 4_999,
+  { id: 'video_editor', title: 'Video editor', usdCents: 2_500, pkr: 4_999, hours: 40,
     allowance: [
       { unit: 'shorts', label: 'AI Shorts', amount: 30, meter: 'ai_shorts' },
       { unit: 'render_min', label: 'render minutes', amount: 120, meter: 'render_minutes' },
@@ -853,6 +857,35 @@ export const CALLER_PLANS: CallerPlan[] = [
   { id: 'caller_300', name: 'Caller 300', minutes: 300, usdCents: 3_500, pkr: 6_999 },
   { id: 'caller_1000', name: 'Caller 1,000', minutes: 1_000, usdCents: 9_900, pkr: 19_999 },
 ];
+
+/**
+ * Working hours: what each piece of a staff member's AI work takes from the
+ * hours in their salary (StaffRole.hours). A fixed time per kind of work, not
+ * a token count, so the customer can see in advance what a month holds ("a
+ * task is 6 minutes"). Each is one AI call on the operator's key.
+ *
+ * Staff work is paid for by the salary, so it does not also spend the
+ * workspace's AI credits (`ai_requests`) — the owner's decision of
+ * 2026-12-16. The interview, before anyone is hired, still does.
+ */
+export type StaffWork = 'task' | 'goal' | 'talk' | 'ideas';
+export const STAFF_WORK_MINUTES: Record<StaffWork, number> = { task: 6, goal: 6, talk: 1, ideas: 6 };
+
+/**
+ * Overtime: extra working hours for one staff member, bought when their
+ * month's hours are used up. Good to the end of the calendar month they are
+ * paid in (hours, like allowances, count per calendar month); a one-off
+ * charge on its own bill, never recurring. The customer is asked — nothing
+ * is bought for them.
+ */
+export type OvertimePackId = 'ot_10' | 'ot_25' | 'ot_60';
+export interface OvertimePack extends AddOnPrice { id: OvertimePackId; hours: number }
+export const OVERTIME_PACKS: OvertimePack[] = [
+  { id: 'ot_10', hours: 10, usdCents: 200, pkr: 499 },
+  { id: 'ot_25', hours: 25, usdCents: 400, pkr: 999 },
+  { id: 'ot_60', hours: 60, usdCents: 800, pkr: 1_999 },
+];
+export const overtimePack = (id: string): OvertimePack | undefined => OVERTIME_PACKS.find(p => p.id === id);
 
 /** The 7-day trial's office: a free small office with one manager and two other staff. */
 export const OFFICE_TRIAL = { office: 'small' as OfficePlanId, managers: 1, staff: 2 };

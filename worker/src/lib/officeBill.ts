@@ -25,12 +25,14 @@
  * the bill says so.
  */
 import {
-  addOnPrice, callerPlan, officePlan, staffRole, type Interval, type OfficeCurrency,
+  addOnPrice, callerPlan, officePlan, staffRole, type Interval, type OfficeCurrency, type OvertimePack,
 } from './allowances';
 
-export interface BillLine { kind: 'office' | 'caller' | 'staff'; ref: string; label: string; amount: number }
+/** `hours` only on an overtime line: what paying it adds to the staff member's month. */
+export interface BillLine { kind: 'office' | 'caller' | 'staff' | 'overtime'; ref: string; label: string; amount: number; hours?: number }
 export interface Period { start: string; end: string }
-export type BillKind = 'first' | 'change' | 'renewal';
+/** `overtime` is a one-off bill of its own, outside the monthly cycle (overtimeLine). */
+export type BillKind = 'first' | 'change' | 'renewal' | 'overtime';
 
 const DAY = 86_400_000;
 /** The month proration is measured against. A fixed 30 days, so the same
@@ -99,6 +101,18 @@ export function billLines(
   }
   return lines;
 }
+
+/**
+ * Overtime for one staff member: the pack's price, never prorated, good to the
+ * end of the calendar month it is paid in (`monthEnd`).
+ */
+export function overtimeLine(staff: { id: string; name: string }, pack: OvertimePack, currency: OfficeCurrency, monthEnd: string): BillLine {
+  const to = new Date(Date.parse(monthEnd) - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return { kind: 'overtime', ref: staff.id, label: `${staff.name} · ${pack.hours} overtime hours (to ${to})`, amount: addOnPrice(pack, currency), hours: pack.hours };
+}
+
+/** The end of the calendar month (UTC) — when hours, allowances and overtime start again. */
+export const monthEndOf = (now: Date) => firstOfNext(now).toISOString();
 
 export const billTotal = (lines: BillLine[]) => lines.reduce((n, l) => n + l.amount, 0);
 

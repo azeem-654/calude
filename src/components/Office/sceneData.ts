@@ -12,6 +12,8 @@ export interface SceneData {
   stats: { atWork: number; waiting: number; workspaces: number };
   doors: { name: string; sub: string; color: string; needs: number }[];
   desks: (SceneDesk | null)[];
+  /** Desk staff on this floor in all; the scene draws four at a time (`page`). */
+  deskCount: number; page: number;
   manager: { id: string; name: string; look: number; team: number; waiting: number; today: string; summary: string } | null;
   reception: { id: string; name: string; look: number } | null;
   board: { col: 'todo' | 'doing' | 'needs' | 'done'; title: string }[];
@@ -23,7 +25,12 @@ const col = (st: TaskStatus): SceneData['board'][number]['col'] =>
   st === 'queued' ? 'todo' : st === 'working' ? 'doing' : st === 'waiting' ? 'needs' : 'done';
 const initialsOf = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || 'PC';
 
-export function buildSceneData(st: OfficeState, opts: { brand: string; ownerName: string; activeId: string | null }): SceneData {
+/**
+ * The floor has four desks; with more desk staff the owner pages through them
+ * four at a time (`page`), each page drawn with its own people and screens —
+ * the same desks, never a made-up fifth.
+ */
+export function buildSceneData(st: OfficeState, opts: { brand: string; ownerName: string; activeId: string | null; page?: number }): SceneData {
   const staff = st.staff.filter(ON);
   /* The open door is the workspace you are in when it has staff, else the busiest one. */
   const counts = new Map<string, number>();
@@ -34,9 +41,20 @@ export function buildSceneData(st: OfficeState, opts: { brand: string; ownerName
 
   const deskStaff = floor.filter(s => s.role !== 'manager' && s.role !== 'receptionist')
     .sort((a, b) => (a.desk < 0 ? 99 : a.desk) - (b.desk < 0 ? 99 : b.desk));
-  const desks: (SceneDesk | null)[] = [null, null, null, null];
+  const pages = Math.max(1, Math.ceil(deskStaff.length / 4));
+  const page = Math.min(Math.max(0, opts.page ?? 0), pages - 1);
+  /* Page one keeps the desks people chose; later pages seat the rest in order. */
+  const firstPage: typeof deskStaff = [];
+  const rest: typeof deskStaff = [];
+  const taken = new Set<number>();
   for (const s of deskStaff) {
-    const want = s.desk >= 0 && s.desk < 4 && !desks[s.desk] ? s.desk : desks.findIndex(d => !d);
+    if (s.desk >= 0 && s.desk < 4 && !taken.has(s.desk)) { taken.add(s.desk); firstPage.push(s); } else rest.push(s);
+  }
+  while (firstPage.length < 4 && rest.length) firstPage.push(rest.shift()!);
+  const onPage = page === 0 ? firstPage : rest.slice((page - 1) * 4, page * 4);
+  const desks: (SceneDesk | null)[] = [null, null, null, null];
+  for (const s of onPage) {
+    const want = page === 0 && s.desk >= 0 && s.desk < 4 && !desks[s.desk] ? s.desk : desks.findIndex(d => !d);
     if (want < 0) break;
     desks[want] = {
       id: s.id, name: s.name, title: staffRole(s.role)?.title ?? s.role, color: ROLE_COLOR[s.role] ?? '#5b7fd6', look: s.look, status: s.status,
@@ -59,7 +77,7 @@ export function buildSceneData(st: OfficeState, opts: { brand: string; ownerName
   return {
     brand: opts.brand, initials: initialsOf(opts.brand), ownerName: opts.ownerName,
     stats: { atWork: staff.filter(s => s.status === 'working').length, waiting: staff.reduce((k, s) => k + s.waiting, 0), workspaces: Math.max(st.office.workspacesUsed, floorId ? 1 : 0) },
-    doors, desks,
+    doors, desks, deskCount: deskStaff.length, page,
     manager: m ? {
       id: m.id, name: m.name, look: m.look, team: team.length, waiting: team.reduce((k, s) => k + s.waiting, 0),
       today: team.find(s => s.task && (s.task.status === 'queued' || s.task.status === 'working'))?.task?.title ?? '', summary: '',

@@ -9,7 +9,9 @@
  *   pay                               card checkout (USD) or PayFast (PKR) for one bill
  *   pause / resume / fire / keep / swap_role / move / discard
  *   task / decide / goal / talk / messages
+ *   overtime                          the owner says yes to extra working hours for one staff member: a one-off bill
  *   payfast_get / payfast_save / payfast_check   the operator's own PayFast account (install owner)
+ *   wa_get / wa_save                  the operator's WhatsApp number and template for bill reminders (install owner)
  *
  * /api/office-payfast-webhook.php — PayFast's callback and the buyer's return
  * for office bills ("webhook" in the path lets PayFast through the testing
@@ -33,12 +35,12 @@ import { installSecret, nowIso, userFromToken, workspaceAccess, type Env, type S
 import { decryptSecret, encryptSecret } from '../lib/crypto';
 import { rateLimit } from '../lib/rateLimit';
 import {
-  CALLER_PLANS, FREE_OFFICE, OFFICE_PLANS, OFFICE_TRIAL, STAFF_ROLES, addOnPrice, callerPlan, officePlan, staffRole,
+  CALLER_PLANS, FREE_OFFICE, OFFICE_PLANS, OFFICE_TRIAL, OVERTIME_PACKS, STAFF_ROLES, STAFF_WORK_MINUTES, addOnPrice, callerPlan, officePlan, overtimePack, staffRole,
   type OfficeCurrency,
 } from '../lib/allowances';
 import {
-  ON_STAFF, applyBill, ensureOffice, interviewSample, loadOffice, managerPlan, modeOf, newId, notify, rollIfDue, runTask,
-  settleTrial, staffOf, staffReply, syncBills, workUsed, workspaceLimit,
+  OFFICE_WA_KIND, ON_STAFF, applyBill, ensureOffice, interviewSample, loadOffice, managerPlan, modeOf, newId, notify, officeWhatsApp, openOvertime,
+  overtimeHours, placeApproved, rollIfDue, runTask, settleTrial, staffOf, staffReply, syncBills, workUsed, workspaceLimit,
   type BillRow, type OfficeMode, type OfficeRow, type StaffRow, type TaskRow,
 } from '../lib/office';
 import {
@@ -82,6 +84,7 @@ async function stateFor(env: Env, user: SessionUser, accountId: string) {
   const bills = o ? await syncBills(env, o, mode) : [];
   const staff = await staffOf(env, subscriber, true);
   const used = await workUsed(env, staff.map(s => s.id));
+  const extra = await overtimeHours(env, staff.map(s => s.id));
   const ids = staff.map(s => s.id);
   const tasks = ids.length ? (await env.DB.prepare(
     `SELECT staff_id, title, status, created_at FROM crm_staff_tasks WHERE staff_id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at DESC LIMIT 200`,
@@ -97,7 +100,7 @@ async function stateFor(env: Env, user: SessionUser, accountId: string) {
       officePlan: o?.office_plan ?? '', callerPlan: o?.caller_plan ?? '', wantedOffice: o?.wanted_office ?? '', wantedCaller: o?.wanted_caller ?? '',
       nextOffice: o?.next_office ?? null, nextCaller: o?.next_caller ?? null, nextInterval: o?.next_interval ?? null,
       currency: o?.currency ?? 'USD', interval: o?.interval ?? 'month', timeZone: o?.time_zone ?? '',
-      periodStart: o?.period_start ?? null, periodEnd: o?.period_end ?? null,
+      periodStart: o?.period_start ?? null, periodEnd: o?.period_end ?? null, whatsapp: o?.whatsapp ?? '',
       workspaceLimit: workspaceLimit(o, mode),
       workspacesUsed: new Set(staff.filter(s => ON_STAFF.includes(s.status)).map(s => s.account_id)).size,
     },
@@ -107,6 +110,7 @@ async function stateFor(env: Env, user: SessionUser, accountId: string) {
         id: s.id, role: s.role, name: s.name, look: s.look, desk: s.desk, hours: s.hours, managerId: s.manager_id, status: s.status,
         trial: !!s.trial, accountId: s.account_id, paidThrough: s.paid_through, nextRole: s.next_role, leavesAt: s.leaves_at, sample: s.sample,
         used: used[s.id] ?? {},
+        workHours: { included: staffRole(s.role)?.hours ?? 0, extra: extra[s.id] ?? 0, usedMin: used[s.id]?.work_min ?? 0, unlimited: mode === 'owner' },
         task: mine.find(t => t.status === 'working' || t.status === 'queued') ?? mine[0] ?? null,
         waiting: mine.filter(t => t.status === 'waiting').length,
         recent: mine.slice(0, 6).map(t => ({ title: t.title, status: t.status })),
@@ -127,7 +131,7 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
   const origin = (env.APP_ORIGIN || new URL(req.url).origin).replace(/\/$/, '');
 
   if (action === 'catalogue') {
-    return json({ success: true, roles: STAFF_ROLES, offices: OFFICE_PLANS, callers: CALLER_PLANS, freeOffice: FREE_OFFICE, trial: OFFICE_TRIAL });
+    return json({ success: true, roles: STAFF_ROLES, offices: OFFICE_PLANS, callers: CALLER_PLANS, freeOffice: FREE_OFFICE, trial: OFFICE_TRIAL, overtime: OVERTIME_PACKS, workMinutes: STAFF_WORK_MINUTES });
   }
 
   const user = await userFromToken(env.DB, d.token as string | undefined);
@@ -138,6 +142,10 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
   if (action.startsWith('payfast_')) {
     if (!isInstallOwner(user)) return fail('Only the install owner sets how office bills are paid.', 403, { code: 'not_owner' });
     return platformPayFastAction(env, action, d, origin);
+  }
+  if (action === 'wa_get' || action === 'wa_save') {
+    if (!isInstallOwner(user)) return fail('Only the install owner sets how office bill reminders are sent.', 403, { code: 'not_owner' });
+    return officeWhatsAppAction(env, user, action, d);
   }
 
   const accountId = clip(d.accountId, 120);
@@ -256,11 +264,33 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
     /* The time zone comes from the browser, not a box: one the server does not know keeps the stored one. */
     let tz = d.timeZone === undefined ? o.time_zone : clip(d.timeZone, 60);
     if (tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = o.time_zone; } }
+    /* Their own number for bill reminders, given here by them: that is the consent. Blank turns it off. */
+    let wa = o.whatsapp;
+    if (d.whatsapp !== undefined) {
+      const given = clip(d.whatsapp, 30);
+      const digits = given.replace(/[\s().-]/g, '').replace(/^00/, '+');
+      if (given && !/^\+?\d{8,15}$/.test(digits)) return fail('Give the WhatsApp number with its country code, such as +92 300 1234567.', 200, { field: 'office.whatsapp' });
+      wa = digits;
+    }
     const inPeriod = !!o.period_end;
     /* Inside a period the interval changes at its end; before the first payment, at once. */
-    await env.DB.prepare('UPDATE crm_office SET currency = ?, time_zone = ?, interval = ?, next_interval = ?, updated_at = ? WHERE subscriber = ?')
-      .bind(cur, tz, inPeriod ? o.interval : ivl, inPeriod && ivl !== o.interval ? ivl : null, nowIso(), subscriber).run();
+    await env.DB.prepare('UPDATE crm_office SET currency = ?, time_zone = ?, interval = ?, next_interval = ?, whatsapp = ?, updated_at = ? WHERE subscriber = ?')
+      .bind(cur, tz, inPeriod ? o.interval : ivl, inPeriod && ivl !== o.interval ? ivl : null, wa, nowIso(), subscriber).run();
     return after();
+  }
+
+  if (action === 'overtime') {
+    if (!payer) return needPayer();
+    const s = await staffFor(d.staffId);
+    if (s instanceof Response) return s;
+    if (mode === 'owner') return fail('Your own staff have unlimited hours.', 200, { code: 'unlimited' });
+    if (mode !== 'paid') return fail('Overtime is for paid plans. Their hours start again on the 1st, or choose a plan on Plan & billing.', 200, { code: 'not_paid_plan' });
+    if (!['working', 'paused', 'leaving'].includes(s.status)) return fail(`${s.name} is not at work, so there is nothing to add hours to.`, 200, { field: 'overtime.pack' });
+    const pack = overtimePack(clip(d.pack, 10));
+    if (!pack) return fail('Choose how many hours to add.', 200, { field: 'overtime.pack' });
+    const o = await ensureOffice(env, subscriber, accountId);
+    const b = await openOvertime(env, o, s, pack);
+    return json({ success: true, billId: b.id, ...(await stateFor(env, user, accountId)) });
   }
 
   if (action === 'pay') {
@@ -367,7 +397,17 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
     if (!to) return fail('Approve or reject it.', 200);
     const r = await env.DB.prepare("UPDATE crm_staff_tasks SET status = ?, decided_at = ? WHERE id = ? AND status = 'waiting'").bind(to, nowIso(), t.id).run();
     if (!r.meta?.changes) return fail('That draft was already decided.', 200, { code: 'already' });
-    return json({ success: true, task: taskOut({ ...t, status: to, decided_at: nowIso() }) });
+    let placed = '';
+    if (to === 'approved') {
+      const s = await env.DB.prepare('SELECT * FROM crm_staff WHERE id = ?').bind(t.staff_id).first<StaffRow>();
+      /* The OK is recorded first; a draft that could not be put in its module stays here to copy, and says so. */
+      const where = s ? await placeApproved(env, t, s).catch(() => ({ label: 'Approved, but it could not be saved in its module — copy it from here.', route: '' })) : null;
+      if (where) {
+        placed = JSON.stringify(where);
+        await env.DB.prepare('UPDATE crm_staff_tasks SET placed = ? WHERE id = ?').bind(placed, t.id).run();
+      }
+    }
+    return json({ success: true, task: taskOut({ ...t, status: to, decided_at: nowIso(), placed }) });
   }
 
   if (action === 'goal') {
@@ -379,8 +419,8 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
     if (goal.length < 6) return fail('Say what you want to achieve.', 200, { field: 'goal.text' });
     const v = await rateLimit(env, { what: 'office-goal', who: subscriber, max: 20, windowSeconds: 3600 });
     if (!v.allowed) return fail('That is a lot of goals in an hour. Try again shortly.', 200, { code: 'rate_limited' });
-    const p = await managerPlan(env, m, goal);
-    if (!p.ok) return fail(p.error, 200, { field: 'goal.text' });
+    const p = await managerPlan(env, m, goal, mode);
+    if (!p.ok) return fail(p.error, 200, p.overtime ? { code: 'overtime' } : { field: 'goal.text' });
     const now = nowIso();
     for (const t of p.tasks) {
       await env.DB.prepare("INSERT INTO crm_staff_tasks (id, staff_id, subscriber, account_id, title, by_whom, status, created_at) VALUES (?, ?, ?, (SELECT account_id FROM crm_staff WHERE id = ?), ?, 'manager', 'queued', ?)")
@@ -399,8 +439,8 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
     if (!message) return fail('Say something.', 200, { field: 'talk.message' });
     const v = await rateLimit(env, { what: 'office-talk', who: subscriber, max: 40, windowSeconds: 600 });
     if (!v.allowed) return fail('Slow down a little — try again in a few minutes.', 200, { code: 'rate_limited' });
-    const r = await staffReply(env, s, message);
-    if (!r.ok) return fail(r.error, 200, { code: 'ai_failed' });
+    const r = await staffReply(env, s, message, mode);
+    if (!r.ok) return fail(r.error, 200, { code: r.overtime ? 'overtime' : 'ai_failed' });
     const now = nowIso();
     await env.DB.prepare("INSERT INTO crm_staff_messages (staff_id, subscriber, who, kind, body, created_at) VALUES (?, ?, 'owner', 'chat', ?, ?), (?, ?, 'staff', 'chat', ?, ?)")
       .bind(s.id, subscriber, message, now, s.id, subscriber, r.text, now).run();
@@ -421,7 +461,9 @@ export async function handleOffice(req: Request, env: Env): Promise<Response> {
 const taskOut = (t: TaskRow) => {
   let output: { items: string[]; note: string } | null = null;
   try { output = t.output ? JSON.parse(t.output) as { items: string[]; note: string } : null; } catch { output = { items: [t.output], note: '' }; }
-  return { id: t.id, staffId: t.staff_id, title: t.title, byWhom: t.by_whom, status: t.status, output, units: t.units, error: t.error, createdAt: t.created_at, doneAt: t.done_at };
+  let placed: { label: string; route: string } | null = null;
+  try { placed = t.placed ? JSON.parse(t.placed) as { label: string; route: string } : null; } catch { placed = null; }
+  return { id: t.id, staffId: t.staff_id, title: t.title, byWhom: t.by_whom, status: t.status, output, units: t.units, error: t.error, placed, createdAt: t.created_at, doneAt: t.done_at };
 };
 
 /** Day one: the new hire's manager suggests a first task (a message, no AI call). */
@@ -508,6 +550,46 @@ async function platformPayFastAction(env: Env, action: string, d: Rec, origin: s
     return json({ success: true });
   }
   return fail('Unknown action.', 400);
+}
+
+/**
+ * The operator's WhatsApp for renewal invoices: one of the install owner's own
+ * workspaces with a checked WhatsApp connection, and an approved template from
+ * its synced list (business-started messages need one). Not a secret — the
+ * number's token stays in that workspace's own encrypted settings.
+ */
+async function officeWhatsAppAction(env: Env, user: SessionUser, action: string, d: Rec): Promise<Response> {
+  const { results: numbers } = await env.DB.prepare(
+    `SELECT c.account_id, c.display_number FROM crm_whatsapp_config c JOIN crm_workspaces w ON w.account_id = c.account_id
+     WHERE c.verified_at IS NOT NULL AND c.verified_at != '' AND LOWER(w.owner_email) = ?`,
+  ).bind(user.email.toLowerCase()).all<{ account_id: string; display_number: string }>();
+  const ids = (numbers ?? []).map(n => n.account_id);
+  const { results: templates } = ids.length ? await env.DB.prepare(
+    `SELECT account_id, name, language, category, params FROM crm_whatsapp_templates WHERE status = 'APPROVED' AND account_id IN (${ids.map(() => '?').join(',')})`,
+  ).bind(...ids).all<{ account_id: string; name: string; language: string; category: string; params: number }>() : { results: [] };
+  if (action === 'wa_get') {
+    return json({
+      success: true, config: await officeWhatsApp(env),
+      numbers: (numbers ?? []).map(n => ({ accountId: n.account_id, number: n.display_number })),
+      templates: (templates ?? []).map(t => ({ accountId: t.account_id, name: t.name, language: t.language, category: t.category, params: t.params })),
+    });
+  }
+  const accountId = clip(d.waAccountId, 120);
+  if (!accountId) {
+    await env.DB.prepare('DELETE FROM crm_install_providers WHERE kind = ?').bind(OFFICE_WA_KIND).run();
+    return json({ success: true, config: null });
+  }
+  if (!ids.includes(accountId)) return fail('Choose one of your own workspaces with a checked WhatsApp connection.', 200, { field: 'owa.number' });
+  const t = (templates ?? []).find(x => x.account_id === accountId && x.name === clip(d.template, 200) && x.language === clip(d.language, 20));
+  if (!t) return fail('Choose an approved template from that number (Sync templates in Settings → Integrations → WhatsApp first).', 200, { field: 'owa.template' });
+  if (t.category === 'MARKETING') return fail('A bill reminder must be a utility template; a marketing one needs each customer’s opt-in.', 200, { field: 'owa.template' });
+  if (t.params > 3) return fail('The template may use at most three values: the amount, the due date and the link.', 200, { field: 'owa.template' });
+  const ref = JSON.stringify({ accountId, template: t.name, language: t.language });
+  await env.DB.prepare(
+    `INSERT INTO crm_install_providers (kind, provider, credentials, provider_ref, status, last_error, updated_at) VALUES (?, 'whatsapp', '', ?, 'ok', '', ?)
+     ON CONFLICT(kind) DO UPDATE SET provider_ref = excluded.provider_ref, status = 'ok', updated_at = excluded.updated_at`,
+  ).bind(OFFICE_WA_KIND, ref, nowIso()).run();
+  return json({ success: true, config: await officeWhatsApp(env) });
 }
 
 /* ── Card payments: from the operator's billing webhook ──────────────────── */

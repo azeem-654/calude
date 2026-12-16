@@ -331,13 +331,15 @@ check("a made-up project link cannot start a payment on A's invoice", pfPay.stat
 /* Office mode (routes/office.ts): B opens, hires into, pays for, talks to and fires nothing of A's;
    a made-up staff or bill id reaches nothing; only the install owner sees the operator's PayFast.
    Where OFFICE_MODE is off the route refuses everything but the catalogue — also a pass. */
-for (const [act, extra] of [['state', {}], ['interview', { role: 'manager', name: 'Bee' }], ['set_office', { plan: 'hq' }], ['pay', { billId: 'ob_x' }], ['talk', { staffId: 'st_x', message: 'hi' }], ['fire', { staffId: 'st_x' }], ['decide', { taskId: 'tk_x', decision: 'approve' }]]) {
+for (const [act, extra] of [['state', {}], ['interview', { role: 'manager', name: 'Bee' }], ['set_office', { plan: 'hq' }], ['pay', { billId: 'ob_x' }], ['talk', { staffId: 'st_x', message: 'hi' }], ['fire', { staffId: 'st_x' }], ['decide', { taskId: 'tk_x', decision: 'approve' }], ['overtime', { staffId: 'st_x', pack: 'ot_10' }]]) {
   const viaA = await api('office.php', { action: act, token: B.token, accountId: A.acct, ...extra });
   check(`B cannot ${act} in A's office`, !viaA.data?.success && (viaA.status === 403 || viaA.data?.code === 'office_off'), JSON.stringify(viaA.data).slice(0, 160));
 }
 const offStaff = await api('office.php', { action: 'talk', token: B.token, accountId: B.acct, staffId: 'st_00000000000000000000', message: 'hi' });
 check('a made-up staff id reaches nobody', !offStaff.data?.success && !offStaff.data?.reply, JSON.stringify(offStaff.data).slice(0, 160));
 const offPf = await api('office.php', { action: 'payfast_get', token: B.token, accountId: B.acct });
+const offWa = await api('office.php', { action: 'wa_get', token: B.token, accountId: B.acct });
+check("only the install owner reads the operator's WhatsApp for office bills", !offWa.data?.success && (offWa.data?.code === 'not_owner' || offWa.data?.code === 'office_off'), JSON.stringify(offWa.data).slice(0, 160));
 check("only the install owner reads the operator's PayFast for office bills", !offPf.data?.success && (offPf.data?.code === 'not_owner' || offPf.data?.code === 'office_off'), JSON.stringify(offPf.data).slice(0, 160));
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */

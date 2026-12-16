@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { CalendarRange, Film, Mail, Sparkles, Video, Wand2, Rocket, Layers } from 'lucide-react';
+import { CalendarRange, Film, Mail, Sparkles, Video, Wand2, Rocket, Layers, Briefcase } from 'lucide-react';
 import { ProtronMark } from '../Protron/ProtronAvatar';
 import { ORIGIN_LABEL, type ContentSource } from '../../types/provenance';
 
@@ -25,6 +25,7 @@ const ICON = {
   'marketing-campaign': Mail,
   autopilot: Rocket,
   'industry-snapshot': Layers,
+  'ai-staff': Briefcase,
 } as const;
 
 interface Props {

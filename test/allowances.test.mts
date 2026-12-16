@@ -16,8 +16,8 @@ import {
 import { check, counted, readAll, record, roomFor, standingOf, take } from '../worker/src/lib/allowanceStore';
 import { handleAllowances } from '../worker/src/routes/allowances';
 import { PLAN_RESELL, sessionKey } from '../worker/src/lib/db';
-import { CALLER_PLANS, OFFICE_PLANS, OFFICE_TRIAL, STAFF_ROLES, addOnPrice, formatAddOn } from '../worker/src/lib/allowances';
-import { belowMinimum, billLines, billTotal, firstPeriod, leaveAt, nextPeriod, noticeAt, share } from '../worker/src/lib/officeBill';
+import { CALLER_PLANS, OFFICE_PLANS, OFFICE_TRIAL, OVERTIME_PACKS, STAFF_ROLES, STAFF_WORK_MINUTES, addOnPrice, formatAddOn } from '../worker/src/lib/allowances';
+import { belowMinimum, billLines, billTotal, firstPeriod, leaveAt, monthEndOf, nextPeriod, noticeAt, overtimeLine, share } from '../worker/src/lib/officeBill';
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) pass++; else fail++; console.log(`${c ? '  ✓' : '  ✗'} ${n}${c ? '' : ` — ${JSON.stringify(d).slice(0, 400)}`}`); };
@@ -254,7 +254,16 @@ const renewal = billLines('renewal', want, null, 'PKR', 'year', share('renewal',
 ok('a renewal is the whole next period at its interval', billTotal(renewal) === (1999 + 2999 + 999 + 2999) * 10, renewal);
 ok('an amount too small to charge is included, not put through a processor', belowMinimum(49, 'USD') && !belowMinimum(50, 'USD') && belowMinimum(30, 'PKR') && !belowMinimum(0, 'USD'));
 ok('the renewal invoice goes 3 days before the end; staff go on leave 3 days after', noticeAt(period.end) === '2027-01-29T00:00:00.000Z' && leaveAt(period.end) === '2027-02-04T00:00:00.000Z');
-ok('no office or staff price is a plan price (a bill can never be read as a plan payment)', [...OFFICE_PLANS, ...STAFF_ROLES, ...CALLER_PLANS].every(x => !SOLD.some(p => p.monthlyCents === x.usdCents || p.annualCents === x.usdCents)));
+ok('no office or staff price is a plan price (a bill can never be read as a plan payment)', [...OFFICE_PLANS, ...STAFF_ROLES, ...CALLER_PLANS, ...OVERTIME_PACKS].every(x => !SOLD.some(p => p.monthlyCents === x.usdCents || p.annualCents === x.usdCents)));
+ok('working hours a month in each salary: manager 40, receptionist 50, email 40, social 20, accounts 30, designer 40, video 40',
+  STAFF_ROLES.map(r => `${r.id}=${r.hours}`).join() === 'manager=40,receptionist=50,email_marketer=40,social_manager=20,accounts=30,designer=40,video_editor=40');
+ok('a task or goal takes 6 minutes, a message 1, weekly ideas 6', STAFF_WORK_MINUTES.task === 6 && STAFF_WORK_MINUTES.goal === 6 && STAFF_WORK_MINUTES.talk === 1 && STAFF_WORK_MINUTES.ideas === 6);
+ok('staff work spends no AI credits: no staff allowance sits on the AI-requests meter', STAFF_ROLES.every(r => r.allowance.every(a => a.meter !== 'ai_requests')));
+ok('overtime packs: 10 / 25 / 60 hours at $2 / $4 / $8, Rs 499 / 999 / 1,999', priced(OVERTIME_PACKS) === 'ot_10:200:499,ot_25:400:999,ot_60:800:1999' && OVERTIME_PACKS.map(p => p.hours).join() === '10,25,60');
+const otEnd = monthEndOf(mid);
+const ot = overtimeLine({ id: 's1', name: 'Ana' }, OVERTIME_PACKS[1], 'PKR', otEnd);
+ok('an overtime line: the whole pack price (never prorated), its hours, to the end of the month', otEnd === '2027-01-01T00:00:00.000Z' && ot.amount === 999 && ot.hours === 25 && ot.kind === 'overtime' && ot.label === 'Ana · 25 overtime hours (to 31 Dec)', ot);
+ok('every overtime pack is above the smallest charge a processor takes', OVERTIME_PACKS.every(p => !belowMinimum(p.usdCents, 'USD') && !belowMinimum(p.pkr, 'PKR')));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

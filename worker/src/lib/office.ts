@@ -19,23 +19,34 @@
  *
  * Draft. Every task's output is a draft kept on the staff page; anything that
  * would leave the app (an email, a post, an invoice, a call) waits for the
- * owner's approval, and approving it records the owner's OK — the staff do
- * not send, post or charge anything themselves in this version.
+ * owner's approval. Approving it records the owner's OK and, where the module
+ * keeps drafts, puts it there as a draft (placeApproved) — the staff never
+ * send, post or charge anything themselves.
+ *
+ * ── Working hours ──
+ *
+ * Each salary includes working hours a month (StaffRole.hours); each AI call a
+ * staff member makes takes a fixed time from them (STAFF_WORK_MINUTES) and
+ * does not spend the workspace's AI credits. When they run out the owner is
+ * asked, once a month, whether to buy overtime (an `overtime` bill); until
+ * then the work waits in status `overtime`, and starts again when it is paid
+ * or on the 1st.
  */
 import {
-  OFFICE_TRIAL, STAFF_ROLES, addOnPrice, callerPlan, officePlan, periodOf, staffRole,
-  type Interval, type OfficeCurrency, type StaffRole,
+  OFFICE_TRIAL, STAFF_ROLES, STAFF_WORK_MINUTES, addOnPrice, callerPlan, officePlan, periodOf, staffRole,
+  type Interval, type OfficeCurrency, type OvertimePack, type StaffRole, type StaffWork,
 } from './allowances';
 import {
-  belowMinimum, billLines, billTotal, firstPeriod, leaveAt, nextPeriod, noticeAt, share,
+  belowMinimum, billLines, billTotal, firstPeriod, leaveAt, monthEndOf, nextPeriod, noticeAt, overtimeLine, share,
   type BillKind, type BillLine, type Period, type Shape,
 } from './officeBill';
+import { designFromPost } from './projectAgents';
 import { check as checkAllowance, record as recordAllowance, standingOf } from './allowanceStore';
 import { aiBudget, aiRefund, askGemini, extractJson, loadAiKey } from './ai';
 import { businessFor } from './mergeFields';
 import { canSend, deliver, fromAddressOf } from './deliver';
 import { localHour } from './localHour';
-import { nowIso, type Env } from './db';
+import { dataUpdate, nowIso, type Env } from './db';
 
 export interface OfficeRow {
   subscriber: string; account_id: string;
@@ -43,22 +54,23 @@ export interface OfficeRow {
   next_office: string | null; next_caller: string | null; next_interval: string | null;
   currency: string; interval: string; time_zone: string;
   period_start: string | null; period_end: string | null; summary_on: string;
+  whatsapp: string; ideas_on: string;
   created_at: string; updated_at: string;
 }
 export interface StaffRow {
   id: string; subscriber: string; account_id: string; role: string; name: string;
   look: number; desk: number; hours: string; manager_id: string | null; status: string; trial: number;
-  paid_through: string | null; next_role: string | null; leaves_at: string | null; sample: string;
+  paid_through: string | null; next_role: string | null; leaves_at: string | null; sample: string; hours_asked: string;
   created_at: string; updated_at: string;
 }
 export interface BillRow {
   id: string; subscriber: string; account_id: string; kind: BillKind; currency: string; interval: string;
   amount: number; lines: string; period_start: string; period_end: string; status: string;
-  due_at: string; reminded_at: string | null; paid_at: string | null; paid_via: string | null; pay_ref: string | null; created_at: string;
+  due_at: string; reminded_at: string | null; paid_at: string | null; paid_via: string | null; pay_ref: string | null; wa_status: string; created_at: string;
 }
 export interface TaskRow {
   id: string; staff_id: string; subscriber: string; account_id: string; title: string; by_whom: string;
-  status: string; output: string; units: number; error: string; tries: number;
+  status: string; output: string; units: number; error: string; tries: number; placed: string;
   created_at: string; started_at: string | null; done_at: string | null; decided_at: string | null;
 }
 
@@ -125,6 +137,26 @@ export async function workUsed(env: Env, staffIds: string[], period = periodOf()
   return out;
 }
 
+/** Overtime hours bought this month, by staff member. */
+export async function overtimeHours(env: Env, staffIds: string[], period = periodOf()): Promise<Record<string, number>> {
+  if (!staffIds.length) return {};
+  const { results } = await env.DB.prepare(
+    `SELECT staff_id, SUM(hours) AS n FROM crm_staff_overtime WHERE period = ? AND staff_id IN (${staffIds.map(() => '?').join(',')}) GROUP BY staff_id`,
+  ).bind(period, ...staffIds).all<{ staff_id: string; n: number }>();
+  return Object.fromEntries((results ?? []).map(r => [r.staff_id, r.n]));
+}
+
+export interface Hours { included: number; extra: number; usedMin: number; leftMin: number; unlimited: boolean }
+
+/** One staff member's working hours this month: in the salary, bought as overtime, used, left (minutes). */
+export async function hoursOf(env: Env, s: StaffRow, mode: OfficeMode): Promise<Hours> {
+  const included = staffRole(s.role)?.hours ?? 0;
+  const extra = (await overtimeHours(env, [s.id]))[s.id] ?? 0;
+  const usedMin = (await workUsed(env, [s.id]))[s.id]?.work_min ?? 0;
+  const unlimited = mode === 'owner';
+  return { included, extra, usedMin, leftMin: unlimited ? Number.MAX_SAFE_INTEGER : Math.max(0, (included + extra) * 60 - usedMin), unlimited };
+}
+
 /* ── Bills ───────────────────────────────────────────────────────────────── */
 
 const DAY = 86_400_000;
@@ -189,7 +221,11 @@ export async function syncBills(env: Env, o: OfficeRow, mode: OfficeMode, now = 
     }
   }
 
-  const { results: openRows } = await env.DB.prepare("SELECT * FROM crm_office_bills WHERE subscriber = ? AND status = 'open'").bind(o.subscriber).all<BillRow>();
+  /* Overtime bills are one-offs outside the cycle: not reconciled here, only
+     voided once their month is over (the hours were for that month). */
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  await env.DB.prepare("UPDATE crm_office_bills SET status = 'void' WHERE subscriber = ? AND kind = 'overtime' AND status = 'open' AND created_at < ?").bind(o.subscriber, monthStart).run();
+  const { results: openRows } = await env.DB.prepare("SELECT * FROM crm_office_bills WHERE subscriber = ? AND status = 'open' AND kind != 'overtime'").bind(o.subscriber).all<BillRow>();
   const open = openRows ?? [];
   const keep: BillRow[] = [];
   for (const w of want) {
@@ -211,7 +247,26 @@ export async function syncBills(env: Env, o: OfficeRow, mode: OfficeMode, now = 
   }
   const voids = open.filter(b => !keep.some(k => k.id === b.id));
   for (const b of voids) await env.DB.prepare("UPDATE crm_office_bills SET status = 'void' WHERE id = ? AND status = 'open'").bind(b.id).run();
-  return keep;
+  const { results: extra } = await env.DB.prepare("SELECT * FROM crm_office_bills WHERE subscriber = ? AND status = 'open' AND kind = 'overtime' ORDER BY created_at").bind(o.subscriber).all<BillRow>();
+  return [...keep, ...(extra ?? [])];
+}
+
+/**
+ * The owner said yes to overtime for one staff member: a one-off bill for the
+ * pack, good to the end of this calendar month. One open overtime bill per
+ * staff member — choosing another pack replaces it.
+ */
+export async function openOvertime(env: Env, o: OfficeRow, s: StaffRow, pack: OvertimePack, now = new Date()): Promise<BillRow> {
+  const { results } = await env.DB.prepare("SELECT id, lines FROM crm_office_bills WHERE subscriber = ? AND kind = 'overtime' AND status = 'open'").bind(o.subscriber).all<{ id: string; lines: string }>();
+  for (const b of results ?? []) {
+    if ((JSON.parse(b.lines) as BillLine[]).some(l => l.ref === s.id)) await env.DB.prepare("UPDATE crm_office_bills SET status = 'void' WHERE id = ? AND status = 'open'").bind(b.id).run();
+  }
+  const cur = currency(o.currency);
+  const end = monthEndOf(now);
+  const line = overtimeLine(s, pack, cur, end);
+  const id = newId('ob');
+  await insertBill(env, o, id, { kind: 'overtime', period: { start: now.toISOString(), end }, lines: [line], ivl: 'month' }, cur, line.amount, now);
+  return (await env.DB.prepare('SELECT * FROM crm_office_bills WHERE id = ?').bind(id).first<BillRow>()) as BillRow;
 }
 
 async function insertBill(env: Env, o: OfficeRow, id: string, w: { kind: BillKind; period: Period; lines: BillLine[]; ivl: Interval }, cur: OfficeCurrency, amount: number, now: Date) {
@@ -237,6 +292,18 @@ export async function applyBill(env: Env, billId: string, via: string, ref: stri
   const o = await loadOffice(env, b.subscriber);
   if (!o) return 'applied';
   const now = nowIso();
+
+  if (b.kind === 'overtime') {
+    /* The hours go to the month the payment lands in; the waiting work starts
+       again on the next tick, and running out later asks again. */
+    for (const l of lines.filter(x => x.kind === 'overtime')) {
+      await env.DB.prepare('INSERT OR IGNORE INTO crm_staff_overtime (bill_id, staff_id, subscriber, period, hours, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(b.id, l.ref, b.subscriber, periodOf(), Math.max(0, l.hours ?? 0), now).run();
+      await env.DB.prepare("UPDATE crm_staff_tasks SET status = 'queued', error = '', tries = 0 WHERE staff_id = ? AND subscriber = ? AND status = 'overtime'").bind(l.ref, b.subscriber).run();
+      await env.DB.prepare("UPDATE crm_staff SET hours_asked = '', updated_at = ? WHERE id = ? AND subscriber = ?").bind(now, l.ref, b.subscriber).run();
+    }
+    return 'applied';
+  }
 
   if (b.kind === 'renewal') {
     /* Takes effect at the period's start (the cron's roll), so a downsize
@@ -362,6 +429,49 @@ export async function askOnBudget(env: Env, accountId: string, prompt: string, j
   return { ok: true, text: r.text };
 }
 
+export type StaffAnswer = { ok: true; text: string } | { ok: false; error: string; budget?: boolean; overtime?: boolean };
+
+/**
+ * One AI call by a staff member, on their working hours: refused before the
+ * call when the hours left are fewer than the work takes (and the owner is
+ * asked about overtime), counted after a call that answered — a failed call
+ * costs no hours. The trial and the owner's caps still apply (aiBudget with
+ * planMeter false); the workspace's AI credits are not spent.
+ */
+export async function staffAsk(env: Env, s: StaffRow, mode: OfficeMode, work: StaffWork, ref: string, prompt: string, json = false): Promise<StaffAnswer> {
+  const need = STAFF_WORK_MINUTES[work];
+  const h = await hoursOf(env, s, mode);
+  if (h.leftMin < need) {
+    await askOvertime(env, s, mode, h);
+    return { ok: false, overtime: true, error: `${s.name} has used this month's ${h.included + h.extra} working hours. ${mode === 'paid' ? 'Add overtime on their page and this starts as soon as it is paid' : 'Their hours start again on the 1st'}.` };
+  }
+  const over = await aiBudget(env, s.account_id, { planMeter: false });
+  if (over) return { ok: false, error: over, budget: true };
+  const key = await loadAiKey(env, s.account_id);
+  if (!key) return { ok: false, error: 'No AI key is set up for this workspace yet.' };
+  const r = await askGemini(key, prompt, 0.6, { json, module: 'office', accountId: s.account_id });
+  if (!r.ok || !r.text.trim()) return { ok: false, error: r.error || 'The AI gave no answer.' };
+  await env.DB.prepare("INSERT OR IGNORE INTO crm_staff_work (staff_id, ref, unit, units, period, created_at) VALUES (?, ?, 'work_min', ?, ?, ?)")
+    .bind(s.id, `${work}:${ref}`, need, periodOf(), nowIso()).run();
+  return { ok: true, text: r.text };
+}
+
+/** Out of hours: ask the owner once a month whether to add overtime — never bought for them. */
+async function askOvertime(env: Env, s: StaffRow, mode: OfficeMode, h: Hours): Promise<void> {
+  const month = periodOf();
+  if (s.hours_asked === month) return;
+  const r = await env.DB.prepare('UPDATE crm_staff SET hours_asked = ?, updated_at = ? WHERE id = ? AND hours_asked != ?').bind(month, nowIso(), s.id, month).run();
+  if (!r.meta?.changes) return;
+  const title = `${s.name} has used this month's working hours`;
+  if (mode === 'paid') {
+    await notify(env, s.subscriber, title,
+      `${s.name} (${staffRole(s.role)?.title ?? s.role}) has worked all ${h.included + h.extra} hours included this month, so new work waits. Would you like to add overtime? It is a one-off charge you choose on their page, and the waiting work starts as soon as it is paid. If not, their hours start again on the 1st.`,
+      `/office?staff=${s.id}&overtime=1`, 'Add overtime');
+  } else {
+    await notify(env, s.subscriber, title, `${s.name} has worked all ${h.included} hours included this month, so new work waits until the 1st. On a paid plan you can add overtime hours.`, `/office?staff=${s.id}`, 'Open their page');
+  }
+}
+
 /** The interview: one sample of the role's work in the workspace's own brand, before paying. */
 export async function interviewSample(env: Env, accountId: string, r: StaffRole, name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const prompt = `${persona(r, name)}\n${await brandOf(env, accountId)}\n\nThis is your interview. ${r.interview}\nAnswer with the work itself, in plain text, under 220 words. No preamble.`;
@@ -408,8 +518,9 @@ export async function runTask(env: Env, t: TaskRow, mode: OfficeMode): Promise<T
   const prompt = `${persona(r, s.name)}\n${await brandOf(env, s.account_id)}\n\nYour task from ${t.by_whom === 'manager' ? 'your manager' : 'the owner'}: ${t.title}\n`
     + `Do it now. Answer as JSON: {"items": ["each finished piece, in full, plain text"], "note": "one sentence for the owner"}. `
     + `At most ${Math.min(room, 10)} item${Math.min(room, 10) === 1 ? '' : 's'}. ${main ? `Each item is one of your ${main.label}.` : ''}`;
-  const a = await askOnBudget(env, s.account_id, prompt, true);
+  const a = await staffAsk(env, s, mode, 'task', t.id, prompt, true);
   if (!a.ok) {
+    if (a.overtime) return finish('overtime', { error: a.error });
     if (a.budget) return finish('failed', { error: a.error });
     if (t.tries + 1 >= 3) return finish('failed', { error: a.error });
     return finish('queued', { error: a.error });
@@ -429,7 +540,7 @@ export async function runTask(env: Env, t: TaskRow, mode: OfficeMode): Promise<T
 }
 
 /** The manager turns a goal into tasks for the staff who report to them. */
-export async function managerPlan(env: Env, mgr: StaffRow, goal: string): Promise<{ ok: true; tasks: { staffId: string; title: string }[]; note: string } | { ok: false; error: string }> {
+export async function managerPlan(env: Env, mgr: StaffRow, goal: string, mode: OfficeMode): Promise<{ ok: true; tasks: { staffId: string; title: string }[]; note: string } | { ok: false; error: string; overtime?: boolean }> {
   const team = (await staffOf(env, mgr.subscriber)).filter(s => s.manager_id === mgr.id && ['working', 'paused', 'unpaid'].includes(s.status));
   if (!team.length) return { ok: false, error: `${mgr.name} has nobody reporting to them yet. Hire staff and choose ${mgr.name} as their manager.` };
   const r = staffRole('manager')!;
@@ -437,8 +548,8 @@ export async function managerPlan(env: Env, mgr: StaffRow, goal: string): Promis
   const prompt = `${persona(r, mgr.name)}\n${await brandOf(env, mgr.account_id)}\n\nThe owner's goal: ${goal}\nYour team:\n${roster}\n\n`
     + 'Split the goal into at most one concrete task per team member who can help, each doable today as a draft. '
     + 'Answer as JSON: {"tasks": [{"staffId": "<id from the list>", "title": "the task, one sentence"}], "note": "one sentence to the owner"}.';
-  const a = await askOnBudget(env, mgr.account_id, prompt, true);
-  if (!a.ok) return { ok: false, error: a.error };
+  const a = await staffAsk(env, mgr, mode, 'goal', newId('g'), prompt, true);
+  if (!a.ok) return { ok: false, error: a.error, overtime: a.overtime };
   const p = extractJson<{ tasks?: { staffId?: string; title?: string }[]; note?: string }>(a.text);
   const ids = new Set(team.map(s => s.id));
   const tasks = (p?.tasks ?? []).filter(x => ids.has(String(x.staffId)) && clip(x.title, 300)).map(x => ({ staffId: String(x.staffId), title: clip(x.title, 300) })).slice(0, 6);
@@ -447,22 +558,24 @@ export async function managerPlan(env: Env, mgr: StaffRow, goal: string): Promis
 }
 
 /** A reply in the staff member's voice, from what is true about their work. */
-export async function staffReply(env: Env, s: StaffRow, message: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+export async function staffReply(env: Env, s: StaffRow, message: string, mode: OfficeMode): Promise<StaffAnswer> {
   const r = staffRole(s.role);
   if (!r) return { ok: false, error: 'This staff member no longer works here.' };
   const { results: tasks } = await env.DB.prepare('SELECT title, status, created_at FROM crm_staff_tasks WHERE staff_id = ? ORDER BY created_at DESC LIMIT 6').bind(s.id).all<{ title: string; status: string; created_at: string }>();
   const { results: history } = await env.DB.prepare('SELECT who, body FROM crm_staff_messages WHERE staff_id = ? ORDER BY id DESC LIMIT 8').bind(s.id).all<{ who: string; body: string }>();
   const room = await roomLeft(env, s);
+  const h = await hoursOf(env, s, mode);
   const facts = [
     `Your status: ${s.status}.`,
+    h.unlimited ? '' : `Working hours left this month: ${Math.floor(h.leftMin / 60)} of ${h.included + h.extra}.`,
     tasks?.length ? `Your recent tasks: ${tasks.map(x => `“${x.title}” (${x.status})`).join('; ')}.` : 'You have no tasks yet.',
     r.allowance.length ? `Allowance left this month: ${r.allowance.map(a => `${room[a.unit] ?? a.amount} of ${a.amount} ${a.label}`).join(', ')}.` : '',
   ].filter(Boolean).join(' ');
   const convo = (history ?? []).reverse().map(h => `${h.who === 'owner' ? 'Owner' : s.name}: ${h.body}`).join('\n');
   const prompt = `${persona(r, s.name)}\n${await brandOf(env, s.account_id)}\nWhat is true right now: ${facts}\n\n${convo}\nOwner: ${message}\n${s.name}:`
     + '\n(Reply in at most 80 words, in the owner\'s language. If they ask you to do something, say you can take it as a task and that it waits for their OK before anything leaves the app.)';
-  const a = await askOnBudget(env, s.account_id, prompt);
-  return a.ok ? { ok: true, text: clip(a.text, 1200) } : { ok: false, error: a.error };
+  const a = await staffAsk(env, s, mode, 'talk', newId('m'), prompt);
+  return a.ok ? { ok: true, text: clip(a.text, 1200) } : a;
 }
 
 /* ── The cron ────────────────────────────────────────────────────────────── */
@@ -494,10 +607,15 @@ export async function runOffice(env: Env): Promise<OfficeTick> {
             `Rent, salaries and the caller plan for the period from ${b.period_start.slice(0, 10)}: ${b.currency === 'PKR' ? `Rs ${b.amount.toLocaleString('en-US')}` : `$${(b.amount / 100).toFixed(2)}`}. Pay before ${b.period_start.slice(0, 10)}; three days after that, unpaid staff go on leave (nothing is deleted).`,
             `/office?bill=${b.id}`, 'Pay the bill');
           out.billsOpened++;
+          if (fresh.whatsapp) {
+            const wa = await billByWhatsApp(env, fresh, b).catch(e => `failed: ${String(e).slice(0, 120)}`);
+            await env.DB.prepare('UPDATE crm_office_bills SET wa_status = ? WHERE id = ?').bind(wa.slice(0, 300), b.id).run();
+          }
         }
-        if (await morningSummary(env, fresh)) out.summaries++;
+        if (await morningSummary(env, fresh, mode)) out.summaries++;
       } catch (e) { out.notes.push(`office ${o.subscriber}: ${String(e).slice(0, 160)}`); }
     }
+    await resumeHeld(env);
     const { results: queued } = await env.DB.prepare("SELECT * FROM crm_staff_tasks WHERE status = 'queued' AND tries < 3 ORDER BY created_at LIMIT 4").all<TaskRow>();
     for (const t of queued ?? []) {
       const { mode } = await modeOf(env, t.account_id);
@@ -506,6 +624,105 @@ export async function runOffice(env: Env): Promise<OfficeTick> {
     }
   } catch (e) { out.notes.push(`office: ${String(e).slice(0, 200)}`); }
   return out;
+}
+
+/** Work held for want of hours goes back in the queue once the staff member has hours again (overtime paid, or the 1st). */
+async function resumeHeld(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT id, staff_id, account_id FROM crm_staff_tasks WHERE status = 'overtime' ORDER BY created_at LIMIT 50").all<{ id: string; staff_id: string; account_id: string }>();
+  const room = new Map<string, boolean>();
+  for (const t of results ?? []) {
+    if (!room.has(t.staff_id)) {
+      const s = await env.DB.prepare('SELECT * FROM crm_staff WHERE id = ?').bind(t.staff_id).first<StaffRow>();
+      const { mode } = await modeOf(env, t.account_id);
+      room.set(t.staff_id, !!s && (await hoursOf(env, s, mode)).leftMin >= STAFF_WORK_MINUTES.task);
+    }
+    if (room.get(t.staff_id)) await env.DB.prepare("UPDATE crm_staff_tasks SET status = 'queued', error = '', tries = 0 WHERE id = ? AND status = 'overtime'").bind(t.id).run();
+  }
+}
+
+/* ── The renewal invoice by WhatsApp ── */
+
+export const OFFICE_WA_KIND = 'office_whatsapp';
+export interface OfficeWhatsApp { accountId: string; template: string; language: string }
+
+/** Which of the install owner's WhatsApp numbers sends office bill reminders, and with which approved template. */
+export async function officeWhatsApp(env: Env): Promise<OfficeWhatsApp | null> {
+  const row = await env.DB.prepare('SELECT provider_ref FROM crm_install_providers WHERE kind = ?').bind(OFFICE_WA_KIND).first<{ provider_ref: string }>();
+  try { const c = JSON.parse(row?.provider_ref ?? '') as OfficeWhatsApp; return c.accountId && c.template ? c : null; } catch { return null; }
+}
+
+/**
+ * The renewal invoice as a WhatsApp template from the operator's own number,
+ * to the number the customer gave for bill reminders. Business-started
+ * messages need an approved template; sendWhatsApp enforces that, STOP and the
+ * template's values, so this says what happened rather than assuming it.
+ * The template's values are, in order: the amount, the due date, the link.
+ */
+export async function billByWhatsApp(env: Env, o: OfficeRow, b: BillRow): Promise<string> {
+  const cfg = await officeWhatsApp(env);
+  if (!cfg) return 'not sent: the operator has not chosen a WhatsApp number for office bills';
+  const { sendWhatsApp } = await import('../routes/whatsapp');
+  const origin = (env.APP_ORIGIN ?? '').replace(/\/$/, '');
+  const amount = b.currency === 'PKR' ? `Rs ${b.amount.toLocaleString('en-US')}` : `$${(b.amount / 100).toFixed(2)}`;
+  const r = await sendWhatsApp(env, cfg.accountId, o.whatsapp, { template: cfg.template, language: cfg.language, params: [amount, b.period_start.slice(0, 10), `${origin}/office?bill=${b.id}`] }, 'office-bill');
+  return r.ok ? 'sent' : `not sent: ${r.error}`;
+}
+
+/* ── Approved work, put where it is finished ── */
+
+const htmlOf = (text: string) => text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+
+/**
+ * An approved draft, saved as a draft in the module that finishes it: an
+ * email marketer's emails as draft email campaigns (Email campaigns), a
+ * social media manager's posts and a designer's briefs as draft designs
+ * (Graphics Designer & Editor). Still drafts: nothing is sent, scheduled or
+ * posted, and each carries a `source` naming the staff member. Other roles'
+ * work stays on the staff page to copy (no module keeps their drafts).
+ */
+export async function placeApproved(env: Env, t: TaskRow, s: StaffRow): Promise<{ label: string; route: string } | null> {
+  let items: string[] = [];
+  try { items = (JSON.parse(t.output) as { items?: string[] }).items ?? []; } catch { items = t.output ? [t.output] : []; }
+  items = items.filter(Boolean).slice(0, 10);
+  if (!items.length) return null;
+  const now = nowIso();
+  const source = { origin: 'ai-staff', title: s.name, refId: t.id, route: `/office?staff=${s.id}`, detail: t.title.slice(0, 80), at: now };
+  const push = async (key: string, rows: Record<string, unknown>[]) => {
+    /* dataUpdate: a list the browser saves at the same moment is merged into, not overwritten. */
+    await dataUpdate(env.DB, s.account_id, key, cur => {
+      let have: unknown = [];
+      try { have = JSON.parse(cur ?? '[]'); } catch { have = []; }
+      return JSON.stringify([...rows, ...(Array.isArray(have) ? have : [])].slice(0, 500));
+    });
+  };
+  if (s.role === 'email_marketer') {
+    const rows = items.slice(0, 5).map((it, i) => {
+      const lines = it.split('\n');
+      const subj = /^subject\s*:\s*(.+)$/i.exec(lines[0] ?? '');
+      const body = (subj ? lines.slice(1) : lines).join('\n').trim();
+      return {
+        id: `cmp-${crypto.randomUUID()}`, name: `${t.title.slice(0, 70)}${items.length > 1 ? ` (${i + 1})` : ''}`, type: 'email', status: 'draft',
+        subject: (subj?.[1] ?? t.title).slice(0, 150), emailBody: htmlOf(body), description: `Drafted by ${s.name}, approved by you.`,
+        sent: 0, opened: 0, clicked: 0, replied: 0, createdAt: now, source,
+      };
+    });
+    await push('crm_campaigns', rows);
+    return { label: `Saved as ${rows.length} draft email campaign${rows.length === 1 ? '' : 's'} — choose who it goes to there`, route: '/marketing' };
+  }
+  if (s.role === 'social_manager' || s.role === 'designer') {
+    const b = await businessFor(env, s.account_id).catch(() => null);
+    const rows = items.slice(0, 10).map(it => {
+      const hashtags = [...new Set(it.match(/#[\p{L}\p{N}_]+/gu) ?? [])].slice(0, 12);
+      const text = it.replace(/#[\p{L}\p{N}_]+/gu, '').trim();
+      const [head, ...rest] = text.split('\n');
+      const headline = (head ?? '').replace(/^(headline|title)\s*:\s*/i, '').trim().slice(0, 90) || t.title.slice(0, 90);
+      return { ...designFromPost({ platform: 'instagram', headline, body: rest.join('\n').trim() || text, hashtags },
+        { id: `sp-${crypto.randomUUID()}`, brandColor: '#5b7cfa', company: b?.myCompany ?? '', source, now, ready: false, description: b?.offer ?? '' }), tags: ['ai-staff'] };
+    });
+    await push('crm_social_posts', rows);
+    return { label: `Saved as ${rows.length} draft design${rows.length === 1 ? '' : 's'} — finish and post ${rows.length === 1 ? 'it' : 'them'} there`, route: '/social-creator' };
+  }
+  return null;
 }
 
 /** "YYYY-MM-DD" in a time zone (UTC when it is unknown). */
@@ -520,7 +737,7 @@ function localDate(tz: string): string {
  * owner, and any allowance nearly used. Built from the rows, not by the AI,
  * so it costs nothing and cannot invent anything.
  */
-export async function morningSummary(env: Env, o: OfficeRow): Promise<boolean> {
+export async function morningSummary(env: Env, o: OfficeRow, mode: OfficeMode): Promise<boolean> {
   const today = localDate(o.time_zone);
   if (o.summary_on === today || localHour(o.time_zone) !== 9) return false;
   const staff = await staffOf(env, o.subscriber);
@@ -535,7 +752,15 @@ export async function morningSummary(env: Env, o: OfficeRow): Promise<boolean> {
   const today_ = (tasks ?? []).filter(t => t.status === 'queued' || t.status === 'working');
   const waiting = (tasks ?? []).filter(t => t.status === 'waiting');
   const used = await workUsed(env, staff.map(s => s.id));
+  const extra = await overtimeHours(env, staff.map(s => s.id));
   const low = staff.flatMap(s => (staffRole(s.role)?.allowance ?? []).filter(a => (used[s.id]?.[a.unit] ?? 0) >= a.amount * 0.8).map(a => `${s.name}: ${used[s.id]?.[a.unit] ?? 0} of ${a.amount} ${a.label} used`));
+  if (mode !== 'owner') {
+    for (const s of staff) {
+      const hours = (staffRole(s.role)?.hours ?? 0) + (extra[s.id] ?? 0);
+      const usedMin = used[s.id]?.work_min ?? 0;
+      if (hours > 0 && usedMin >= hours * 60 * 0.8) low.push(`${s.name}: ${Math.floor(usedMin / 60)} of ${hours} working hours used`);
+    }
+  }
   const lines = [
     done.length ? `Done yesterday: ${done.map(t => `${t.who} — ${t.title}`).join('; ')}.` : 'Nothing was finished yesterday.',
     today_.length ? `Planned today: ${today_.map(t => `${t.who} — ${t.title}`).join('; ')}.` : 'Nothing is queued for today — give me a goal and I will hand it out.',
@@ -547,6 +772,40 @@ export async function morningSummary(env: Env, o: OfficeRow): Promise<boolean> {
   await env.DB.prepare("INSERT INTO crm_staff_messages (staff_id, subscriber, who, kind, body, created_at) VALUES (?, ?, 'staff', 'summary', ?, ?)")
     .bind(mgr.id, o.subscriber, body, nowIso()).run();
   await notify(env, o.subscriber, `${mgr.name}: good morning`, body, `/office?talk=${mgr.id}`, `Talk to ${mgr.name}`);
+  if (localWeekday(o.time_zone) === 'Mon' && o.ideas_on !== today) {
+    await env.DB.prepare('UPDATE crm_office SET ideas_on = ? WHERE subscriber = ?').bind(today, o.subscriber).run();
+    await growthIdeas(env, o, mgr, staff, mode, today).catch(() => undefined);
+  }
+  return true;
+}
+
+function localWeekday(tz: string): string {
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: tz || 'UTC', weekday: 'short' }).format(new Date()); }
+  catch { return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(new Date()); }
+}
+
+/**
+ * Monday's growth ideas: the manager's one AI call of the week (6 minutes of
+ * their hours), from the business's own profile and what the team actually
+ * did last week — three ideas, each naming who could draft it. Ideas, not
+ * actions: the owner turns one into a goal if they like it.
+ */
+export async function growthIdeas(env: Env, o: OfficeRow, mgr: StaffRow, staff: StaffRow[], mode: OfficeMode, today: string): Promise<boolean> {
+  const since = new Date(Date.now() - 7 * DAY).toISOString();
+  const { results } = await env.DB.prepare("SELECT t.title, t.status, s.name AS who FROM crm_staff_tasks t JOIN crm_staff s ON s.id = t.staff_id WHERE t.subscriber = ? AND t.created_at >= ? ORDER BY t.created_at DESC LIMIT 30")
+    .bind(o.subscriber, since).all<{ title: string; status: string; who: string }>();
+  const team = staff.filter(s => s.id !== mgr.id && ['working', 'paused'].includes(s.status)).map(s => `${s.name} (${staffRole(s.role)?.title ?? s.role})`);
+  const week = (results ?? []).map(t => `${t.who}: “${t.title}” — ${t.status === 'approved' ? 'approved' : t.status === 'rejected' ? 'set aside' : t.status}`).join('\n');
+  const prompt = `${persona(staffRole('manager')!, mgr.name)}\n${await brandOf(env, mgr.account_id)}\n\nIt is Monday. The team: ${team.join(', ') || 'nobody yet besides you'}.\n`
+    + `Last week's work:\n${week || 'Nothing was done last week.'}\n\n`
+    + 'Suggest three concrete ideas to grow this business this week, built on what was approved and avoiding what was set aside. '
+    + 'For each: one sentence, then who on the team could draft it. Plain text, numbered 1 to 3, under 150 words. No figures you were not given.';
+  const a = await staffAsk(env, mgr, mode, 'ideas', `ideas:${today}`, prompt);
+  if (!a.ok) return false;
+  const body = clip(a.text, 1500);
+  await env.DB.prepare("INSERT INTO crm_staff_messages (staff_id, subscriber, who, kind, body, created_at) VALUES (?, ?, 'staff', 'ideas', ?, ?)")
+    .bind(mgr.id, o.subscriber, body, nowIso()).run();
+  await notify(env, o.subscriber, `${mgr.name}: three ideas for this week`, `${body}\n\nLike one? Give it to me as a goal and I will hand it out.`, `/office?talk=${mgr.id}`, `Talk to ${mgr.name}`);
   return true;
 }
 

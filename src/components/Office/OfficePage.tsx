@@ -12,7 +12,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Building2, CheckCircle2, LayoutGrid, Loader, Plus, UserPlus } from 'lucide-react';
 import {
   CALLER_PLANS, FREE_OFFICE, OFFICE_PLANS, OFFICE_TRIAL, ROLE_COLOR, STATUS_LABEL, TASK_LABEL, addOnPrice, callerPlan, dateOnly, formatAddOn,
-  officeCall, officePlan, staffRole, workspaceName, type Bill, type OfficeCurrency, type OfficeState,
+  hoursLeft, officeCall, officePlan, payBill, staffRole, workspaceName, type Bill, type OfficeCurrency, type OfficeState,
 } from '../../services/office';
 import { activeBranding, getActiveAccountId } from '../../services/tenancy';
 import { getSession } from '../../services/auth';
@@ -98,6 +98,7 @@ export default function OfficePage() {
                   <div style={{ fontSize: 12.5, color: MUTED }}>{r?.title} · {workspaceName(s.accountId)}{s.trial ? ' · trial' : ''}</div>
                   <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.task ? `${TASK_LABEL[s.task.status]}: ${s.task.title}` : 'No tasks yet'}</div>
                   {!!s.waiting && <span style={chip('#b9472f')}>{s.waiting} to approve</span>}
+                  {!s.workHours.unlimited && <Meter used={hoursLeft(s).used} of={hoursLeft(s).of} label="working hours" />}
                   {r?.allowance.map(a => <Meter key={a.unit} used={s.used[a.unit] ?? 0} of={a.amount} label={a.label} />)}
                 </button>
               );
@@ -107,6 +108,7 @@ export default function OfficePage() {
         </section>
         <BillCard st={st} reload={load} />
         {st.isInstallOwner && <PlatformPayFast />}
+        {st.isInstallOwner && <OfficeWhatsApp />}
       </>}
       {hiring && st && <HireWizard st={st} onClose={() => setHiring(false)} onDone={async () => { setHiring(false); await load(); }} />}
       {staffOpen && st && <StaffPanel st={st} staff={staffOpen} onClose={() => { setOpen(null); params.delete('staff'); params.delete('talk'); setParams(params, { replace: true }); }} reload={load} />}
@@ -173,15 +175,13 @@ function BillCard({ st, reload }: { st: OfficeState; reload: () => Promise<void>
     await reload();
     return r;
   };
+  const [wa, setWa] = useState(o.whatsapp);
+  useEffect(() => { setWa(o.whatsapp); }, [o.whatsapp]);
   const pay = async (b: Bill) => {
-    const r = await run('pay', { billId: b.id }) as { url?: string; payfast?: { action: string; fields: Record<string, string> } } | null;
-    if (!r) return;
-    if (r.url) { window.location.href = r.url; return; }
-    if (r.payfast) {
-      const f = document.createElement('form'); f.method = 'post'; f.action = r.payfast.action;
-      for (const [k, v] of Object.entries(r.payfast.fields)) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
-      document.body.appendChild(f); f.submit();
-    }
+    setBusy('pay'); setMsg(null);
+    const p = await payBill(b.id);
+    setBusy('');
+    if (p) { setMsg({ ok: false, text: p.error, field: p.field }); await reload(); }
   };
   const bad = (f: string) => (msg && !msg.ok && msg.field === f ? { borderColor: BAD } : {});
   const shownOffice = o.wantedOffice || o.officePlan;
@@ -226,11 +226,19 @@ function BillCard({ st, reload }: { st: OfficeState; reload: () => Promise<void>
         {o.nextCaller !== null && ` From ${dateOnly(o.periodEnd)}: ${callerPlan(o.nextCaller)?.name ?? 'no caller plan'}.`}
         {callerPlan(o.callerPlan) && ' Call minutes are used by AI phone calls; your carrier (Twilio) bills its own charges.'}
       </div>
+      {st.isPayer && (
+        <form style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={async e => { e.preventDefault(); if (await run('set_billing', { whatsapp: wa })) setMsg({ ok: true, text: wa.trim() ? 'Saved. The renewal invoice also comes to this WhatsApp number.' : 'WhatsApp reminders are off.' }); }}>
+          <label style={{ ...label, flex: '1 1 220px' }}>Also send the renewal invoice to my WhatsApp
+            <input data-field="office.whatsapp" style={{ ...input, ...bad('office.whatsapp') }} inputMode="tel" placeholder="+92 300 1234567 — blank for email only" value={wa} onChange={e => setWa(e.target.value)} />
+          </label>
+          <button type="submit" style={btn} disabled={!!busy || wa === o.whatsapp}>Save</button>
+        </form>
+      )}
       {msg && <div role="status" style={{ fontSize: 13, color: msg.ok ? OK : BAD }}>{msg.text}</div>}
       {st.bills.map(b => (
         <div key={b.id} style={{ border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
-            <b style={{ fontSize: 14 }}>{b.kind === 'renewal' ? 'Next period' : b.kind === 'change' ? 'Changes this period' : 'First bill'} · {dateOnly(b.periodStart)} – {dateOnly(b.periodEnd)}</b>
+            <b style={{ fontSize: 14 }}>{b.kind === 'renewal' ? 'Next period' : b.kind === 'change' ? 'Changes this period' : b.kind === 'overtime' ? 'Overtime (one-off)' : 'First bill'} · {dateOnly(b.periodStart)} – {dateOnly(b.kind === 'overtime' ? new Date(Date.parse(b.periodEnd) - 1).toISOString() : b.periodEnd)}</b>
             <span style={{ marginLeft: 'auto', fontWeight: 800 }}>{formatAddOn(b.amount, b.currency)}</span>
           </div>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
@@ -294,6 +302,67 @@ function PlatformPayFast() {
         <button type="button" style={primary} disabled={!!busy} onClick={() => void run('payfast_save', form, 'Saved. Press Check with PayFast before customers can pay in rupees.')}><Plus size={14} /> Save</button>
         <button type="button" style={btn} disabled={!!busy || !cfg} onClick={() => void run('payfast_check', {}, 'PayFast accepted the details.')}>{busy === 'payfast_check' ? 'Checking…' : 'Check with PayFast'}</button>
         {cfg && <button type="button" style={btn} disabled={!!busy} onClick={() => void run('payfast_disconnect', {}, 'Disconnected.')}>Disconnect</button>}
+      </div>
+    </section>
+  );
+}
+
+/* ── The install owner's WhatsApp for renewal invoices ── */
+
+function OfficeWhatsApp() {
+  type Num = { accountId: string; number: string };
+  type Tpl = { accountId: string; name: string; language: string; category: string; params: number };
+  const [cfg, setCfg] = useState<{ accountId: string; template: string; language: string } | null>(null);
+  const [nums, setNums] = useState<Num[]>([]);
+  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [pick, setPick] = useState({ waAccountId: '', tpl: '' });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; field?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    const r = await officeCall<{ config: typeof cfg; numbers: Num[]; templates: Tpl[] }>('wa_get');
+    if (!r.success) return;
+    setCfg(r.config); setNums(r.numbers); setTpls(r.templates);
+    setPick({ waAccountId: r.config?.accountId ?? r.numbers[0]?.accountId ?? '', tpl: r.config ? `${r.config.template}|${r.config.language}` : '' });
+  };
+  useEffect(() => { void load(); }, []);
+  const save = async (off = false) => {
+    const [template, language] = pick.tpl.split('|');
+    setBusy(true); setMsg(null);
+    const r = await officeCall<Record<string, unknown>>('wa_save', off ? { waAccountId: '' } : { waAccountId: pick.waAccountId, template, language });
+    setBusy(false);
+    if (!r.success) { setMsg({ ok: false, text: r.error || 'That did not work.', field: r.field }); return; }
+    setMsg({ ok: true, text: off ? 'Turned off. Renewal invoices go by email and in the app.' : 'Saved. Customers who give a WhatsApp number get the renewal invoice there too.' });
+    void load();
+  };
+  const bad = (f: string) => (msg && !msg.ok && msg.field === f ? { borderColor: BAD } : {});
+  const usable = tpls.filter(t => t.accountId === pick.waAccountId && t.category !== 'MARKETING');
+  return (
+    <section style={{ ...box, display: 'grid', gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 15 }}>Renewal invoices by WhatsApp — your number</h2>
+      <p style={{ margin: 0, fontSize: 12.5, color: MUTED }}>Install owner only. Sent from one of your own workspaces’ WhatsApp numbers to customers who give theirs on the bill card. WhatsApp only allows an approved template for this: a utility template whose values are, in order, the amount, the due date and the link to pay.</p>
+      <div style={{ fontSize: 13, color: cfg ? OK : MUTED }}>{cfg ? `On: template “${cfg.template}” (${cfg.language}) from ${nums.find(n => n.accountId === cfg.accountId)?.number ?? 'your number'}.` : 'Off. Renewal invoices go by email and in the app.'}</div>
+      {!nums.length
+        ? <div style={{ fontSize: 13, color: WARN }}>None of your workspaces has a checked WhatsApp connection yet. Connect one in Settings → Integrations → WhatsApp Business and press Check with Meta.</div>
+        : <>
+          <div style={grid(220)}>
+            <label style={label}>From number
+              <select data-field="owa.number" style={{ ...input, ...bad('owa.number') }} value={pick.waAccountId} onChange={e => setPick({ waAccountId: e.target.value, tpl: '' })}>
+                {nums.map(n => <option key={n.accountId} value={n.accountId}>{n.number} · {workspaceName(n.accountId)}</option>)}
+              </select>
+            </label>
+            <label style={label}>Template
+              <select data-field="owa.template" style={{ ...input, ...bad('owa.template') }} value={pick.tpl} onChange={e => setPick({ ...pick, tpl: e.target.value })}>
+                <option value="">Choose an approved utility template</option>
+                {usable.map(t => <option key={t.name + t.language} value={`${t.name}|${t.language}`}>{t.name} ({t.language}, {t.params} value{t.params === 1 ? '' : 's'})</option>)}
+              </select>
+            </label>
+          </div>
+          {!usable.length && <div style={{ fontSize: 12.5, color: WARN }}>No approved utility template on that number. Create one in WhatsApp Manager, then Sync templates in Settings → Integrations → WhatsApp.</div>}
+        </>}
+      {msg && <div role="status" style={{ fontSize: 13, color: msg.ok ? OK : BAD }}>{msg.text}</div>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {!!nums.length && <button type="button" style={primary} disabled={busy || !pick.tpl} onClick={() => void save()}><Plus size={14} /> Save</button>}
+        {cfg && <button type="button" style={btn} disabled={busy} onClick={() => void save(true)}>Turn off</button>}
       </div>
     </section>
   );

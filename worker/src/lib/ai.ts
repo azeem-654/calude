@@ -841,12 +841,17 @@ export async function trialRefusal(env: Env, accountId: string): Promise<string 
  * operator's AI quota down in a loop. `null` means go ahead; otherwise the
  * sentence to show.
  */
-export async function aiBudget(env: Env, accountId: string, opts: { job?: string } = {}): Promise<string | null> {
+export async function aiBudget(env: Env, accountId: string, opts: { job?: string; planMeter?: boolean } = {}): Promise<string | null> {
   const ended = await trialRefusal(env, accountId);
   if (ended) return ended;
   /* The owner's caps for this workspace (Platform services → AI & cloud usage; lib/aiUsage.ts). */
   const capped = await capRefusal(env, accountId);
   if (capped) return capped.message;
+  /* AI staff (lib/office.ts) are paid for by their salary's working hours,
+     counted there; their calls keep the trial and the owner's caps above but
+     do not spend the workspace's AI credits. Such a call must not aiRefund:
+     nothing was counted here to give back. */
+  if (opts.planMeter === false) return null;
   /* The plan's monthly AI requests (lib/allowances.ts). Every server route
      that spends the AI key asks here first, so this is where one is counted:
      when it is asked for, because the caller makes the call straight after.

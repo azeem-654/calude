@@ -39,7 +39,10 @@ export type ContentOrigin =
   | 'autopilot'
   /** A pipeline, stage or field put in place by an industry snapshot
    *  (worker/src/lib/snapshots.ts). */
-  | 'industry-snapshot';
+  | 'industry-snapshot'
+  /** An AI staff member's draft, approved by the owner and saved in its
+   *  module (worker/src/lib/office.ts placeApproved). */
+  | 'ai-staff';
 
 export interface ContentSource {
   origin: ContentOrigin;
@@ -69,6 +72,7 @@ export const ORIGIN_LABEL: Record<ContentOrigin, string> = {
   'marketing-campaign': 'Marketing campaign',
   autopilot: 'AI Autopilot',
   'industry-snapshot': 'Industry snapshot',
+  'ai-staff': 'AI staff',
 };
 
 /** "Video campaign · Five mistakes that kill your first hire" */

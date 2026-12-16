@@ -60,7 +60,8 @@ export default function OfficeView({ state, brand, ownerName, activeId, onOpenSt
   const mapRef = useRef<HTMLCanvasElement>(null);
   const joyRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLButtonElement>(null);
-  const data = useRef<SceneData>(buildSceneData(state, { brand, ownerName, activeId }));
+  const [page, setPage] = useState(0);
+  const data = useRef<SceneData>(buildSceneData(state, { brand, ownerName, activeId, page }));
   const walkRef = useRef<Walk | null>(null);
   const [ready, setReady] = useState(false);
   const [shape, setShape] = useState(() => sceneShape(data.current));
@@ -73,11 +74,12 @@ export default function OfficeView({ state, brand, ownerName, activeId, onOpenSt
 
   /* New data: redraw in place; a different line-up (a hire, a firing): rebuild. */
   useEffect(() => {
-    const next = buildSceneData(state, { brand, ownerName, activeId });
+    const next = buildSceneData(state, { brand, ownerName, activeId, page });
     Object.assign(data.current, next);
     const s = sceneShape(next);
     if (s !== shape) setShape(s);
-  }, [state, brand, ownerName, activeId, shape]);
+  }, [state, brand, ownerName, activeId, shape, page]);
+  const pages = Math.max(1, Math.ceil(data.current.deskCount / 4));
 
   useEffect(() => {
     if (!webgl()) { onFallback('This browser has 3D graphics (WebGL) turned off, so your office opens as the Team page.'); return; }
@@ -211,7 +213,10 @@ export default function OfficeView({ state, brand, ownerName, activeId, onOpenSt
 
   return (
     <div ref={wrap} tabIndex={-1} data-noinvert style={{ position: 'relative', height: 'min(72vh, 680px)', minHeight: 420, overflow: 'hidden', borderRadius: 18, background: '#eceae7', outline: 'none' }}>
-      <canvas ref={canvas} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none' }} aria-label="Your 3D office. Walk with W A S D or the arrow keys, drag to look, tap a person to talk." />
+      {/* A new canvas per build (key): the old one's context was forced lost on
+          tear-down, and a renderer cannot start on a lost context — reusing it
+          sent every rebuild (a hire, the next desks) to the Team page. */}
+      <canvas key={shape} ref={canvas} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none' }} aria-label="Your 3D office. Walk with W A S D or the arrow keys, drag to look, tap a person to talk." />
       {!ready && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#55525a', font: '600 14px Manrope, system-ui, sans-serif' }}>Opening your office…</div>}
       {/* Mounted from the start (hidden until ready) so the set-up above finds the map and the joystick. */}
       <div style={{ display: ready ? 'contents' : 'none' }}>
@@ -220,6 +225,12 @@ export default function OfficeView({ state, brand, ownerName, activeId, onOpenSt
           {[['welcome', 'Welcome'], ['commons', 'Commons'], ['team', 'Team floor'], ['manager', 'Manager']].map(([id, l]) => (
             <button key={id} type="button" style={pill} onClick={() => { closeTalk(); walkRef.current?.place(id); }}>{l}</button>
           ))}
+          {pages > 1 && (
+            <button type="button" style={pill} aria-label={`Show desks ${((page + 1) % pages) * 4 + 1} to ${Math.min(data.current.deskCount, ((page + 1) % pages) * 4 + 4)}`}
+              onClick={() => { closeTalk(); setPage(p => (p + 1) % pages); }}>
+              Desks {page * 4 + 1}–{Math.min(data.current.deskCount, page * 4 + 4)} of {data.current.deskCount} ›
+            </button>
+          )}
           <button type="button" style={{ ...pill, background: '#7cc4a1', color: '#10321f' }} onClick={() => openProtron()}>Ask Protron</button>
         </div>
         <button ref={promptRef} type="button" hidden onClick={() => near && openTalk(near)}

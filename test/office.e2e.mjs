@@ -22,7 +22,16 @@
  *     a manager turns a goal into tasks; talking answers in the role;
  *   - firing a paid hire waits for the period end; an unpaid period end puts
  *     staff on leave three days later, nothing deleted, and the renewal
- *     brings them back.
+ *     brings them back;
+ *   - working hours: each AI call takes its minutes from the staff member's
+ *     hours and none of the workspace's AI credits; out of hours, work waits
+ *     and the owner is asked; overtime is a one-off bill that, once paid,
+ *     adds the hours once and puts the waiting work back in the queue;
+ *   - an approved email or post is saved as a draft in its module, stamped
+ *     with its source;
+ *   - WhatsApp for renewal invoices: the customer's number is checked by its
+ *     box; only the install owner chooses the sending number and a utility
+ *     template; the cron records what happened to the WhatsApp reminder.
  */
 import { execSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -65,7 +74,7 @@ const mock = http.createServer((req, res) => {
 fs.rmSync(persist, { recursive: true, force: true });
 execSync(`npx wrangler d1 migrations apply crmpro --local --persist-to ${persist}`, { stdio: 'ignore', env: { ...process.env, CI: '1' } });
 const wr = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--inspector-port', '9379', '--persist-to', persist,
-  '--var', `APP_ORIGIN:${B}`, '--var', 'OFFICE_MODE:on', '--var', `GEMINI_BASE:http://127.0.0.1:${MOCK}`, '--var', `AI_API_KEY:AIzaOFFICE${'x'.repeat(29)}`],
+  '--var', `APP_ORIGIN:${B}`, '--var', 'OFFICE_MODE:on', '--var', `GEMINI_BASE:http://127.0.0.1:${MOCK}`, '--var', `AI_API_KEY:AIzaOFFICE${'x'.repeat(29)}`, '--test-scheduled'],
 { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
 let wlog = ''; wr.stdout.on('data', c => { wlog += c; }); wr.stderr.on('data', c => { wlog += c; });
 const stop = () => { try { process.kill(-wr.pid, 'SIGTERM'); } catch { /* */ } mock.close(); };
@@ -133,9 +142,14 @@ r = await of(T, 'payfast_get');
 ok('only the install owner sees the operator\'s PayFast account', r.code === 'not_owner', r);
 
 console.log('\nTasks, approval, the allowance, a manager\'s goal, talk');
+const credits = () => d1(`SELECT COUNT(*) AS n FROM crm_usage WHERE meter = 'ai_requests' AND account_id = '${T.acct}'`)[0].n;
+const c0 = credits();
 r = await of(T, 'task', { staffId: e1.staffId, title: 'Write two follow-ups' });
 ok('a task runs at once and waits for the owner\'s OK', r.success && r.task.status === 'waiting' && r.task.output.items.length === 2 && r.task.units === 2, r);
-const work = d1(`SELECT * FROM crm_staff_work WHERE staff_id = '${e1.staffId}'`);
+const mins = d1(`SELECT * FROM crm_staff_work WHERE staff_id = '${e1.staffId}' AND unit = 'work_min'`);
+ok('…it took 6 minutes of the staff member\'s working hours', mins.length === 1 && mins[0].units === 6, mins);
+ok('…and none of the workspace\'s AI credits (the salary pays for staff work)', credits() === c0, { before: c0, after: credits() });
+const work = d1(`SELECT * FROM crm_staff_work WHERE staff_id = '${e1.staffId}' AND unit != 'work_min'`);
 ok('…counted against the email marketer\'s allowance (2 AI emails) once', work.length === 1 && work[0].unit === 'emails' && work[0].units === 2, work);
 ok('…and on the plan\'s AI-email meter', d1(`SELECT SUM(units) AS n FROM crm_usage WHERE meter = 'ai_emails' AND account_id = '${T.acct}'`)[0].n === 2);
 const taskId = r.task.id;
@@ -143,12 +157,37 @@ r = await of(X, 'decide', { taskId, decision: 'approve' });
 ok('a stranger cannot approve it', r.success === false, r);
 r = await of(T, 'decide', { taskId, decision: 'approve' });
 ok('the owner approves it (nothing is sent by the staff)', r.success && r.task.status === 'approved', r);
+const camps = JSON.parse(d1(`SELECT v FROM crm_data WHERE account_id = '${T.acct}' AND k = 'crm_campaigns'`)[0]?.v ?? '[]');
+ok('…and the emails are saved as draft email campaigns, stamped with who wrote them', r.task.placed?.route === '/marketing' && camps.length === 2
+  && camps.every(c => c.status === 'draft' && c.type === 'email' && c.sent === 0 && c.source?.origin === 'ai-staff' && c.source.refId === taskId && /<p>/.test(c.emailBody)), { placed: r.task.placed, camps });
 r = await of(T, 'decide', { taskId, decision: 'reject' });
 ok('…once', r.code === 'already', r);
 d1(`INSERT INTO crm_staff_work (staff_id, ref, unit, units, period, created_at) VALUES ('${e1.staffId}', 'fill', 'emails', 998, 'm:${new Date().toISOString().slice(0, 7)}', '2026-12-16T00:00:00Z')`);
 r = await of(T, 'task', { staffId: e1.staffId, title: 'Write more follow-ups' });
 ok('with the month\'s allowance used up, the task fails and says why', r.success && r.task.status === 'failed' && /allowance of 1000 AI emails is used up/.test(r.task.error), r);
 d1(`DELETE FROM crm_staff_work WHERE ref = 'fill'`);
+r = await of(T, 'task', { staffId: e2.staffId, title: 'Write three posts for the week' });
+r = await of(T, 'decide', { taskId: r.task.id, decision: 'approve' });
+const posts = JSON.parse(d1(`SELECT v FROM crm_data WHERE account_id = '${T.acct}' AND k = 'crm_social_posts'`)[0]?.v ?? '[]');
+ok('an approved social post is saved as a draft design in the Graphics Designer', r.task.placed?.route === '/social-creator' && posts.length === 2 && posts.every(p => p.status === 'draft' && p.source?.origin === 'ai-staff' && p.tags.includes('ai-staff')), { placed: r.task.placed, n: posts.length });
+
+console.log('\nWorking hours (trial)');
+const month = `m:${new Date().toISOString().slice(0, 7)}`;
+d1(`INSERT INTO crm_staff_work (staff_id, ref, unit, units, period, created_at) VALUES ('${e1.staffId}', 'fillh', 'work_min', ${40 * 60}, '${month}', '2026-12-16T00:00:00Z')`);
+const before = aiCalls;
+r = await of(T, 'task', { staffId: e1.staffId, title: 'One more follow-up' });
+ok('out of working hours: the task waits for hours, says why, and no AI call is made', r.success && r.task.status === 'overtime' && /working hours/.test(r.task.error) && aiCalls === before, r.task);
+ok('…the owner is asked, once', d1(`SELECT COUNT(*) AS n FROM crm_notices WHERE to_email = 'trial@office.test' AND title LIKE 'Ana has used%' AND title LIKE '%working hours'`)[0].n === 1);
+await of(T, 'task', { staffId: e1.staffId, title: 'And another' });
+ok('…not again for the next task', d1(`SELECT COUNT(*) AS n FROM crm_notices WHERE to_email = 'trial@office.test' AND title LIKE 'Ana has used%' AND title LIKE '%working hours'`)[0].n === 1);
+r = await of(T, 'talk', { staffId: e1.staffId, message: 'Hello?' });
+ok('…talking waits too, and says so', r.success === false && r.code === 'overtime', r);
+r = await of(T, 'overtime', { staffId: e1.staffId, pack: 'ot_10' });
+ok('overtime is for paid plans: the trial is told its hours start again on the 1st', r.code === 'not_paid_plan', r);
+r = await of(T, 'state');
+const ana = r.staff.find(s => s.id === e1.staffId);
+ok('the state shows the hours: included, used', ana.workHours.included === 40 && ana.workHours.usedMin >= 40 * 60 && !ana.workHours.unlimited, ana.workHours);
+d1(`DELETE FROM crm_staff_work WHERE ref = 'fillh'`);
 r = await of(T, 'goal', { staffId: mgrI.staffId, goal: 'More enquiries this week' });
 ok('the manager turns a goal into a task for each of their staff', r.success && r.tasks.length === 2, r);
 ok('…queued, from the manager, for the cron', d1(`SELECT COUNT(*) AS n FROM crm_staff_tasks WHERE by_whom = 'manager' AND status = 'queued' AND subscriber = 'trial@office.test'`)[0].n === 2);
@@ -217,6 +256,36 @@ r = await of(P, 'state');
 const ema = r.staff.find(s => s.id === pe.staffId);
 ok('paid: the office is in force, the period set, and the hire is at work', r.office.officePlan === 'small' && r.office.periodEnd && ema.status === 'working' && ema.paidThrough === r.office.periodEnd && !r.bills.some(b => b.kind === 'first'), r.office);
 
+console.log('\nOvertime on a paid plan');
+d1(`INSERT INTO crm_staff_work (staff_id, ref, unit, units, period, created_at) VALUES ('${pe.staffId}', 'fillp', 'work_min', ${40 * 60}, '${month}', '2026-12-16T00:00:00Z')`);
+r = await of(P, 'task', { staffId: pe.staffId, title: 'Write a follow-up' });
+const heldTask = r.task;
+ok('out of hours on a paid plan: the work waits, and the owner is offered overtime', heldTask?.status === 'overtime' && /Add overtime/.test(heldTask.error)
+  && /Would you like to add overtime/.test(d1(`SELECT body FROM crm_notices WHERE to_email = 'paid@office.test' AND title LIKE 'Ema has used%'`)[0]?.body ?? ''), heldTask);
+r = await of(P, 'overtime', { staffId: pe.staffId, pack: 'ot_99' });
+ok('a pack that is not on the list is refused by its box', r.field === 'overtime.pack', r);
+r = await of(X, 'overtime', { staffId: pe.staffId, pack: 'ot_10' }, P.acct);
+ok('a stranger cannot buy overtime for someone else\'s staff', r.success === false, r);
+r = await of(P, 'overtime', { staffId: pe.staffId, pack: 'ot_10', amount: 1 });
+const ot1 = r.bills?.find(b => b.id === r.billId);
+ok('yes to overtime: a one-off bill for the pack, in the office\'s currency, the price from the plan table', ot1?.kind === 'overtime' && ot1.currency === 'PKR' && ot1.amount === 499 && ot1.lines[0].hours === 10, ot1);
+r = await of(P, 'overtime', { staffId: pe.staffId, pack: 'ot_25' });
+const ot = r.bills?.find(b => b.id === r.billId);
+ok('choosing another pack replaces the bill', ot?.amount === 999 && d1(`SELECT status FROM crm_office_bills WHERE id = '${ot1.id}'`)[0].status === 'void', ot);
+r = await of(P, 'state');
+ok('…and the monthly bills leave it alone', r.bills.some(b => b.id === ot.id && b.status === 'open'), r.bills.map(b => [b.kind, b.status]));
+await of(P, 'pay', { billId: ot.id });
+const b4 = d1(`SELECT id FROM crm_office_baskets WHERE bill_id = '${ot.id}' ORDER BY created_at DESC`)[0]?.id;
+r = await hook({ basket_id: b4, err_code: '000', transaction_id: 'T4', validation_hash: sign(b4, '000') });
+await hook({ basket_id: b4, err_code: '000', transaction_id: 'T4', validation_hash: sign(b4, '000') });
+r = await of(P, 'state');
+ok('paid: 25 hours added once, and the waiting work back in the queue',
+  r.staff.find(s => s.id === pe.staffId).workHours.extra === 25 && d1(`SELECT COUNT(*) AS n FROM crm_staff_overtime WHERE staff_id = '${pe.staffId}'`)[0].n === 1
+  && d1(`SELECT status FROM crm_staff_tasks WHERE id = '${heldTask.id}'`)[0].status === 'queued', r.staff.find(s => s.id === pe.staffId).workHours);
+r = await of(P, 'task', { staffId: pe.staffId, title: 'Write another follow-up' });
+ok('…and they work again', r.task?.status === 'waiting', r.task);
+d1(`DELETE FROM crm_staff_work WHERE ref = 'fillp'`);
+
 const voice = async () => (await api('allowances.php', { token: P.token, accountId: P.acct, action: 'status' })).allowances?.meters.find(m => m.id === 'voice_minutes')?.limit;
 const v0 = await voice();
 await of(P, 'set_caller', { plan: 'caller_100' });
@@ -254,9 +323,43 @@ r = await hook({ basket_id: b2, err_code: '000', transaction_id: 'T3', validatio
 const back = await of(P, 'state');
 ok('paying the renewal late brings them back and starts the next period', r.outcome === 'paid' && back.staff.find(s => s.id === pe.staffId).status === 'working' && back.office.periodStart === past && back.office.officePlan === '', { r, office: back.office });
 
+console.log('\nThe renewal invoice by WhatsApp');
+r = await of(P, 'set_billing', { whatsapp: 'call me' });
+ok('a WhatsApp number that is not a number is refused by its box', r.field === 'office.whatsapp', r);
+r = await of(P, 'set_billing', { whatsapp: '+92 300 1234567' });
+ok('the customer gives their own number for bill reminders', r.success && r.office.whatsapp === '+923001234567', r.office);
+r = await of(T, 'wa_get');
+ok('only the install owner chooses the number reminders come from', r.code === 'not_owner', r);
+r = await of(O, 'wa_save', { waAccountId: P.acct, template: 'x', language: 'en' });
+ok('…and only from their own workspaces with a checked connection', r.field === 'owa.number', r);
+d1(`INSERT INTO crm_workspaces (account_id, owner_email, created_at) VALUES ('acct-owa', 'owner@office.test', '2026-12-16T00:00:00Z')`);
+d1(`INSERT INTO crm_whatsapp_config (account_id, phone_number_id, display_number, verify_token, verified_at, updated_at) VALUES ('acct-owa', '1555', '+1 555 0100', 'pcwa_test', '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')`);
+d1(`INSERT INTO crm_whatsapp_templates (account_id, name, language, category, status, body, params, synced_at) VALUES
+  ('acct-owa', 'office_bill', 'en', 'UTILITY', 'APPROVED', 'Your bill of {{1}} is due {{2}}: {{3}}', 3, '2026-12-16T00:00:00Z'),
+  ('acct-owa', 'promo', 'en', 'MARKETING', 'APPROVED', 'Sale!', 0, '2026-12-16T00:00:00Z')`);
+r = await of(O, 'wa_get');
+ok('the owner sees their checked number and its approved templates', r.success && r.numbers.length === 1 && r.templates.length === 2, r);
+r = await of(O, 'wa_save', { waAccountId: 'acct-owa', template: 'promo', language: 'en' });
+ok('a marketing template is refused for bill reminders', r.field === 'owa.template' && /utility/.test(r.error), r);
+r = await of(O, 'wa_save', { waAccountId: 'acct-owa', template: 'office_bill', language: 'en' });
+ok('a utility template is saved', r.success && r.config?.template === 'office_bill', r);
+
+console.log('\nThe cron');
+const soon = new Date(Date.now() + 2 * 86_400_000).toISOString();
+d1(`UPDATE crm_office SET period_end = '${soon}' WHERE subscriber = 'paid@office.test'`);
+d1(`INSERT INTO crm_staff_tasks (id, staff_id, subscriber, account_id, title, status, created_at) VALUES ('tk_held_test', '${e1.staffId}', 'trial@office.test', '${T.acct}', 'Held for hours', 'overtime', '2026-12-16T00:00:00Z')`);
+for (let i = 0; i < 3; i++) { if ((await fetch(`${B}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`).catch(() => null))?.ok) break; await sleep(1000); }
+await sleep(2500);
+const rb = d1(`SELECT reminded_at, wa_status FROM crm_office_bills WHERE subscriber = 'paid@office.test' AND kind = 'renewal' AND status = 'open'`)[0];
+ok('the renewal invoice goes out 3 days before the end, and what happened to its WhatsApp is recorded', !!rb?.reminded_at && (rb.wa_status === 'sent' || /^not sent: /.test(rb.wa_status)), rb);
+ok('work held for hours goes back to work once the staff member has hours again', d1(`SELECT status FROM crm_staff_tasks WHERE id = 'tk_held_test'`)[0]?.status !== 'overtime', d1(`SELECT status, error FROM crm_staff_tasks WHERE id = 'tk_held_test'`));
+
 console.log('\nThe install owner');
 r = await of(O, 'state', {}, O.acct);
 ok('the install owner\'s own office is free and unlimited, with no bill', r.success && r.mode === 'owner' && r.office.workspaceLimit === -1 && !r.bills.length, r);
+const oi = await of(O, 'interview', { role: 'receptionist', name: 'Rae' }, O.acct);
+r = await of(O, 'hire', { staffId: oi.staffId }, O.acct);
+ok('…and their staff have unlimited working hours', r.success && r.staff.find(s => s.id === oi.staffId)?.workHours.unlimited === true, r.staff?.find(s => s.id === oi.staffId));
 
 console.log(`\n${pass} passed, ${fail} failed (${aiCalls} AI calls)`);
 if (fail) console.log(wlog.slice(-2500));
