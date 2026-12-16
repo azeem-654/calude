@@ -743,3 +743,128 @@ export function fill(r: Pick<MeterReading, 'used' | 'limit'>): number {
   if (r.limit === 0) return r.used > 0 ? 1 : 0;
   return Math.min(1, r.used / r.limit);
 }
+
+/* ── Office mode and AI staff: add-ons on any paid plan ──────────────────────
+ *
+ * docs/claude/office.md; the owner's prices of 2026-12-16 (docs/office-mode/
+ * SPEC.md), "kept as low as the running cost allows". Three things, billed
+ * together on one monthly bill per subscriber (lib/officeBill.ts) so card and
+ * PayFast fees are paid once rather than per $5 employee:
+ *
+ *   OFFICE_PLANS   the 3D office, sold by how many workspaces (companies) it
+ *                  holds. No rental is a one-workspace office, free.
+ *   STAFF_ROLES    a monthly salary per AI employee, each with its own work
+ *                  allowance a month (StaffRole.allowance).
+ *   CALLER_PLANS   AI phone call minutes, its own plan; the carrier's half of
+ *                  a call stays on the customer's own Twilio.
+ *
+ * Each price is in two currencies, both the owner's own figures: US cents for
+ * card checkout on the operator's processor, whole rupees for PayFast (which
+ * takes whole rupees). The rupee price is not a conversion of the dollar one
+ * and must never be computed from it. Yearly is ten months' price, as the
+ * plans above. Never write one of these numbers anywhere else.
+ */
+export type OfficeCurrency = 'USD' | 'PKR';
+export const OFFICE_CURRENCIES: OfficeCurrency[] = ['USD', 'PKR'];
+
+export interface AddOnPrice { usdCents: number; pkr: number }
+
+export type OfficePlanId = 'small' | 'team' | 'hq';
+export interface OfficePlan extends AddOnPrice { id: OfficePlanId; name: string; workspaces: number }
+export const OFFICE_PLANS: OfficePlan[] = [
+  { id: 'small', name: 'Small office', workspaces: 3, usdCents: 900, pkr: 1_999 },
+  { id: 'team', name: 'Team floor', workspaces: 10, usdCents: 1_900, pkr: 4_999 },
+  { id: 'hq', name: 'Headquarters', workspaces: 15, usdCents: 2_900, pkr: 6_999 },
+];
+/** No rental: one workspace's office, free — the customer pays only salaries. */
+export const FREE_OFFICE = { name: 'One-workspace office', workspaces: 1 };
+
+/**
+ * What a staff member's work is counted in. The plan meter beside it, when
+ * there is one, is where the same work also counts for the subscriber's plan
+ * — only where the thing counted is what the staff member made. `designs` has
+ * no plan meter: a design is drawn in the browser (Graphics Designer) and its
+ * AI copy is already an AI credit, so a second plan meter would count one
+ * thing twice (the spec's "a designs meter if none counts designs" is this
+ * staff allowance).
+ */
+export type StaffUnit = 'replies' | 'emails' | 'posts' | 'invoices' | 'designs' | 'shorts' | 'render_min' | 'call_min';
+export interface StaffAllowance { unit: StaffUnit; label: string; amount: number; meter: MeterId | null }
+
+export type StaffRoleId = 'manager' | 'receptionist' | 'email_marketer' | 'social_manager' | 'accounts' | 'designer' | 'video_editor';
+export interface StaffRole extends AddOnPrice {
+  id: StaffRoleId;
+  title: string;
+  /** One line for the catalogue card. */
+  does: string;
+  /** The interview: one sample task, done in the workspace's own brand before paying. */
+  interview: string;
+  allowance: StaffAllowance[];
+  /** Managers only: how many staff one can oversee. */
+  oversees?: number;
+  /** Where its work is finished in the app, for "Open in …"; null when the
+   *  drafts stay on the staff page (no general invoices module exists). */
+  module: { path: string; label: string } | null;
+}
+export const STAFF_ROLES: StaffRole[] = [
+  { id: 'manager', title: 'Manager', usdCents: 1_500, pkr: 2_999, oversees: 6, allowance: [],
+    does: 'Turns your goals into tasks for the staff, sends a morning summary at 9 AM and raises problems early.',
+    interview: 'Write a one-week plan for this business: three goals and the first task for each kind of staff member.',
+    module: { path: '/autopilot', label: 'AI Autopilot' } },
+  { id: 'receptionist', title: 'Receptionist', usdCents: 500, pkr: 999,
+    allowance: [{ unit: 'replies', label: 'replies', amount: 500, meter: 'ai_requests' }],
+    does: 'Drafts replies to chat and inbox messages for you to approve.',
+    interview: 'Draft a friendly reply to a new enquiry asking what this business offers and how to get started.',
+    module: { path: '/conversations', label: 'Unified Inbox' } },
+  { id: 'email_marketer', title: 'Email marketer', usdCents: 500, pkr: 999,
+    allowance: [{ unit: 'emails', label: 'AI emails', amount: 1_000, meter: 'ai_emails' }],
+    does: 'Writes follow-ups and campaign emails; nothing is sent until you approve it.',
+    interview: 'Write a short follow-up email to someone who enquired last week and has not replied.',
+    module: { path: '/marketing', label: 'Email campaigns' } },
+  { id: 'social_manager', title: 'Social media manager', usdCents: 500, pkr: 999,
+    allowance: [{ unit: 'posts', label: 'posts', amount: 60, meter: 'social_posts' }],
+    does: 'Plans and writes social posts in your brand for you to approve.',
+    interview: 'Write three social media posts for this business for the coming week.',
+    module: { path: '/social-creator', label: 'Graphics Designer & Editor' } },
+  { id: 'accounts', title: 'Accounts and invoicing', usdCents: 500, pkr: 999,
+    allowance: [{ unit: 'invoices', label: 'invoices and reminders', amount: 200, meter: null }],
+    does: 'Drafts invoices and polite payment reminders; nothing goes out without your OK.',
+    interview: 'Write a polite reminder for an invoice that is seven days overdue.',
+    module: null },
+  { id: 'designer', title: 'Graphics designer', usdCents: 2_000, pkr: 3_999,
+    allowance: [{ unit: 'designs', label: 'designs', amount: 100, meter: null }],
+    does: 'Briefs and words designs (posters, ads, social graphics) in your brand, ready for the Graphics Designer.',
+    interview: 'Write the brief and the words for one poster advertising this business’s main service.',
+    module: { path: '/social-creator', label: 'Graphics Designer & Editor' } },
+  { id: 'video_editor', title: 'Video editor', usdCents: 2_500, pkr: 4_999,
+    allowance: [
+      { unit: 'shorts', label: 'AI Shorts', amount: 30, meter: 'ai_shorts' },
+      { unit: 'render_min', label: 'render minutes', amount: 120, meter: 'render_minutes' },
+    ],
+    does: 'Plans and scripts Shorts from your recordings in AI Video Studio.',
+    interview: 'Write a 30-second script for a short video introducing this business.',
+    module: { path: '/video-studio', label: 'AI Video Studio' } },
+];
+
+export type CallerPlanId = 'caller_100' | 'caller_300' | 'caller_1000';
+export interface CallerPlan extends AddOnPrice { id: CallerPlanId; name: string; minutes: number }
+export const CALLER_PLANS: CallerPlan[] = [
+  { id: 'caller_100', name: 'Caller 100', minutes: 100, usdCents: 1_500, pkr: 2_999 },
+  { id: 'caller_300', name: 'Caller 300', minutes: 300, usdCents: 3_500, pkr: 6_999 },
+  { id: 'caller_1000', name: 'Caller 1,000', minutes: 1_000, usdCents: 9_900, pkr: 19_999 },
+];
+
+/** The 7-day trial's office: a free small office with one manager and two other staff. */
+export const OFFICE_TRIAL = { office: 'small' as OfficePlanId, managers: 1, staff: 2 };
+
+export const officePlan = (id: string): OfficePlan | undefined => OFFICE_PLANS.find(p => p.id === id);
+export const staffRole = (id: string): StaffRole | undefined => STAFF_ROLES.find(r => r.id === id);
+export const callerPlan = (id: string): CallerPlan | undefined => CALLER_PLANS.find(p => p.id === id);
+
+/** A price in one currency's own unit: US cents, or whole rupees. Yearly is ten months. */
+export const addOnPrice = (p: AddOnPrice, currency: OfficeCurrency, interval: Interval = 'month'): number =>
+  (currency === 'PKR' ? p.pkr : p.usdCents) * (interval === 'year' ? 10 : 1);
+
+/** "$9" / "Rs 1,999" — from the unit addOnPrice returns. */
+export const formatAddOn = (amount: number, currency: OfficeCurrency): string =>
+  currency === 'PKR' ? `Rs ${Math.round(amount).toLocaleString('en-US')}` : `$${dollars(amount)}`;

@@ -106,6 +106,8 @@ import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
 import { runQuoteFollowups } from './routes/quoteFollowups';
 import { handlePayFast, handlePayFastWebhook } from './routes/payfast';
+import { handleOffice, handleOfficePayFastWebhook } from './routes/office';
+import { runOffice } from './lib/office';
 import { handleVapiWebhook } from './routes/vapiWebhook';
 import { handleWhatsApp, handleWhatsAppWebhook } from './routes/whatsapp';
 import { handleYtThumb, handleImgProxy } from './routes/proxies';
@@ -309,6 +311,10 @@ const ROUTES: Record<string, Handler> = {
      PayFast's signed callback ("webhook" in the path passes the testing site's lock). */
   '/api/payfast.php': handlePayFast,
   '/api/payfast-webhook.php': handlePayFastWebhook,
+  /* Office mode and AI staff (docs/claude/office.md): the office, hiring, the one monthly bill,
+     and PayFast's callback for office bills on the operator's own merchant account. */
+  '/api/office.php': handleOffice,
+  '/api/office-payfast-webhook.php': handleOfficePayFastWebhook,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
   '/api/deliverability.php': handleDeliverability,
@@ -697,6 +703,11 @@ export default {
          accepts or says STOP. Same place and rules as the site work; never throws. */
       const fu = await runQuoteFollowups(env);
       if (fu.sent || fu.stopped || fu.notes.length) console.log(`[cron] quote follow-ups: ${fu.sent} sent, ${fu.stopped} stopped; ${fu.notes.join('; ')}`);
+      /* Office mode (docs/claude/office.md): period ends, renewal invoices 3 days ahead, unpaid
+         staff on leave, a few queued staff tasks, managers' 9 AM summaries. After the sends,
+         before the digests; off unless OFFICE_MODE is on; never throws. */
+      const office = await runOffice(env);
+      if (office.billsOpened || office.tasksRun || office.summaries || office.notes.length) console.log(`[cron] office: ${office.billsOpened} bill(s), ${office.tasksRun} task(s), ${office.summaries} summary(ies); ${office.notes.join('; ')}`);
       /*
        * The digest goes last, and only in the customer's own morning.
        *

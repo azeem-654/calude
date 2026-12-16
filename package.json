@@ -36,6 +36,7 @@
     "test:construction": "node test/construction.e2e.mjs",
     "test:followups": "node test/followups.e2e.mjs",
     "test:payfast": "node test/payfast.e2e.mjs",
+    "test:office": "node test/office.e2e.mjs",
     "test:vapi": "node test/vapi.e2e.mjs",
     "test:whatsapp": "node test/whatsapp.e2e.mjs",
     "test:rcm": "npx --yes tsx test/rcm.test.mts",

@@ -328,6 +328,17 @@ for (const [act, extra] of [['config_get', {}], ['config_save', { merchantId: '9
 check("A's PayFast is untouched", d1rows(`SELECT merchant_id FROM crm_payfast_config WHERE account_id = '${A.acct}'`)[0]?.merchant_id === '102');
 const pfPay = await fetch(`${BASE}/api/payfast.php?pay=1&t=${'c'.repeat(32)}&i=${spInv}`, { headers: { Connection: 'close' } });
 check("a made-up project link cannot start a payment on A's invoice", pfPay.status === 404 && d1rows(`SELECT COUNT(*) AS n FROM crm_payfast_baskets WHERE invoice_id = '${spInv}'`)[0]?.n === 0, String(pfPay.status));
+/* Office mode (routes/office.ts): B opens, hires into, pays for, talks to and fires nothing of A's;
+   a made-up staff or bill id reaches nothing; only the install owner sees the operator's PayFast.
+   Where OFFICE_MODE is off the route refuses everything but the catalogue — also a pass. */
+for (const [act, extra] of [['state', {}], ['interview', { role: 'manager', name: 'Bee' }], ['set_office', { plan: 'hq' }], ['pay', { billId: 'ob_x' }], ['talk', { staffId: 'st_x', message: 'hi' }], ['fire', { staffId: 'st_x' }], ['decide', { taskId: 'tk_x', decision: 'approve' }]]) {
+  const viaA = await api('office.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  check(`B cannot ${act} in A's office`, !viaA.data?.success && (viaA.status === 403 || viaA.data?.code === 'office_off'), JSON.stringify(viaA.data).slice(0, 160));
+}
+const offStaff = await api('office.php', { action: 'talk', token: B.token, accountId: B.acct, staffId: 'st_00000000000000000000', message: 'hi' });
+check('a made-up staff id reaches nobody', !offStaff.data?.success && !offStaff.data?.reply, JSON.stringify(offStaff.data).slice(0, 160));
+const offPf = await api('office.php', { action: 'payfast_get', token: B.token, accountId: B.acct });
+check("only the install owner reads the operator's PayFast for office bills", !offPf.data?.success && (offPf.data?.code === 'not_owner' || offPf.data?.code === 'office_off'), JSON.stringify(offPf.data).slice(0, 160));
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

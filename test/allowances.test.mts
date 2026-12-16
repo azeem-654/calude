@@ -16,6 +16,8 @@ import {
 import { check, counted, readAll, record, roomFor, standingOf, take } from '../worker/src/lib/allowanceStore';
 import { handleAllowances } from '../worker/src/routes/allowances';
 import { PLAN_RESELL, sessionKey } from '../worker/src/lib/db';
+import { CALLER_PLANS, OFFICE_PLANS, OFFICE_TRIAL, STAFF_ROLES, addOnPrice, formatAddOn } from '../worker/src/lib/allowances';
+import { belowMinimum, billLines, billTotal, firstPeriod, leaveAt, nextPeriod, noticeAt, share } from '../worker/src/lib/officeBill';
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) pass++; else fail++; console.log(`${c ? '  ✓' : '  ✗'} ${n}${c ? '' : ` — ${JSON.stringify(d).slice(0, 400)}`}`); };
@@ -216,6 +218,43 @@ ok('…and says it was not emailed when no mailbox can send', stored[0].emailed 
 const bot = await post({ action: 'enquire', name: 'Bot', email: 'bot@x.test', message: 'buy cheap things now', url: 'http://spam.test' });
 ok('a filled honeypot is thanked and stores nothing', bot.success && (sql.prepare("SELECT COUNT(*) AS n FROM crm_enquiries WHERE email = 'bot@x.test'").get() as { n: number }).n === 0);
 ok('only the owner reads enquiries', (await post({ action: 'enquiries', token: custTok })).code === 'not_owner' && (await post({ action: 'enquiries', token: ownerTok })).enquiries.length === 1);
+
+/* ── Office mode and AI staff: the owner's prices (docs/office-mode/SPEC.md, 16 Dec) and the bill's arithmetic ── */
+console.log('Office mode');
+const priced = (xs: { id: string; usdCents: number; pkr: number }[]) => xs.map(x => `${x.id}:${x.usdCents}:${x.pkr}`).join();
+ok('offices: small $9 / Rs 1,999 (3), team $19 / Rs 4,999 (10), HQ $29 / Rs 6,999 (15)',
+  priced(OFFICE_PLANS) === 'small:900:1999,team:1900:4999,hq:2900:6999' && OFFICE_PLANS.map(o => o.workspaces).join() === '3,10,15');
+ok('salaries: manager $15, five at $5, designer $20, video editor $25 — and the rupee prices as given',
+  priced(STAFF_ROLES) === 'manager:1500:2999,receptionist:500:999,email_marketer:500:999,social_manager:500:999,accounts:500:999,designer:2000:3999,video_editor:2500:4999');
+ok('allowances per salary: 500 replies, 1,000 AI emails, 60 posts, 200 invoices, 100 designs, 30 Shorts and 120 render minutes; a manager oversees 6',
+  STAFF_ROLES.map(r => r.allowance.map(a => `${a.unit}=${a.amount}`).join('+') || `oversees=${r.oversees}`).join()
+    === 'oversees=6,replies=500,emails=1000,posts=60,invoices=200,designs=100,shorts=30+render_min=120');
+ok('a staff allowance counts on a plan meter only where the plan meter counts the same thing',
+  STAFF_ROLES.every(r => r.allowance.every(a => !a.meter || METER_IDS.includes(a.meter))) && STAFF_ROLES.find(r => r.id === 'designer')!.allowance[0].meter === null);
+ok('caller plans: 100 / 300 / 1,000 minutes at $15 / $35 / $99, Rs 2,999 / 6,999 / 19,999', priced(CALLER_PLANS) === 'caller_100:1500:2999,caller_300:3500:6999,caller_1000:9900:19999' && CALLER_PLANS.map(c => c.minutes).join() === '100,300,1000');
+ok('the trial: a free small office, one manager and two staff', OFFICE_TRIAL.office === 'small' && OFFICE_TRIAL.managers === 1 && OFFICE_TRIAL.staff === 2);
+ok('yearly is ten months, in each currency', addOnPrice(OFFICE_PLANS[0], 'USD', 'year') === 9000 && addOnPrice(STAFF_ROLES[0], 'PKR', 'year') === 29990);
+ok('prices read in their own unit', formatAddOn(900, 'USD') === '$9' && formatAddOn(1999, 'PKR') === 'Rs 1,999' && formatAddOn(1250, 'USD') === '$12.50');
+const mid = new Date('2026-12-16T12:00:00Z');
+const fp = firstPeriod(mid, 'month');
+ok('the first monthly period runs to the 1st and is prorated', fp.end === '2027-01-01T00:00:00.000Z' && Math.abs(share('first', fp, 'month', mid) - 15.5 / 30) < 1e-9);
+const late = firstPeriod(new Date('2026-12-28T00:00:00Z'), 'month');
+ok('…with fewer than 7 days left it runs to the 1st after that', late.end === '2027-02-01T00:00:00.000Z');
+ok('a yearly first period is a full year, not prorated', firstPeriod(mid, 'year').end === '2027-12-16T12:00:00.000Z' && share('first', firstPeriod(mid, 'year'), 'year', mid) === 1);
+ok('renewals fall on the 1st', nextPeriod(fp, 'month').end === '2027-02-01T00:00:00.000Z' && nextPeriod({ start: '2026-12-16T12:00:00.000Z', end: '2027-12-16T12:00:00.000Z' }, 'year').end === '2028-12-16T12:00:00.000Z');
+const want = { office: 'small', caller: 'caller_100', staff: [{ id: 's1', role: 'email_marketer', name: 'Ana' }, { id: 's2', role: 'manager', name: 'Max' }] };
+const first = billLines('first', want, null, 'USD', 'month', share('first', fp, 'month', mid));
+ok('a first bill: office, caller and each salary, prorated, in cents', first.length === 4 && billTotal(first) === Math.round(900 * 15.5 / 30) + Math.round(1500 * 15.5 / 30) + Math.round(500 * 15.5 / 30) + Math.round(1500 * 15.5 / 30), first);
+const period = { start: '2027-01-01T00:00:00.000Z', end: '2027-02-01T00:00:00.000Z' };
+const tenLeft = new Date(Date.parse(period.end) - 10 * 86_400_000);
+const change = billLines('change', { office: 'team', caller: '', staff: [] }, { office: 'small', caller: '' }, 'PKR', 'month', share('change', period, 'month', tenLeft));
+ok('a bigger office mid-period is charged the difference for the days left, in rupees', change.length === 1 && change[0].amount === Math.round((4999 - 1999) * 10 / 31) && change[0].label === 'Small office → Team floor', change);
+ok('the same office again is not charged', billLines('change', { office: 'small', caller: '', staff: [] }, { office: 'small', caller: '' }, 'USD', 'month', 0.5).length === 0);
+const renewal = billLines('renewal', want, null, 'PKR', 'year', share('renewal', period, 'year', tenLeft));
+ok('a renewal is the whole next period at its interval', billTotal(renewal) === (1999 + 2999 + 999 + 2999) * 10, renewal);
+ok('an amount too small to charge is included, not put through a processor', belowMinimum(49, 'USD') && !belowMinimum(50, 'USD') && belowMinimum(30, 'PKR') && !belowMinimum(0, 'USD'));
+ok('the renewal invoice goes 3 days before the end; staff go on leave 3 days after', noticeAt(period.end) === '2027-01-29T00:00:00.000Z' && leaveAt(period.end) === '2027-02-04T00:00:00.000Z');
+ok('no office or staff price is a plan price (a bill can never be read as a plan payment)', [...OFFICE_PLANS, ...STAFF_ROLES, ...CALLER_PLANS].every(x => !SOLD.some(p => p.monthlyCents === x.usdCents || p.annualCents === x.usdCents)));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

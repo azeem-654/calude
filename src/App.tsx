@@ -149,6 +149,7 @@ const GrowthService = screen(() => import('./components/Agency/GrowthService'));
 const Snapshots = screen(() => import('./components/Agency/Snapshots'));
 const JobsRevenue = screen(() => import('./components/Jobs/JobsRevenue'));
 const Estimating = screen(() => import('./components/Construction/Estimating'));
+const OfficePage = screen(() => import('./components/Office/OfficePage'));
 const DesignReviews = screen(() => import('./components/Construction/DesignReviews'));
 const Quotations = screen(() => import('./components/Construction/Quotations'));
 const QuoteView = screen(() => import('./components/Construction/QuoteView'));
@@ -437,6 +438,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/snapshots" element={!isInstallOwner() ? <Navigate to="/" replace /> : featureReady('trade-services') ? <Snapshots /> : <Incubated name="Industry snapshots" />} />
           <Route path="/jobs" element={featureReady('jobs-revenue') ? <JobsRevenue /> : <Incubated name="Jobs & revenue" />} />
           <Route path="/estimating" element={featureReady('construction') ? <Estimating /> : <Incubated name="Estimating" />} />
+          <Route path="/office" element={featureReady('office-mode') ? <OfficePage /> : <Incubated name="The AI office" />} />
           <Route path="/design-reviews" element={featureReady('construction') ? <DesignReviews /> : <Incubated name="Design reviews" />} />
           <Route path="/quotations" element={featureReady('construction') ? <Quotations /> : <Incubated name="Quotations" />} />
           <Route path="/project-tracker" element={featureReady('construction') ? <ProjectTracker /> : <Incubated name="Project tracker" />} />

@@ -10,7 +10,7 @@ import {
   Search, Mail, Bell, ChevronDown, ChevronLeft,
   Share2, Star, Plus, Calendar as CalIcon, Send, Inbox, BarChart3, Moon,
   Settings as SettingsIcon, Building2, Check, ArrowLeftRight, LogOut, CreditCard, Sun,
-  CheckCircle, XCircle, Info, BellOff, Crosshair, Sparkles, Users, Lock, ShieldCheck, LayoutGrid,
+  CheckCircle, XCircle, Info, BellOff, Crosshair, Sparkles, Users, Lock, ShieldCheck, LayoutGrid, Briefcase,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { featureReady } from '../../services/features';
@@ -630,6 +630,10 @@ export default function TopNav() {
             on a 360px phone and pushed Notifications and the account off the
             screen (2026-12-04). `display: contents` keeps the desktop row as it was. */}
         <span className="nav-glance" style={{ display: 'contents' }}><CloudBadge /></span>
+        {/* Office / Software (docs/claude/office.md): the AI office and back. Incubated as `office-mode`. */}
+        {featureReady('office-mode') && (location.pathname === '/office'
+          ? <button title="Software mode — back to the app" aria-label="Software mode" onClick={() => (window.history.state?.idx ? navigate(-1) : navigate('/'))} className="icon-btn nav-opt" style={circleBtn}><LayoutGrid size={18} strokeWidth={1.8} /></button>
+          : <button title="Office mode — your AI staff" aria-label="Office mode" onClick={() => navigate('/office')} className="icon-btn nav-opt" style={circleBtn}><Briefcase size={18} strokeWidth={1.8} /></button>)}
         <button title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} data-noinvert onClick={() => setTheme(toggleTheme())} className="icon-btn nav-opt" style={circleBtn}>
           {theme === 'dark' ? <Sun size={18} strokeWidth={1.8} /> : <Moon size={18} strokeWidth={1.8} />}
         </button>

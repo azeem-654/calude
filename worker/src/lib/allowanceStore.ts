@@ -27,7 +27,7 @@
 import { nowIso, planFor, resellLimitFor, type Env } from './db';
 import { trialFor, type TrialState } from './trial';
 import {
-  METERS, OWNER_LIMITS, TRIAL_NAME, UNLIMITED, cleanLimit, effectivePlans, isPlanKey, limitsFor, meterOf, periodEnd, periodFor, periodOf,
+  callerPlan, METERS, OWNER_LIMITS, TRIAL_NAME, UNLIMITED, cleanLimit, effectivePlans, isPlanKey, limitsFor, meterOf, periodEnd, periodFor, periodOf,
   refusalText, upgradeFor, verdict, type Limits, type MeterId, type MeterReading, type Overrides, type PlanDef, type StandingKind,
 } from './allowances';
 
@@ -92,10 +92,19 @@ export async function standingOf(env: Env, accountId: string): Promise<Standing>
   const planName = kind === 'owner' ? 'Install owner'
     : kind === 'trial' || kind === 'ended' ? TRIAL_NAME
       : plans.find(x => x.id === planId)?.name ?? 'Starter';
+  let limits = kind === 'owner' ? OWNER_LIMITS : limitsFor(kind, planId, over);
+  /* A paid sales caller plan (office mode, docs/claude/office.md) adds its
+     minutes to the AI phone call allowance for the period it is paid for. */
+  if (env.OFFICE_MODE === 'on' && email && kind === 'plan' && limits.voice_minutes >= 0) {
+    const row = await env.DB.prepare('SELECT caller_plan FROM crm_office WHERE subscriber = ? AND period_end > ?')
+      .bind(email.toLowerCase(), nowIso()).first<{ caller_plan: string }>().catch(() => null);
+    const c = row ? callerPlan(row.caller_plan) : undefined;
+    if (c) limits = { ...limits, voice_minutes: limits.voice_minutes + c.minutes };
+  }
   return {
     kind, planId, planName, email, trial,
     subscriber: email ?? `ws:${accountId}`,
-    limits: kind === 'owner' ? OWNER_LIMITS : limitsFor(kind, planId, over),
+    limits,
     plans,
   };
 }

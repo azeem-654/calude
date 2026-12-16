@@ -60,6 +60,14 @@ export interface Env {
    * the path can still be rehearsed. Read only by `managedBuyingEnabled`.
    */
   MANAGED_BUYING?: string;
+  /**
+   * "on" switches on office mode and AI staff on the server (lib/office.ts):
+   * hiring, the office bill and its payments, the staff's tasks and the
+   * cron's renewals and summaries. Staging sets it; live leaves it unset
+   * until the owner releases the `office-mode` incubator switch, so no
+   * money can be taken for it on live by a request that skips the menu.
+   */
+  OFFICE_MODE?: string;
   /** The testing site's lock (lib/stagingGate.ts): a committed hash, or a `user:password` secret that wins over it. Live sets neither. */
   STAGING_GATE_HASH?: string;
   STAGING_GATE?: string;

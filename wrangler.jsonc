@@ -182,6 +182,11 @@
            it is off there until it is charged for (OWNER-CHECKLIST #48). */
         "MANAGED_BUYING": "on",
 
+        /* Office mode and AI staff (docs/claude/office.md) take money, so the
+           server refuses them unless this is on. Live leaves it unset until the
+           owner releases the `office-mode` incubator switch. */
+        "OFFICE_MODE": "on",
+
         /* The lock's hash — never the password. Change the password with the
            secret STAGING_GATE ("user:password") on crmpro-staging. */
         "STAGING_GATE_HASH": "48fc9bca4043e6ceaa83ac3ba55baa98491a2d9be838cbfa731563b339f7e9e1",

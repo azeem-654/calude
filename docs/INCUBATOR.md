@@ -215,6 +215,21 @@ client. On testing the whole site, the client's quote link included, is
 behind the password lock, so a real client can open a quote only once it is
 live (or with the testing password).
 
+### `office-mode` — the AI office and AI staff (since 2026-12-16)
+
+`/office` (**AI office** in the Workspace menu, and the briefcase button at the
+top right): the 3D office from the owner's preview and the Team page, hiring
+AI staff (interview, then hire), their drafts waiting for approval, managers'
+goals and 9 AM summaries, and the one monthly bill for office rent, salaries
+and the caller plan — card in dollars or PayFast in rupees on the operator's
+own merchant account (`docs/claude/office.md`). Two switches: this name in
+`REHEARSING`, and `OFFICE_MODE: "on"` in staging's vars in `wrangler.jsonc`,
+without which the server refuses every action that could take money.
+
+Before release: the owner confirms the prices and the two pricing decisions in
+OWNER-CHECKLIST 78, connects PayFast for office bills and makes one sandbox
+payment; set `OFFICE_MODE` on live in the same change that releases the name.
+
 ### The public site's side of the 2026-11-18 five
 
 On protectedcentral.com (`Site/siteFeatures.ts`): the service sites /hvac,

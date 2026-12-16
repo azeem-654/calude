@@ -24,7 +24,7 @@ import {
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
   Globe, Inbox, LayoutDashboard, LayoutTemplate, Newspaper, Palette, Rocket,
   Send, Settings as SettingsIcon, ShieldAlert, Star, TrendingUp, Users,
-  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat } from 'lucide-react';
+  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat, Briefcase } from 'lucide-react';
 
 /* The incubator (docs/INCUBATOR.md): AI Video Studio's editing and Shorts are on the testing site only. */
 const VIDEO_STUDIO = featureReady('video-studio');
@@ -43,6 +43,7 @@ const HELD: Record<string, boolean> = {
   '/design-reviews': !featureReady('construction'),
   '/quotations': !featureReady('construction'),
   '/project-tracker': !featureReady('construction'),
+  '/office': !featureReady('office-mode'),
   /* Not incubated: cash commissions are kept out of the phone apps so their
      age rating stays general (services/nativeApp.ts). The address goes home. */
   '/affiliate': !canJoinAffiliate(),
@@ -192,6 +193,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'workspace',
     label: 'Workspace',
     items: [
+      /* Office mode (docs/claude/office.md, incubated as `office-mode`). */
+      { path: '/office', label: 'AI office', desc: 'Hire AI staff — a manager, designers, marketers, a receptionist — and walk your 3D office', icon: Briefcase, aka: ['office', 'office mode', '3d office', 'ai staff', 'staff', 'team', 'hire', 'employees', 'manager', 'designer', 'receptionist', 'salary', 'caller'] },
       { path: '/settings', label: 'Settings', desc: 'Your email and SMS, profile, AI engine, integrations and branding', icon: SettingsIcon, aka: ['preferences', 'config', 'account', 'your email', 'email setup', 'smtp', 'sending', 'mailbox', 'twilio', 'sms setup'] },
       { path: '/billing', label: 'Plan & billing', desc: 'Your subscription, invoices and usage', icon: CreditCard, aka: ['invoice', 'subscription', 'payment'] },
       { path: '/affiliate', label: 'Affiliate program', desc: 'Earn 40% of every payment from customers you refer, for as long as they pay', icon: BadgePercent, aka: ['affiliate', 'referral', 'commission', 'partner', 'earn', 'refer'], forAgencies: true },

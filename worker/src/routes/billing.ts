@@ -119,6 +119,11 @@ function contextFor(env: Env, row: Row | null): ProviderContext {
   };
 }
 
+/** The processor context for a one-time charge on the operator's account (office bills, lib/office.ts). */
+export async function billingContext(env: Env): Promise<ProviderContext> {
+  return contextFor(env, await loadRow(env));
+}
+
 /**
  * What the app is set up to charge with.
  *
@@ -530,6 +535,13 @@ export async function handleBillingWebhook(req: Request, env: Env): Promise<Resp
    * true, so a matched setup order returns here and never falls through to be
    * written as a workspace's billing status.
    */
+  /* An office bill (lib/office.ts) is a one-time payment for add-ons, never a
+     plan: answered there and never read as a subscription below. */
+  if (event.reference.startsWith('office-bill-')) {
+    const { officeBillEvent } = await import('./office');
+    await officeBillEvent(env, event);
+    return new Response('ok', { status: 200 });
+  }
   if (event.kind === 'paid' && event.reference) {
     const { markSetupPaid } = await import('./setup');
     if (await markSetupPaid(env, event.reference)) return new Response('ok', { status: 200 });

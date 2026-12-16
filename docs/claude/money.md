@@ -47,6 +47,14 @@ workspace's Secured Key, once per basket. The token and checkout were checked
 against PayFast's sandbox; the callback's hash is from independent
 integrations until one real sandbox payment comes back (OWNER-CHECKLIST 76).
 
+**Office bills (office mode, AI staff, caller plans) are the operator's pot too**
+(`docs/claude/office.md`, 2026-12-16, testing only): one bill per subscriber
+per period, a one-time card checkout with reference `office-bill-<id>` that the
+billing webhook hands to `officeBillEvent` before any subscription handling,
+or PayFast on the operator's **own** merchant account (`crm_install_providers`
+kind `payfast_platform`) — never a workspace's `crm_payfast_config`. Their
+prices are `OFFICE_PLANS`, `STAFF_ROLES` and `CALLER_PLANS` in allowances.ts.
+
 **Creem plans are made ahead, and found by the plan's own name.** A checkout
 must name an existing product, so `ensurePlan` (optional on the provider
 interface; Creem only) makes one recurring product per plan, price, currency and

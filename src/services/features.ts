@@ -65,6 +65,9 @@ const REHEARSING = new Set<string>([
      testing release by release, released by the owner when tried. */
   'whatsapp',        // WhatsApp Business (Settings → Integrations card, WhatsApp threads in the Inbox). Off: no card, no WhatsApp replies
   'construction',    // the Construction business type, Estimating (rate library, steel estimates) and what follows it. Off: not offered, no menu
+  /* 2026-12-16 — docs/office-mode/SPEC.md: built on testing only; the owner
+     tries it there first. The server also needs OFFICE_MODE=on (staging only). */
+  'office-mode',     // the AI office: 3D office and Team page, hiring AI staff, the office bill (card / PayFast). Off: no menu, no toggle, /office says coming soon
 ]);
 
 /**
@@ -76,7 +79,8 @@ const PARKED = new Set<string>([
 ]);
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
-  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp';
+  | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp'
+  | 'office-mode';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {
