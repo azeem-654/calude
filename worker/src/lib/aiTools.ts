@@ -148,6 +148,8 @@ export const AI_CALLERS: Record<string, AiCaller> = {
   'replyTick.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/agentBrain.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/projectAgents.ts': { tools: ['text', 'search'], gate: 'aiBudget' },
+  /* AI staff: the interview spends an AI credit; staff work is gated with aiBudget planMeter false and counted in their working hours (docs/claude/office.md). */
+  'lib/office.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/projectPipeline.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/prospectResearch.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/reputation.ts': { tools: ['text'], gate: 'aiBudget' },
