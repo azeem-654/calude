@@ -84,7 +84,7 @@ Office bills are the operator billing its own subscribers (the first pot in
   a designer's briefs as draft designs (`crm_social_posts` via
   `designFromPost`). Receptionist, accounts and video work stays on the
   staff page to copy (no module keeps those drafts; the reply needs a thread).
-- **Working hours** (owner's decision, 16 Dec): each salary includes
+- **Working hours** (owner's decision, 16 Dec; hours, minutes and overtime prices confirmed 17 Dec): each salary includes
   `StaffRole.hours` a month; each AI call takes `STAFF_WORK_MINUTES` (task and
   goal 6, talk 1, weekly ideas 6), recorded as `crm_staff_work` unit
   `work_min` only after a call that answered. Staff work **does not spend the
