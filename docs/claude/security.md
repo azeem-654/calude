@@ -19,7 +19,15 @@ id. The rules that closed those holes:
 - **The browser never holds the session token.** It is an HttpOnly cookie;
   the page sends the placeholder `token: "cookie"` and `withCookieToken`
   (lib/session.ts) swaps it in for same-origin JSON requests before any route
-  runs. Routes keep reading `d.token`. A GET that needs a session uses
+  runs. Routes keep reading `d.token`. A browser may send **several**
+  `pc_session` cookies (another path or the parent domain is a separate
+  cookie, and the longer path is sent first): `cookieTokens` reads them all
+  and `withCookieToken` takes the one that is still a session; any auth.php
+  answer to such a request expires the stale kinds (`staleCopies`). Reading
+  only the first copy made every sign-in "expire" at once on testing
+  (2026-12-18). A refused `me` answers `why` (`no_cookie`, `bad_cookie`,
+  `ended`), the sign-in screen says what to change, and it is logged as audit
+  kind `session_refused` (no email) — read that first for a sign-out loop. A GET that needs a session uses
   `bearer()`, which understands the placeholder. Tests may still send real
   tokens. A session lasts 30 days **from last use** (`userFromToken` renews
   it); the cookie outlives it on purpose. `checkSession` on the client turns

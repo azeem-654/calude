@@ -26,7 +26,7 @@ import { handleHostedMail } from './routes/hostedMail';
 import { receive as receiveHostedMail } from './lib/hostedMail';
 import { handleSecurity } from './routes/security';
 import { corsHeaders, json, preflight } from './lib/http';
-import type { Env } from './lib/db';
+import { userFromToken, type Env } from './lib/db';
 import { handleAuth } from './routes/auth';
 import { handleData } from './routes/data';
 import { handleMailbox } from './routes/mailbox';
@@ -503,7 +503,7 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
        (lib/session.ts). Webhooks are signed over their raw bodies and carry
        no cookie, so they are left exactly as they arrived. */
     const webhook = /webhook|sms-inbound/.test(url.pathname);
-    const inbound = webhook ? req : await withCookieToken(req);
+    const inbound = webhook ? req : await withCookieToken(req, tokens => liveSessionOf(env, tokens));
     /* What this request saves is noted, so a busy AI answer is only marked
        for the page to send again when nothing was saved (lib/writeWatch.ts). */
     const watched = watchWrites(env);
@@ -544,6 +544,12 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
 }
 
 /** A JSON POST from this site's own pages, an app shell on it, or no page at all (a server or a test). */
+/** Of several session cookies, the first that is still a session (lib/session.ts withCookieToken). */
+async function liveSessionOf(env: Env, tokens: string[]): Promise<string | null> {
+  for (const t of tokens.slice(0, 4)) if (await userFromToken(env.DB, t)) return t;
+  return null;
+}
+
 function apiCallFromHere(req: Request, url: URL): boolean {
   if (!/application\/json/i.test(req.headers.get('Content-Type') ?? '')) return false;
   const site = req.headers.get('Sec-Fetch-Site');

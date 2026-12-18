@@ -21,6 +21,8 @@ import { nowIso, type Env } from './db';
 
 export type AuditKind =
   | 'login' | 'login_failed' | 'logout' | 'session_revoked' | 'sessions_revoked'
+  /* A "who am I?" refused, with why (no cookie, a garbled one, an ended session) — routes/auth.ts `me`. */
+  | 'session_refused'
   | 'password_changed' | 'password_reset_by_admin'
   | 'mfa_enabled' | 'mfa_disabled' | 'mfa_failed'
   | 'user_created' | 'user_removed' | 'user_invited' | 'invite_accepted'

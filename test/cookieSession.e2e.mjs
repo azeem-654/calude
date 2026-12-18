@@ -150,6 +150,27 @@ const b = await pw.chromium.launch();
   await again.close();
 }
 
+/* 7 · A stale copy of the cookie beside the real one (2026-12-18: every
+   sign-in "expired" at once, because the server read only the first copy the
+   browser sent — and a longer-path copy is sent first). */
+{
+  const ctx = await b.newContext();
+  const host = new URL(B).hostname;
+  await ctx.addCookies([{ name: 'pc_session', value: 'a'.repeat(48), domain: host, path: '/api', httpOnly: true, sameSite: 'Lax' }]);
+  const p = await ctx.newPage();
+  await p.goto(`${B}/login`, { waitUntil: 'networkidle' });
+  const [login, me] = await p.evaluate(async ([e, pwd]) => {
+    const post = (body) => fetch('/api/auth.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+    const l = await post({ action: 'login', email: e, password: pwd });
+    return [l, await post({ action: 'me', token: 'cookie' })];
+  }, [email, pw1]);
+  ok('with a stale copy of the cookie on /api, signing in still holds', login.success && me.success && me.user?.email === email, JSON.stringify(me).slice(0, 160));
+  ok('…and the sign-in expired the stale copy', !(await ctx.cookies()).some(c => c.name === 'pc_session' && c.path === '/api'), JSON.stringify((await ctx.cookies()).map(c => [c.name, c.path])));
+  const none = await p.evaluate(() => fetch('/api/auth.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'me', token: 'cookie' }), credentials: 'omit' }).then(r => r.json()));
+  ok('a "who am I?" with no cookie says why (no_cookie)', none.success === false && none.why === 'no_cookie', JSON.stringify(none));
+  await ctx.close();
+}
+
 await b.close();
 console.log(fail ? `\n${fail} failed` : '\nAll passed');
 process.exit(fail ? 1 : 0);

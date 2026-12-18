@@ -253,7 +253,16 @@ export async function checkSession(): Promise<'ok' | 'ended' | 'unknown'> {
   if (res.status === 401) {
     setSession(null);
     forgetSupportTraces();
-    try { sessionStorage.setItem(SIGNED_OUT_REASON, 'Your session ended — sign in again to carry on where you left off.'); } catch { /* storage off */ }
+    /* The server says why (routes/auth.ts `me`). A missing or garbled cookie
+       is this browser refusing or mangling the sign-in cookie: "sign in
+       again" would only go round the same loop, so say what to change. */
+    const why = String(res.data.why ?? '');
+    const reason = why === 'no_cookie'
+      ? 'This browser did not keep the sign-in cookie for this site, so you were signed out straight away. Allow cookies for this site (click the icon left of the address → Cookies and site data → allow), then sign in again.'
+      : why === 'bad_cookie'
+        ? 'This browser sent a damaged sign-in cookie. Clear this site’s cookies (click the icon left of the address → Cookies and site data → delete), then sign in again.'
+        : 'Your session ended — sign in again to carry on where you left off.';
+    try { sessionStorage.setItem(SIGNED_OUT_REASON, reason); } catch { /* storage off */ }
     return 'ended';
   }
   return 'unknown';

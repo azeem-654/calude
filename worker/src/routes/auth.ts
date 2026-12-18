@@ -11,6 +11,7 @@ import { rateLimit } from '../lib/rateLimit';
 import { origin, recordAuthEvent } from '../lib/audit';
 import { hashPassword, newToken, timingSafeEqual, verifyPassword } from '../lib/crypto';
 import { decryptSecret } from '../lib/crypto';
+import { cookieTokens } from '../lib/session';
 import { hasAnyUser, hasInstallOwner, installSecret, metaGet, nowIso, sessionKey, sessionKeys, signupsClosed, sweepSessions, userFromToken, workspaceAccess, type Env, type SessionUser } from '../lib/db';
 import { readTicket, signTicket, verifyTotp } from '../lib/totp';
 import { trialEndFromNow } from '../lib/trial';
@@ -674,7 +675,18 @@ export async function handleAuth(req: Request, env: Env): Promise<Response> {
 
   if (action === 'me') {
     const user = await userFromToken(env.DB, d.token);
-    return user ? json({ success: true, user }) : fail('Not authorised.', 401);
+    if (user) return json({ success: true, user });
+    /*
+     * Why not, in one word, for the page to say and for the log: a sign-in
+     * that "expires" the moment it lands is a cookie problem in that browser
+     * (blocked, or a stale copy), not an ended session, and "sign in again"
+     * sends somebody round the loop forever (2026-12-18). Nothing secret: the
+     * count of session cookies sent and whether any was well formed.
+     */
+    const c = cookieTokens(req);
+    const why = d.token === 'cookie' || !d.token ? (c.sent ? 'bad_cookie' : 'no_cookie') : 'ended';
+    await recordAuthEvent(env, { email: '', kind: 'session_refused', detail: `${why}; cookies sent: ${c.sent}, well formed: ${c.tokens.length}`, ...origin(req) });
+    return fail('Not authorised.', 401, { why });
   }
 
   if (action === 'logout') {
