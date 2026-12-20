@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protron sun dashboard</title>
+<meta name="claude:search" content="A preview of an AI business manager dashboard for a CRM. A moving milky glass orb with a blue, violet and pink liquid ribbon sits in the middle with a ring of abilities, and 24 built-in services sit on spokes around it with status bars and volumes. Each business workspace sits well outside the ring as an open work block tied to the orb by a glowing string: service cards fanning out to every campaign, listing or website. Clicking one opens its real screens side by side on the canvas, such as the live website, the website editor and the form replies, in the CRM's warm black and orange look. Dark teal mission-control style, like a radial knowledge graph.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+html,body{height:100%;margin:0;background:#040c0c;color:#ecf7f4;font:15px/1.5 Inter,system-ui,sans-serif;color-scheme:dark}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
+#root{display:contents}
+.pv-top{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid rgba(140,230,210,.15);background:#061212;flex-wrap:wrap}
+.pv-brand{font:600 16px Sora,Inter,sans-serif;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pv-brand i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fdfcff,#c8b8ff 60%,#ff7ad0)}
+.pv-note{font-size:13px;color:#93b6ae}
+.pv-tries{grid-row:2;display:flex;gap:8px;padding:8px 16px;overflow-x:auto;border-bottom:1px solid rgba(140,230,210,.1);background:#051010}
+.pv-tries button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(140,230,210,.2);background:rgba(255,255,255,.04);color:#dff1ec;font:14px Inter,sans-serif;cursor:pointer}
+.pv-tries button:hover{border-color:rgba(255,207,122,.6)}
+.pv-body{grid-row:3;min-height:0}
+.pv-add{background:rgba(79,227,200,.14)!important;border-color:rgba(79,227,200,.5)!important}
+.pv-modal{position:fixed;inset:0;background:rgba(2,8,8,.6);display:grid;place-items:center;z-index:30;padding:16px}
+.pv-dlg{width:min(430px,100%);background:#0d2120;border:1px solid rgba(140,230,210,.2);border-radius:18px;padding:20px;display:grid;gap:8px}
+.pv-dlg h3{margin:0;font:600 18px Sora,Inter,sans-serif}
+.pv-dlg p,.pv-dlg ul{margin:0;color:#93b6ae;font-size:14px}
+.pv-dlg .ps-btn{width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(140,230,210,.2);background:rgba(255,255,255,.05);color:#ecf7f4;font:500 15px Inter,sans-serif;cursor:pointer}
+.pv-dlg .ps-go{background:linear-gradient(180deg,#7cf1dd,#36c3ab);color:#032019;font-weight:600;border:0}
+.pv-small{font-size:13px}
+@media(max-width:980px){body{overflow:auto;height:auto;grid-template-rows:auto auto auto}.pv-body{min-height:100vh}}
+</style>
+<!--CSS-->
+</head>
+<body>
+<div id="root"></div>
+<!--JS-->
+</body>
+</html>

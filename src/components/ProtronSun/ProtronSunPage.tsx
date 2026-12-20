@@ -1,0 +1,71 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import ProtronSunDashboard, { type ActivityLine, type SunAdapter } from './ProtronSunDashboard';
+import { sampleNetwork } from './sampleNetwork';
+import { loadNetwork } from '../../services/network';
+import { openProtron } from '../../services/protron/open';
+import { onVoiceLevel } from '../../services/protron/level';
+import { liveSupported } from '../../services/protron/live';
+import { featureReady } from '../../services/features';
+import { OrbAvatar } from '../shared/UserFace';
+import { CORE_PX } from './scene/Scene';
+import { SUN_CAPTION, SUN_LIVE, SUN_STEP, type CaptionDetail, type LiveDetail, type StepDetail } from '../../services/protron/sunBridge';
+
+/**
+ * The dashboard inside Protected Central (route "/" when `protron-sun` is on).
+ *
+ * Protron itself stays where it is (Protron.tsx and its panel own the live
+ * session, the tools and the approvals); this page only shows the network,
+ * hands typed requests and Talk live to Protron, and follows what it does:
+ * captions, steps and the voice level through window events (sunBridge.ts),
+ * and where to look through SUN_EVENT (sunActions.ts).
+ *
+ * Protron at the centre is the app's own moving orb (OrbAvatar), not a drawing.
+ * A live view's 'app' and 'site' screens are the real pages, opened in the
+ * app's embed mode (see README-INTEGRATION.md, "Embed mode").
+ *
+ * `?demo=sun` draws the sample network, for sales demos and screenshots.
+ */
+export default function ProtronSunPage() {
+  const navigate = useNavigate();
+  const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).get('demo') === 'sun';
+  const [talking, setTalking] = useState(false);
+  const [caption, setCaption] = useState<{ you?: string; protron?: string }>({});
+  const [activity, setActivity] = useState<ActivityLine[]>([]);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const cap = (e: Event) => {
+      const d = (e as CustomEvent<CaptionDetail>).detail;
+      if (!d) return;
+      setCaption(c => d.role === 'you' ? { you: d.text, protron: c.protron } : { you: c.you, protron: d.text });
+    };
+    const live = (e: Event) => { const d = (e as CustomEvent<LiveDetail>).detail; setTalking(!!d?.on); if (!d?.on) setCaption({}); };
+    const step = (e: Event) => {
+      const d = (e as CustomEvent<StepDetail>).detail;
+      if (d?.text) setActivity(a => [...a.slice(-40), { id: ++seq.current, text: d.text, kind: d.kind }]);
+    };
+    window.addEventListener(SUN_CAPTION, cap);
+    window.addEventListener(SUN_LIVE, live);
+    window.addEventListener(SUN_STEP, step);
+    return () => { window.removeEventListener(SUN_CAPTION, cap); window.removeEventListener(SUN_LIVE, live); window.removeEventListener(SUN_STEP, step); };
+  }, []);
+
+  const adapter = useMemo<SunAdapter>(() => ({
+    load: demo ? async () => sampleNetwork() : loadNetwork,
+    ask: text => openProtron(text),
+    /* Protron.tsx: PROTRON_OPEN with `talk` starts (true) or stops (false) live talk in the panel. */
+    talk: on => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: { talk: on } })),
+    onLevel: onVoiceLevel,
+    open: path => navigate(path),
+    talkUnavailable: !featureReady('protron-live') ? 'Live talk is not switched on for this account yet. Type instead.'
+      : !liveSupported() ? 'This browser cannot hold a live voice session. Type instead.' : undefined,
+  }), [demo, navigate]);
+
+  return (
+    <div style={{ height: 'calc(100vh - var(--pc-topbar, 0px))' }}>
+      <ProtronSunDashboard adapter={adapter} talking={talking} caption={caption} activity={activity}
+        coreOrb={<OrbAvatar size={CORE_PX} label="Protron" />} />
+    </div>
+  );
+}
