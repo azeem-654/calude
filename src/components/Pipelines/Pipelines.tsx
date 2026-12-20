@@ -2138,7 +2138,17 @@ function DealDetailPanel({ deal, stages, onClose, onEdit, onDelete, onUpdateDeal
 export default function Pipelines() {
   const { pipelines, contacts, updatePipeline, addNotification, createPipeline, deletePipeline } = useApp();
 
-  const [selectedId, setSelectedId] = useState(pipelines[0]?.id ?? '');
+  /* `?pipeline=<id>` opens that board (a business workspace's own pipeline, from the sun dashboard) */
+  const [selectedId, setSelectedId] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get('pipeline');
+    return asked && pipelines.some(p => p.id === asked) ? asked : pipelines[0]?.id ?? '';
+  });
+  /* the pipelines can arrive after the first render (a fresh device syncing): select the asked one then, once */
+  const askedPipeline = useRef(new URLSearchParams(window.location.search).get('pipeline'));
+  useEffect(() => {
+    const id = askedPipeline.current;
+    if (id && pipelines.some(p => p.id === id)) { askedPipeline.current = null; setSelectedId(id); }
+  }, [pipelines]);
   const [view, setView] = useState<ViewMode>('board');
   /* Protron builds a pipeline on this screen stage by stage (services/protron
      actions.ts, create_pipeline) and asks for it to be the one showing, so the

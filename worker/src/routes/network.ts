@@ -16,7 +16,15 @@
  *     workspace's block (they still count in the service totals).
  *   - Tables with their own project column: booking pages, products,
  *     daily finders (prospecting), video projects (autopilot_project_id) and
- *     their Shorts.
+ *     their Shorts, orders credited to a project (Jobs & revenue).
+ *   - Linked through another record: the project's own pipeline in
+ *     crm_pipelines (`projectId`, lib/projectPipeline.ts) gives its deals; its
+ *     finders' audience lists give Contacts; bookings made on its booking
+ *     pages (`data.pageId`) give its Calendar; social posts carrying a design
+ *     are the Graphics Designer's, the rest are Social posting.
+ *   - Quotations, WhatsApp, Customer Support and AI phone calls are kept per
+ *     account, with nothing naming a business workspace: totals only. The
+ *     Marketplace monitor is not built yet, so it has nothing to count.
  * Each item's status is the record's own state, never a judgement: a draft
  * waits for the customer (watch), live or sent is on track (good), failed is
  * failed (bad). Totals per service come from COUNTERS; a service without one
@@ -94,6 +102,43 @@ const COUNTERS: Record<string, (env: Env, accountId: string, since: string) => P
     const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_video_outputs WHERE account_id = ? AND kind = 'short' AND created_at > ?`).bind(a, since).first<{ n: number }>();
     return r ? [Number(r.n) || 0, 'Shorts made', 0] : null;
   },
+  contacts: async (env, a, since) => {
+    const list = recs(await dataGet(env.DB, a, 'crm_contacts').catch(() => null));
+    return [list.filter(c => String(c.createdAt ?? '') > since).length, 'contacts added', 0];
+  },
+  deals: async (env, a) => {
+    const open = pipelinesOf(await dataGet(env.DB, a, 'crm_pipelines').catch(() => null)).flatMap(p => p.stages.flatMap(st => st.deals)).filter(d => !d.status);
+    return [open.length, 'open deals', 0];
+  },
+  quotes: async (env, a, since) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_quotes WHERE account_id = ? AND sent_at <> '' AND sent_at > ?`).bind(a, since).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'quotes sent', 0] : null;
+  },
+  jobs: async (env, a, since) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_rev_payments WHERE account_id = ? AND recorded_at > ? AND void = 0`).bind(a, since).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'payments recorded', 0] : null;
+  },
+  whatsapp: async (env, a, since) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_whatsapp_messages WHERE account_id = ? AND at > ?`).bind(a, since).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'messages', 0] : null;
+  },
+  graphics: async (env, a, since) => {
+    const list = recs(await dataGet(env.DB, a, 'crm_social_posts').catch(() => null));
+    return [list.filter(r => isDesign(r) && String(r.createdAt ?? '') > since).length, 'designs made', 0];
+  },
+  support: async (env, a, since) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_conversations WHERE account_id = ? AND created_at > ?`).bind(a, since).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'conversations', 0] : null;
+  },
+  calls: async (env, a, since) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_voice_sessions WHERE account_id = ? AND created_at > ?`).bind(a, since).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'calls', 0] : null;
+  },
+  calendar: async (env, a) => {
+    const today = new Date().toISOString().slice(0, 10), next = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_bookings WHERE account_id = ? AND slot_date >= ? AND slot_date < ? AND status <> 'cancelled'`).bind(a, today, next).first<{ n: number }>();
+    return r ? [Number(r.n) || 0, 'booked next 7 days', 0] : null;
+  },
   autopilot: async (env, a, since) => {
     const r = await env.DB.prepare(`SELECT SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS d, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS f FROM crm_autopilot_actions WHERE account_id = ? AND created_at > ? AND kind NOT IN ('observe','error')`).bind(a, since).first<{ d: number | null; f: number | null }>();
     return r ? [Number(r.d) || 0, 'actions taken', Number(r.f) || 0] : null;
@@ -101,14 +146,29 @@ const COUNTERS: Record<string, (env: Env, accountId: string, since: string) => P
 };
 
 /** A record in the account's storage (crm_data), as far as the map reads it. */
-interface Rec { id?: string; name?: string; title?: string; status?: string; type?: string; createdAt?: string; updatedAt?: string; sent?: number; opened?: number; clicked?: number; publishedUrl?: string; platform?: string; hook?: string; source?: { projectId?: string } }
+interface Rec { id?: string; name?: string; title?: string; status?: string; type?: string; createdAt?: string; updatedAt?: string; sent?: number; opened?: number; clicked?: number; publishedUrl?: string; platform?: string; hook?: string; headline?: string; design?: unknown; elements?: unknown; memberIds?: unknown; source?: { projectId?: string } }
+interface Deal { id: string; title?: string; value?: number; probability?: number; status?: string; createdAt?: string }
+interface Pipeline { id: string; name?: string; projectId?: string; stages: { name?: string; deals: Deal[] }[] }
+
+/** A design made in (or for) the Graphics Designer: a social post that carries its canvas. */
+const isDesign = (r: Rec) => !!(r.design && typeof r.design === 'object') || (Array.isArray(r.elements) && r.elements.length > 0);
+function pipelinesOf(raw: string | null): Pipeline[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!Array.isArray(v)) return [];
+    return (v as Pipeline[]).filter(p => p && typeof p.id === 'string').map(p => ({
+      ...p, stages: (Array.isArray(p.stages) ? p.stages : []).map(st => ({ name: st?.name, deals: (Array.isArray(st?.deals) ? st.deals : []).filter(d => d && typeof d.id === 'string') })),
+    }));
+  } catch { return []; }
+}
 
 function recs(raw: string | null): Rec[] {
   if (!raw) return [];
   try { const v = JSON.parse(raw) as unknown; return Array.isArray(v) ? (v as Rec[]).filter(r => r && typeof r === 'object' && typeof r.id === 'string') : []; } catch { return []; }
 }
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 1000) / 10}%`;
-const STORED = ['crm_campaigns', 'crm_funnels', 'crm_websites', 'crm_blog_posts', 'crm_social_posts', 'crm_shorts'] as const;
+const STORED = ['crm_campaigns', 'crm_funnels', 'crm_websites', 'crm_blog_posts', 'crm_social_posts', 'crm_shorts', 'crm_contact_lists'] as const;
 /** Pieces of work per service per block: the map shows 8 and "+N more", the side panel the rest. */
 const PER_GROUP = 24;
 
@@ -117,7 +177,7 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
   const user = await userFromToken(env.DB, d.token);
   if (!user) return fail('Sign in again — this needs a current session.', 401, { code: 'unauthorised' });
   const accountId = String(d.accountId ?? '').trim();
-  if (!/^[A-Za-z0-9_.\-]{1,64}$/.test(accountId)) return fail('A valid workspace is required.');
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(accountId)) return fail('A valid workspace is required.');
   if (!(await canAccess(env.DB, user, accountId))) return fail('That workspace is not yours.', 403);
   if ((d.action ?? 'get') !== 'get') return fail('Unknown action.');
 
@@ -128,7 +188,8 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
   const projects = (await env.DB.prepare('SELECT id, name, objective FROM crm_projects WHERE account_id = ? ORDER BY created_at LIMIT 400')
     .bind(accountId).all<{ id: string; name: string; objective: string }>()).results ?? [];
 
-  const [acts, pulses, pages, booking, products, finders, videos, shortsOut, ...stored] = await Promise.all([
+  const today = new Date(now).toISOString().slice(0, 10), fortnightOn = new Date(now + 14 * DAY).toISOString().slice(0, 10);
+  const [acts, pulses, pages, booking, products, finders, videos, shortsOut, orders, upcoming, pipelinesRaw, ...stored] = await Promise.all([
     /* Recent autopilot work per project: the latest 12 of each, newest first. */
     all(env.DB.prepare(
       `SELECT id, project_id AS p, status, summary, created_at FROM (
@@ -145,10 +206,10 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
     all(env.DB.prepare('SELECT id, project_id AS p, slug, public, updated_at FROM crm_booking_pages WHERE account_id = ? AND project_id IS NOT NULL').bind(accountId).all<{ id: string; p: string; slug: string; public: string; updated_at: string }>()),
     all(env.DB.prepare(`SELECT id, project_id AS p, name, price_cents, currency, status, updated_at FROM crm_products WHERE account_id = ? AND project_id <> '' ORDER BY updated_at DESC LIMIT 600`).bind(accountId).all<{ id: string; p: string; name: string; price_cents: number; currency: string; status: string; updated_at: string }>()),
     all(env.DB.prepare(
-      `SELECT f.id, f.project_id AS p, f.name, f.status, f.last_run_at,
+      `SELECT f.id, f.project_id AS p, f.name, f.status, f.last_run_at, f.list_id,
               (SELECT COUNT(*) FROM crm_project_prospects x WHERE x.account_id = f.account_id AND x.finder_id = f.id AND x.added_at > ?) AS week
          FROM crm_prospect_finders f WHERE f.account_id = ?`,
-    ).bind(week, accountId).all<{ id: string; p: string; name: string; status: string; last_run_at: string; week: number }>()),
+    ).bind(week, accountId).all<{ id: string; p: string; name: string; status: string; last_run_at: string; list_id: string; week: number }>()),
     all(env.DB.prepare(`SELECT id, autopilot_project_id AS p, name, status, updated_at FROM crm_video_projects WHERE account_id = ? AND autopilot_project_id IS NOT NULL AND autopilot_project_id <> '' ORDER BY updated_at DESC LIMIT 400`).bind(accountId).all<{ id: string; p: string; name: string; status: string; updated_at: string }>()),
     all(env.DB.prepare(
       `SELECT o.id, o.project_id AS vp, v.autopilot_project_id AS p, o.title, o.status, o.duration, o.updated_at
@@ -156,9 +217,15 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
         WHERE o.account_id = ? AND o.kind = 'short' AND v.autopilot_project_id IS NOT NULL AND v.autopilot_project_id <> ''
         ORDER BY o.updated_at DESC LIMIT 600`,
     ).bind(accountId).all<{ id: string; vp: string; p: string; title: string; status: string; duration: number; updated_at: string }>()),
+    /* orders credited to a project (lead-to-revenue): the reference and the total, never who bought */
+    all(env.DB.prepare(`SELECT id, project_id AS p, total_cents, currency, status, paid_at, placed_at FROM crm_orders WHERE account_id = ? AND project_id <> '' ORDER BY placed_at DESC LIMIT 600`).bind(accountId).all<{ id: string; p: string; total_cents: number; currency: string; status: string; paid_at: string | null; placed_at: string }>()),
+    /* the next fortnight's bookings: the slot and its state; the guest stays in the Calendar */
+    all(env.DB.prepare(`SELECT id, slot_date, slot_time, status, json_extract(data, '$.pageId') AS page FROM crm_bookings WHERE account_id = ? AND slot_date >= ? AND slot_date < ? ORDER BY slot_date, slot_time LIMIT 400`).bind(accountId, today, fortnightOn).all<{ id: string; slot_date: string; slot_time: string; status: string; page: string | null }>()),
+    dataGet(env.DB, accountId, 'crm_pipelines').catch(() => null),
     ...STORED.map(k => dataGet(env.DB, accountId, k).then(recs).catch(() => [] as Rec[])),
   ]);
-  const [campaigns, funnels, websites, posts, social, shortScripts] = stored as Rec[][];
+  const [campaigns, funnels, websites, posts, social, shortScripts, lists] = stored as Rec[][];
+  const pipelines = pipelinesOf(pipelinesRaw);
   const pub = (kind: string, id: string) => pages.find(x => x.kind === kind && x.item_id === id);
   const forms: Screen = { id: 'forms', label: 'Form replies', kind: 'app', src: '/engagement?tab=submissions' };
 
@@ -211,10 +278,19 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
         ],
       });
     }
-    for (const r of mine(social)) {
+    for (const r of mine(social).filter(isDesign)) {
+      const id = encodeURIComponent(r.id!);
+      add('graphics', {
+        id: r.id!, name: (r.headline || r.title || r.name || 'Design').slice(0, 80), status: r.status === 'failed' ? 'bad' : r.status === 'draft' || !r.status ? 'watch' : 'good', updatedAt: r.updatedAt ?? r.createdAt,
+        metric: r.status === 'draft' || !r.status ? 'Draft design' : r.status[0].toUpperCase() + r.status.slice(1),
+        path: `/social-creator/editor/${id}`,
+        screens: [{ id: 'editor', label: 'Design editor', kind: 'app', src: `/social-creator/editor/${id}` }, { id: 'all', label: 'All designs', kind: 'app', src: '/social-creator' }],
+      });
+    }
+    for (const r of mine(social).filter(x => !isDesign(x))) {
       const st: Status = r.status === 'failed' ? 'bad' : r.status === 'draft' || !r.status ? 'watch' : 'good';
       add('social', {
-        id: r.id!, name: (r.title || r.name || `${r.platform ?? 'Social'} post`).slice(0, 80), status: st, updatedAt: r.updatedAt ?? r.createdAt,
+        id: r.id!, name: (r.title || r.name || r.headline || `${r.platform ? r.platform[0].toUpperCase() + r.platform.slice(1) : 'Social'} post`).slice(0, 80), status: st, updatedAt: r.updatedAt ?? r.createdAt,
         metric: r.status === 'draft' || !r.status ? 'Draft' : r.status[0].toUpperCase() + r.status.slice(1),
         path: `/social-creator/editor/${encodeURIComponent(r.id!)}`,
         screens: [{ id: 'editor', label: 'Post editor', kind: 'app', src: `/social-creator/editor/${encodeURIComponent(r.id!)}` }, { id: 'all', label: 'All posts', kind: 'app', src: '/social-creator' }],
@@ -245,6 +321,54 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
         screens: [{ id: 'player', label: 'Player', kind: 'app', src: `/video-studio/${id}?view=play` }, { id: 'editor', label: 'Shorts editor', kind: 'app', src: `/video-studio/${id}?tab=shorts` }],
       });
     }
+    /* Deals: the project's own pipeline (one per project, matched on projectId) */
+    for (const pl of pipelines.filter(x => x.projectId === pid)) {
+      const pq = `/pipelines?pipeline=${encodeURIComponent(pl.id)}`;
+      for (const st of pl.stages) for (const d of st.deals) {
+        const state: Status = d.status === 'won' ? 'good' : d.status === 'lost' ? 'bad' : 'watch';
+        const value = Number(d.value) || 0;
+        add('deals', {
+          id: d.id, name: (d.title || 'Deal').slice(0, 80), status: state, updatedAt: d.createdAt,
+          metric: d.status === 'won' ? 'Won' : d.status === 'lost' ? 'Lost' : (st.name || 'Open').slice(0, 40),
+          stats: [...(value ? [{ label: 'Value', value: value.toLocaleString('en-US') }] : []), ...(d.probability ? [{ label: 'Chance', value: `${d.probability}%` }] : [])],
+          path: pq, screens: [{ id: 'board', label: pl.name ? `Deals: ${pl.name.slice(0, 40)}` : 'Deals', kind: 'app', src: pq }],
+        });
+      }
+    }
+    /* Contacts: the audience lists this project's finders fill */
+    for (const lid of new Set(finders.filter(f => f.p === pid && f.list_id).map(f => f.list_id))) {
+      const l = lists.find(x => x.id === lid);
+      if (!l) continue;
+      const n = Array.isArray(l.memberIds) ? l.memberIds.length : null;
+      add('contacts', {
+        id: `list-${l.id}`, name: (l.name || 'Audience list').slice(0, 80), status: n === 0 ? 'watch' : 'good', updatedAt: l.updatedAt ?? l.createdAt,
+        metric: n === null ? 'Smart list' : `${n} ${n === 1 ? 'person' : 'people'}`, path: `/contacts?list=${encodeURIComponent(l.id!)}`,
+        screens: [{ id: 'list', label: 'Contacts', kind: 'app', src: `/contacts?list=${encodeURIComponent(l.id!)}` }],
+      });
+    }
+    /* Jobs & revenue: orders credited to this project */
+    for (const o of orders.filter(x => x.p === pid)) {
+      const gone = o.status === 'cancelled' || o.status === 'refunded';
+      const st: Status = gone ? 'bad' : o.paid_at ? 'good' : 'watch';
+      add('jobs', {
+        id: o.id, name: `Order ${o.id.slice(-6).toUpperCase()}`, status: st, updatedAt: o.paid_at ?? o.placed_at,
+        metric: `${(o.total_cents / 100).toFixed(2)} ${o.currency} · ${gone ? o.status : o.paid_at ? 'paid' : 'not paid yet'}`,
+        path: '/jobs', screens: [{ id: 'orders', label: 'Orders', kind: 'app', src: '/sell#orders' }, { id: 'jobs', label: 'Jobs & revenue', kind: 'app', src: '/jobs' }],
+      });
+    }
+    /* Calendar: the next fortnight's bookings on this project's booking pages */
+    const pageIds = new Set(booking.filter(x => x.p === pid).map(x => x.id));
+    for (const k of upcoming.filter(x => x.page && pageIds.has(x.page))) {
+      const page = booking.find(x => x.id === k.page);
+      let title = 'Booking';
+      try { const v = JSON.parse(page?.public ?? '{}') as { title?: unknown }; if (typeof v.title === 'string' && v.title.trim()) title = v.title.trim(); } catch { /* generic name */ }
+      const when = new Date(`${k.slot_date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+      add('calendar', {
+        id: k.id, name: `${title.slice(0, 50)} · ${when} ${k.slot_time}`, status: k.status === 'cancelled' ? 'bad' : 'good', updatedAt: `${k.slot_date}T${k.slot_time}`,
+        metric: k.status === 'cancelled' ? 'Cancelled' : 'Booked', path: '/calendar',
+        screens: [{ id: 'calendar', label: 'Calendar', kind: 'app', src: '/calendar' }],
+      });
+    }
     for (const b of booking.filter(x => x.p === pid)) {
       let title = 'Booking page';
       try { const v = JSON.parse(b.public) as { title?: unknown }; if (typeof v.title === 'string' && v.title.trim()) title = v.title.trim(); } catch { /* the page's name stays generic */ }
@@ -268,7 +392,8 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
         screens: [{ id: 'leads', label: 'Leads', kind: 'app', src: `/autopilot?project=${encodeURIComponent(pid)}&tab=prospects` }, { id: 'search', label: 'AI Prospecting', kind: 'app', src: '/prospecting' }],
       });
     }
-    for (const l of by.values()) l.sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
+    /* newest first, except the calendar, which reads soonest first */
+    for (const [svc, l] of by) l.sort((a, b) => (svc === 'calendar' ? -1 : 1) * String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
     return by;
   };
 

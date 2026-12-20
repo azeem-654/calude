@@ -15,7 +15,7 @@
  * forecast is how a person commits money they do not have.
  */
 import { askConfirm } from '../shared/ConfirmDialog';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Lightbulb, Package, Receipt, Plus, Trash2, Sparkles, Loader, Star, X, Link2, Truck,
@@ -79,6 +79,18 @@ export default function Commerce() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [storefront, setStorefront] = useState({ available: false, note: '' });
   const [discounts, setDiscounts] = useState<Discount[]>([]);
+  /* `/sell#orders` (or any section's id) lands on that section once the page has its rows, not at the top */
+  const askedSection = useRef(typeof window !== 'undefined' ? window.location.hash.slice(1) : '');
+  const askedAt = useRef(0);
+  useEffect(() => {
+    const id = askedSection.current;
+    if (!id || !SECTIONS.some(x => x.id === id)) return;
+    if (!askedAt.current) askedAt.current = Date.now();
+    /* the sections above fill in as their rows arrive and push this one down: aim again while that happens, then stop */
+    if (Date.now() - askedAt.current > 6000) { askedSection.current = ''; return; }
+    const t = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 350);
+    return () => window.clearTimeout(t);
+  }, [orders, products, discounts, storefront]);
   const [shipping, setShipping] = useState<ShippingRate[]>([]);
   const [tax, setTax] = useState<TaxRate[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
