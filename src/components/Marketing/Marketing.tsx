@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, MessageSquare, Zap, Plus, Play, Pause, BarChart2, Users, Upload, GitBranch, ChevronRight, Shield, Settings } from 'lucide-react';
 import { ProtronMark } from '../Protron/ProtronAvatar';
@@ -107,6 +107,20 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
   const [typeFilter, setTypeFilter] = useState('all');
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  /* `?campaign=<id>` opens that campaign's editor; `&view=results` its results
+     panel instead. The sun dashboard's live views open one campaign this way,
+     and a link to a list that the customer has to search is no link at all.
+     Read once, when the campaign is in state, so closing it stays closed. */
+  const askedCampaign = useRef(params.get('campaign'));
+  const askedView = params.get('view');
+  useEffect(() => {
+    const id = askedCampaign.current;
+    if (!id) return;
+    const c = campaigns.find(x => x.id === id);
+    if (!c) return;
+    askedCampaign.current = null;
+    if (askedView === 'results') setSelectedCampaign(c); else setEditingCampaign(c);
+  }, [campaigns, askedView]);
   const [dismissedProviderBanner, setDismissedProviderBanner] = useState(false);
   /* The mailbox mirror is filled by Settings. On a second device, or after
      site data was cleared, it is empty — and this tab said "Email provider
@@ -245,12 +259,12 @@ function CampaignsTab({ onOpenSequences }: { onOpenSequences: () => void }) {
               </div>
               {campaign.sent > 0 && (
                 <div style={{ display: 'flex', gap: '16px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
-                  <MetricBar label="Open" value={campaign.opened} total={campaign.sent} color="#17191c" />
-                  <MetricBar label="Click" value={campaign.clicked} total={campaign.sent} color="#3b82f6" />
-                  <MetricBar label="Reply" value={campaign.replied} total={campaign.sent} color="#22c55e" />
+                  <MetricBar label="Open" value={n(campaign.opened)} total={n(campaign.sent)} color="#17191c" />
+                  <MetricBar label="Click" value={n(campaign.clicked)} total={n(campaign.sent)} color="#3b82f6" />
+                  <MetricBar label="Reply" value={n(campaign.replied)} total={n(campaign.sent)} color="#22c55e" />
                   <div style={{ flex: 1 }}>
                     <p style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '3px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px' }}>Sent</p>
-                    <p style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', margin: 0, letterSpacing: '-0.02em' }}>{campaign.sent.toLocaleString()}</p>
+                    <p style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', margin: 0, letterSpacing: '-0.02em' }}>{n(campaign.sent).toLocaleString()}</p>
                   </div>
                 </div>
               )}

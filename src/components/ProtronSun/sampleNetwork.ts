@@ -67,7 +67,7 @@ function screensFor(service: string, id: string, name: string): LiveTab[] | unde
   switch (service) {
     case 'email': return [
       { id: 'editor', label: 'Campaign editor', kind: 'app', src: `/marketing?campaign=${id}` },
-      { id: 'results', label: 'Results', kind: 'app', src: `/marketing?campaign=${id}&tab=results` },
+      { id: 'results', label: 'Results', kind: 'app', src: `/marketing?campaign=${id}&view=results` },
     ];
     case 'sms': case 'whatsapp': return [
       { id: 'editor', label: service === 'sms' ? 'SMS marketing' : 'WhatsApp', kind: 'app', src: service === 'sms' ? `/marketing?tab=sms&campaign=${id}` : '/conversations' },
@@ -76,20 +76,20 @@ function screensFor(service: string, id: string, name: string): LiveTab[] | unde
     case 'websites': return [
       { id: 'site', label: 'Live website', kind: 'site', src: site },
       { id: 'editor', label: 'Website editor', kind: 'app', src: `/websites?site=${slug(wsName)}` },
-      { id: 'forms', label: 'Form replies', kind: 'app', src: `/websites?site=${slug(wsName)}&tab=forms` },
+      { id: 'forms', label: 'Form replies', kind: 'app', src: '/engagement?tab=submissions' },
     ];
     case 'funnels': return [
       { id: 'site', label: 'Live funnel page', kind: 'site', src: `${site}/${slug(name)}` },
       { id: 'editor', label: 'Funnel editor', kind: 'app', src: `/funnels?funnel=${id}` },
-      { id: 'forms', label: 'Sign-ups', kind: 'app', src: `/funnels?funnel=${id}&tab=submissions` },
+      { id: 'forms', label: 'Sign-ups', kind: 'app', src: '/engagement?tab=submissions' },
     ];
     case 'seo': return [
       { id: 'site', label: 'Live blog post', kind: 'site', src: `${site}/blog/${slug(name)}` },
       { id: 'editor', label: 'Blog editor', kind: 'app', src: `/blog-automation?post=${id}` },
     ];
     case 'shorts': case 'video': return [
-      { id: 'player', label: service === 'shorts' ? 'Short playing' : 'Video playing', kind: 'app', src: `/video-studio?tab=${service === 'shorts' ? 'shorts' : 'videos'}&item=${id}&view=play` },
-      { id: 'editor', label: service === 'shorts' ? 'Shorts editor' : 'Video editor', kind: 'app', src: `/video-studio?tab=${service === 'shorts' ? 'shorts' : 'videos'}&item=${id}` },
+      { id: 'player', label: service === 'shorts' ? 'Short playing' : 'Video playing', kind: 'app', src: `/video-studio/${id}?view=play` },
+      { id: 'editor', label: service === 'shorts' ? 'Shorts editor' : 'Video editor', kind: 'app', src: `/video-studio/${id}${service === 'shorts' ? '?tab=shorts' : ''}` },
     ];
     case 'booking': case 'calendar': return [
       { id: 'editor', label: service === 'booking' ? 'Booking pages' : 'Calendar', kind: 'app', src: service === 'booking' ? '/scheduling' : '/calendar' },

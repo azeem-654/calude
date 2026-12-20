@@ -489,6 +489,10 @@ export default function VideoEditor({ id }: { id: string }) {
   const screenUrlSeen = useRef(false);
   const [error, setError] = useState('');
   const asked = params.get('tab') ?? '';
+  /* `?view=play`: the player and its controls alone, for a live view on the sun
+     dashboard that shows the video beside its editor. Everything else is hidden
+     by CSS, not unmounted, so the player keeps the same state it has here. */
+  const playOnly = params.get('view') === 'play';
   const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches;
   const [group, setGroup] = useState<Group | null>(() => groupOf(asked) ?? (narrow() ? null : 'ai'));
   const [sub, setSub] = useState<Sub>(() => (groupOf(asked) ? asked as Sub : 'tools'));
@@ -856,7 +860,7 @@ export default function VideoEditor({ id }: { id: string }) {
 
   return (
     <>
-    <div className={`vse ${group ? 'with-panel' : ''} ${big ? 'big' : ''}`} data-testid="vs-editor" data-status={st}>
+    <div className={`vse ${group ? 'with-panel' : ''} ${big ? 'big' : ''} ${playOnly ? 'play-only' : ''}`} data-testid="vs-editor" data-status={st}>
       <header className="vse-top">
         <Link to="/video-studio" className="vs-btn ghost sm" aria-label="Back to Video Studio" title="Video Studio"><Home size={16} /></Link>
         <button type="button" className="vs-btn ghost sm" disabled={version <= 1 && !busy} onClick={() => step(-1)} aria-label="Undo" title="Undo (Ctrl+Z)" data-act="undo"><Undo2 size={15} /></button>
@@ -967,8 +971,8 @@ export default function VideoEditor({ id }: { id: string }) {
         </div>
       )}
     </div>
-    {hasSource && <PublishPanel ctx={ctx} />}
-    {hasSource && <OutputsBoard ctx={ctx} />}
+    {hasSource && !playOnly && <PublishPanel ctx={ctx} />}
+    {hasSource && !playOnly && <OutputsBoard ctx={ctx} />}
     </>
   );
 }

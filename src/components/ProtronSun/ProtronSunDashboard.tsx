@@ -3,7 +3,7 @@ import type { LiveState, Network, SceneEvent, SunCommand } from './types';
 import { SUN_EVENT } from './types';
 import { CORE_PX, ProtronScene } from './scene/Scene';
 import { liveSize, screensOf } from './scene/liveSize';
-import LiveScreen, { type ScreenCtx } from './LiveScreen';
+import LiveScreen, { FullScreen, type ScreenCtx } from './LiveScreen';
 import DetailPanel, { Glyph, type PanelFocus } from './DetailPanel';
 import AskBar from './AskBar';
 import { serviceById } from './services';
@@ -60,7 +60,24 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
   const [error, setError] = useState('');
   const layer = useRef<HTMLDivElement>(null);
   const coreEl = useRef<HTMLDivElement>(null);
-  const [panel, setPanel] = useState(true);
+  /* The details drawer floats over the map's right edge. Closed to begin with, so the map has the
+     whole stage; it opens when you pick a service, a workspace or a piece of work. */
+  const [panel, setPanel] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
+  /* One screen of a live view at its real size over the map ("Full size"), or none. */
+  const [full, setFull] = useState<{ item: string; tab: string } | null>(null);
+  const fullRef = useRef(full);
+  useEffect(() => { fullRef.current = full; }, [full]);
+  const stageRef = useRef<HTMLElement>(null);
+  /* on a narrow screen the page scrolls (the drawer sits under the map): bring the full-size view to the top */
+  useEffect(() => {
+    if (!full) return;
+    const el = document.querySelector<HTMLElement>('.ps-main > .ps-full');
+    if (el && (stageRef.current?.clientWidth ?? 1000) < 900) el.scrollIntoView({ block: 'start' });
+  }, [full]);
+  const topRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
+  const capRef = useRef<HTMLDivElement>(null);
   const [find, setFind] = useState('');
   /* every open live view (several can be open at once), the one in focus, and what Protron is doing in each */
   const [lives, setLives] = useState<{ ws: string; item: string }[]>([]);
@@ -76,11 +93,16 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
   useEffect(() => {
     if (!canvas.current) return;
     const onEvent = (e: SceneEvent) => {
-      if (e.type === 'live') setLives(l => l.some(x => x.item === e.itemId) ? l : [...l, { ws: e.workspaceId, item: e.itemId }]);
+      if (e.type === 'live') {
+        setLives(l => l.some(x => x.item === e.itemId) ? l : [...l, { ws: e.workspaceId, item: e.itemId }]);
+        /* a phone-sized map shows a window too small to read or use: the work opens at full size straight away */
+        if ((stageRef.current?.clientWidth ?? 1000) < 600) setFull({ item: e.itemId, tab: '' });
+      }
       else if (e.type === 'liveClosed') { setLives(l => l.filter(x => x.item !== e.itemId)); setLiveStates(m => { const n = { ...m }; delete n[e.itemId]; return n; }); }
       else if (e.type === 'liveFocus') setFocusItem(e.itemId);
-      else if (e.type === 'selectService') setFocus(e.serviceId ? { kind: 'service', serviceId: e.serviceId } : { kind: 'network' });
-      else if (e.type === 'selectGroup') setFocus({ kind: 'group', workspaceId: e.workspaceId, serviceId: e.serviceId });
+      else if (e.type === 'selectService') { setFocus(e.serviceId ? { kind: 'service', serviceId: e.serviceId } : { kind: 'network' }); if (e.serviceId) setPanel(true); }
+      else if (e.type === 'selectGroup') { setFocus({ kind: 'group', workspaceId: e.workspaceId, serviceId: e.serviceId }); setPanel(true); }
+      /* a piece of work opens its own window with its own numbers: the drawer stays as it was, so the window gets the room */
       else if (e.type === 'selectItem') setFocus({ kind: 'item', workspaceId: e.workspaceId, serviceId: e.serviceId, itemId: e.itemId });
       else if (e.type === 'hover') setHover(e.label);
     };
@@ -109,12 +131,18 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
       const d = (e as CustomEvent<SunCommand>).detail;
       if (!d) return;
       if (d.type === 'liveState') setLiveStates(m => d.state ? { ...m, [d.state.itemId]: d.state } : {});
+      /* Escape inside a full-size page comes here too: it closes the full size first */
+      else if (d.type === 'back' && fullRef.current) setFull(null);
       else scene.current?.command(d);
     };
     window.addEventListener(SUN_EVENT, on);
     /* Escape with nothing focused (after a toolbar press, or the mouse left a
        view): the canvas only hears keys while it has focus. */
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && (document.activeElement === document.body || !document.activeElement)) scene.current?.back(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (fullRef.current) { setFull(null); return; }
+      if (document.activeElement === document.body || !document.activeElement) scene.current?.back();
+    };
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener(SUN_EVENT, on); window.removeEventListener('keydown', key); };
   }, []);
@@ -153,6 +181,29 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
     };
   }, []);
 
+  /*
+   * What the floating controls cover, told to the scene so it frames work in the free part of the
+   * stage: below the toolbar (a window's top bar must stay draggable), left of the details drawer,
+   * above the caption. The drawer sits in the flow below the map on a narrow screen: no inset then.
+   */
+  useEffect(() => {
+    const st = stageRef.current;
+    if (!st) return;
+    const measure = () => {
+      const sr = st.getBoundingClientRect();
+      const top = topRef.current ? topRef.current.getBoundingClientRect().bottom - sr.top + 12 : 0;
+      const side = sideRef.current;
+      const floating = !!side && !side.hidden && getComputedStyle(side).position === 'absolute';
+      const right = floating && side ? sr.right - side.getBoundingClientRect().left + 12 : 0;
+      const bottom = capRef.current ? sr.bottom - capRef.current.getBoundingClientRect().top + 8 : 0;
+      scene.current?.setInsets({ top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, Math.min(bottom, 120)) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const el of [st, topRef.current, sideRef.current, capRef.current]) if (el) ro.observe(el);
+    return () => ro.disconnect();
+  }, [panel, net]);
+
   const onFocus = useCallback((f: PanelFocus) => {
     setFocus(f);
     if (f.kind === 'item') scene.current?.command({ type: 'focusWorkspace', workspaceId: f.workspaceId, serviceId: f.serviceId, itemId: f.itemId });
@@ -166,7 +217,8 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
   const onViewFocus = useCallback((id: string) => scene.current?.focusLive(id), []);
   const onViewDrag = useCallback((id: string, dx: number, dy: number) => scene.current?.moveLive(id, dx, dy), []);
   const onUsePane = useCallback((id: string, pane: number) => scene.current?.focusPane(id, pane) ?? false, []);
-  const onViewClose = useCallback((id: string) => scene.current?.command({ type: 'closeLive', itemId: id }), []);
+  const onViewClose = useCallback((id: string) => { if (fullRef.current?.item === id) setFull(null); scene.current?.command({ type: 'closeLive', itemId: id }); }, []);
+  const onViewFull = useCallback((id: string, tab: string) => setFull({ item: id, tab }), []);
 
   const lookup = (l: { ws: string; item: string }) => {
     const w = net?.workspaces.find(x => x.id === l.ws);
@@ -180,10 +232,18 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
   const found = q ? (net?.workspaces ?? []).filter(w => w.name.toLowerCase().includes(q)).slice(0, 6) : [];
   const goTo = (id: string) => { setFind(''); scene.current?.command({ type: 'focusWorkspace', workspaceId: id }); };
 
+  const fullLive = full ? lives.find(l => l.item === full.item) : undefined;
+  const fullF = fullLive ? lookup(fullLive) : null;
+  const fullTabs = fullF ? screensOf(fullF.it, fullF.g.service) : [];
+  const fullTab = fullTabs.find(t => t.id === full?.tab) ?? fullTabs[0];
+  const noop = () => undefined, plain = () => '';
+
   return (
-    <div className={`ps-root${calm ? ' ps-calm' : ''}${panel ? '' : ' ps-wide'}`}>
+    /* Always the night sky: `data-noinvert` keeps the app's dark mode (which inverts the whole
+       page, index.css) from turning it pale and Protron's orb into a negative. */
+    <div className={`ps-root${calm ? ' ps-calm' : ''}${panel ? ' ps-panel-open' : ''}`} data-noinvert="">
       <div className="ps-main">
-        <section className="ps-stage" aria-label="Protron and your business workspaces">
+        <section ref={stageRef} className="ps-stage" aria-label="Protron and your business workspaces">
           <div className="ps-tilt">
             <canvas ref={canvas} tabIndex={0} aria-label="Map of your business workspaces around Protron. Drag to move, scroll or pinch to zoom, click a piece of work to open its live screens (several can stay open; drag one by its top bar), Escape to close the one in focus." />
             <div ref={coreEl} className="ps-core-host" style={{ width: CORE_PX, height: CORE_PX }} aria-hidden="true">
@@ -197,46 +257,73 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
                 return (
                   <div key={l.item} data-live-item={l.item} className="ps-live-host" style={{ width: box.w, height: box.h, display: 'none' }}>
                     <LiveScreen workspace={f.w} serviceId={f.g.service} item={f.it} state={liveStates[l.item] ?? null} renderScreen={renderScreen}
-                      focused={l.item === focusItem} onFocus={onViewFocus} onDrag={onViewDrag} onUsePane={onUsePane} onAsk={adapter.ask} onClose={onViewClose} />
+                      focused={l.item === focusItem} onFocus={onViewFocus} onDrag={onViewDrag} onUsePane={onUsePane} onAsk={adapter.ask} onClose={onViewClose} onFull={onViewFull} />
                   </div>
                 );
               })}
             </div>
           </div>
           {error && <p className="ps-error">{error}</p>}
-          <nav className="ps-tools" aria-label="Map controls">
-            <button type="button" onClick={() => scene.current?.command({ type: 'overview' })}>All workspaces</button>
-            <div className="ps-find">
-              <input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Find a workspace" aria-label="Find a workspace"
-                onKeyDown={e => { if (e.key === 'Enter' && found[0]) goTo(found[0].id); }} />
-              {found.length > 0 && (
-                <ul className="ps-find-list">{found.map(w => <li key={w.id}><button type="button" onClick={() => goTo(w.id)}>{w.name}<span>{w.kind}</span></button></li>)}</ul>
+
+          <div ref={topRef} className="ps-top">
+            <nav className="ps-tools" aria-label="Map controls">
+              <button type="button" className="ps-tool ps-tool-home" onClick={() => scene.current?.command({ type: 'overview' })} title="Show every business workspace">
+                <Glyph name="sun" size={16} /><span>All workspaces</span>
+              </button>
+              <div className="ps-find">
+                <Glyph name="search" size={15} />
+                <input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Find a workspace" aria-label="Find a workspace"
+                  onKeyDown={e => { if (e.key === 'Enter' && found[0]) goTo(found[0].id); if (e.key === 'Escape') setFind(''); }} />
+                {found.length > 0 && (
+                  <ul className="ps-find-list">{found.map(w => <li key={w.id}><button type="button" onClick={() => goTo(w.id)}><b>{w.name}</b><span>{w.kind}</span></button></li>)}</ul>
+                )}
+              </div>
+              {live && liveItem && (
+                <button type="button" className="ps-crumb" onClick={() => scene.current?.fitView()} title="Frame this piece of work">
+                  <i className={`ps-dot ps-${liveItem.status}`} /><span>{liveWs?.name}</span><b>{liveItem.name}</b>
+                </button>
               )}
+            </nav>
+            <div className="ps-tools ps-tools-end">
+              {lives.length > 1 && <button type="button" className="ps-tool" onClick={() => scene.current?.command({ type: 'closeAllLive' })}>Close {lives.length} screens</button>}
+              {tools}
+              <button type="button" className={`ps-tool ps-panel-btn${panel ? ' ps-on' : ''}`} onClick={() => setPanel(p => !p)} aria-pressed={panel} title={panel ? 'Hide details' : 'Show details'}>
+                <Glyph name="panel" size={16} /><span>Details</span>
+              </button>
             </div>
-            {live && liveItem && <span className="ps-crumb ps-crumb-on">{liveWs?.name} · {liveItem.name}</span>}
-            {lives.length > 1 && <button type="button" onClick={() => scene.current?.command({ type: 'closeAllLive' })}>Close {lives.length} screens</button>}
-            <span className="ps-gap" />
-            <button type="button" onClick={() => scene.current?.zoomBy(1 / 1.3)} aria-label="Zoom out">−</button>
-            <button type="button" onClick={() => scene.current?.zoomBy(1.3)} aria-label="Zoom in">+</button>
-            <button type="button" onClick={() => scene.current?.fitView()}>Fit</button>
-            {tools}
-            <button type="button" className="ps-panel-btn" onClick={() => setPanel(p => !p)} aria-pressed={!panel}>{panel ? 'Hide panel' : 'Show panel'}</button>
-          </nav>
-          {!live && (
-            <div className="ps-legend" aria-hidden="true">
-              <span><i className="ps-l-sun" />Protron</span>
-              <span><i className="ps-l-ws" />Business workspaces (work blocks)</span>
-              <span><i className="ps-l-svc" />Services</span>
-              <span><i className="ps-l-flow" />Data flowing in</span>
-            </div>
-          )}
+          </div>
+
+          <div className="ps-zoom" role="group" aria-label="Zoom">
+            <button type="button" onClick={() => scene.current?.zoomBy(1.3)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button type="button" onClick={() => scene.current?.zoomBy(1 / 1.3)} aria-label="Zoom out" title="Zoom out (−)">−</button>
+            <button type="button" onClick={() => scene.current?.fitView()} aria-label="Fit to screen" title="Fit (0)"><Glyph name="fit" size={16} /></button>
+          </div>
+
+          <div className="ps-keybox">
+            <button type="button" className="ps-key-btn" onClick={() => setKeyOpen(o => !o)} aria-expanded={keyOpen}>{keyOpen ? 'Hide key' : 'Key'}</button>
+            {keyOpen && (
+              <div className="ps-legend" role="note">
+                <span><i className="ps-l-sun" />Protron, at the centre</span>
+                <span><i className="ps-l-svc" />Services, on the ring</span>
+                <span><i className="ps-l-ws" />Business workspaces and their work</span>
+                <span><i className="ps-l-flow" />Data flowing in</span>
+                <p>Drag to move · scroll or pinch to zoom · click a piece of work to see its real screens · Esc to go back</p>
+              </div>
+            )}
+          </div>
           {net?.sample && <span className="ps-sample">Sample network</span>}
-          <div className={`ps-caption${inView ? ' ps-caption-dim' : ''}`} aria-live="polite">
+          <div ref={capRef} className={`ps-caption${inView ? ' ps-caption-dim' : ''}`} aria-live="polite">
+            {lastLine?.kind === 'work' && <p className="ps-step"><Glyph name="cycle" size={13} /> {lastLine.text}</p>}
             {caption?.you && <p className="ps-you">{caption.you}</p>}
             <p className="ps-said">{caption?.protron ?? (hover ? hover : live && liveItem ? `${liveItem.name}: tell me what to change, I'll do it while you watch.` : 'Talk to me, or type what you need. I work while we talk.')}</p>
           </div>
+
         </section>
-        <aside className="ps-side" hidden={!panel}>
+        <aside ref={sideRef} className="ps-side" hidden={!panel} aria-label="Details">
+          <div className="ps-side-head">
+            <b>Details</b>
+            <button type="button" className="ps-live-x" onClick={() => setPanel(false)} aria-label="Hide details">×</button>
+          </div>
           {net && <DetailPanel net={net} focus={focus} card={card} onFocus={onFocus} onAsk={adapter.ask} onOpen={adapter.open} />}
           <section className="ps-card">
             <p className="ps-sub"><Glyph name="pulse" size={15} /> What Protron is doing</p>
@@ -250,6 +337,20 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
             {lastLine?.kind === 'work' && <span className="ps-sr" aria-live="polite">{lastLine.text}</span>}
           </section>
         </aside>
+          {fullF && fullTab && (
+          <div className="ps-full" role="dialog" aria-label={`${fullTab.label}, full size`}>
+            <header className="ps-full-bar">
+              <button type="button" className="ps-tool" onClick={() => setFull(null)}><span aria-hidden="true">←</span> Back to the map</button>
+              <span className="ps-full-title"><i className={`ps-dot ps-${fullF.it.status}`} />{fullF.w.name} · <b>{fullF.it.name}</b></span>
+              <div className="ps-full-tabs" role="tablist">
+                {fullTabs.map(t => <button key={t.id} type="button" role="tab" aria-selected={t.id === fullTab.id} className={t.id === fullTab.id ? 'ps-on' : ''} onClick={() => setFull({ item: fullF.it.id, tab: t.id })}>{t.label}</button>)}
+              </div>
+              <button type="button" className="ps-live-x" onClick={() => setFull(null)} aria-label="Close full size">×</button>
+            </header>
+            <FullScreen key={`${fullF.it.id}-${fullTab.id}`} renderScreen={renderScreen}
+              ctx={{ workspace: fullF.w, serviceId: fullF.g.service, item: fullF.it, tab: fullTab, state: liveStates[fullF.it.id] ?? null, typed: (_k, v) => v, hot: plain, ask: adapter.ask ?? noop }} />
+          </div>
+        )}
       </div>
       <AskBar talking={talking} talkUnavailable={adapter.talkUnavailable} onSend={adapter.ask} onTalk={adapter.talk} />
     </div>

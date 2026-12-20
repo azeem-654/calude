@@ -1391,3 +1391,7 @@ html[data-theme="dark"] .vs canvas.vse-key, html[data-theme="dark"] .vs canvas.v
 .ts-theme b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-theme small { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-save { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+
+/* `?view=play` (VideoEditor playOnly): the player and its transport alone, filling the frame. */
+.vse.play-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage" "transport"; min-height: calc(100vh - 24px); }
+.vse.play-only > .vse-top, .vse.play-only > .vse-script, .vse.play-only > .vse-side, .vse.play-only > .vse-time { display: none; }

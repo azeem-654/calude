@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Eye, Globe, Layers, ExternalLink, Edit2, Trash2, Copy, BarChart2, X, Search, Check, Rocket } from 'lucide-react';
 import Header from '../Layout/Header';
 import { useApp } from '../../context/AppContext';
@@ -452,6 +452,19 @@ export default function Funnels() {
   const [showWizard, setShowWizard] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [statsFunnel, setStatsFunnel] = useState<FunnelType | null>(null);
+  /* `?funnel=<id>` opens that funnel in the builder; `&view=stats` its numbers.
+     Read once, so closing the builder does not reopen it. */
+  const [params] = useSearchParams();
+  const askedFunnel = useRef(params.get('funnel'));
+  const askedView = params.get('view');
+  useEffect(() => {
+    const id = askedFunnel.current;
+    if (!id) return;
+    const f = funnels.find(x => x.id === id);
+    if (!f) return;
+    askedFunnel.current = null;
+    if (askedView === 'stats') setStatsFunnel(f); else setBuilderFunnel(f);
+  }, [funnels, askedView]);
 
   /* Published and views come from the server (published.php). Revenue,
      visitors, conversions and conversion rate were counters on the funnel

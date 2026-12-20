@@ -12,7 +12,8 @@
  * busy and mean nothing. These are loose drafts and are shown as loose drafts.
  */
 import { askConfirm } from '../shared/ConfirmDialog';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Copy, Trash2 } from 'lucide-react';
 import { ProtronMark } from '../Protron/ProtronAvatar';
 import { useApp } from '../../context/AppContext';
@@ -28,7 +29,16 @@ const LINE = '#e3e6eb';
 export default function AutopilotDrafts({ onChanged }: { onChanged?: () => void }) {
   const { addNotification } = useApp();
   const [version, setVersion] = useState(0);
-  const [openId, setOpenId] = useState('');
+  /* `?post=<id>` opens that draft and brings it into view (the sun dashboard's
+     live views link one post this way). */
+  const [params] = useSearchParams();
+  const [openId, setOpenId] = useState(() => params.get('post') ?? '');
+  const asked = params.get('post');
+  useEffect(() => {
+    if (!asked) return;
+    const t = window.setTimeout(() => document.getElementById(`draft-${asked}`)?.scrollIntoView({ block: 'start' }), 60);
+    return () => window.clearTimeout(t);
+  }, [asked]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const posts: AutopilotPost[] = useMemo(() => loadAutopilotPosts(), [version]);
@@ -82,7 +92,7 @@ export default function AutopilotDrafts({ onChanged }: { onChanged?: () => void 
         {posts.map(p => {
           const open = openId === p.id;
           return (
-            <article key={p.id} style={{
+            <article key={p.id} id={`draft-${p.id}`} style={{
               backgroundColor: '#fff', borderRadius: 18, border: `1px solid ${LINE}`, overflow: 'hidden',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '13px 15px', flexWrap: 'wrap' }}>

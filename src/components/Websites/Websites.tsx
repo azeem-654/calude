@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Globe, Plus, Trash2, Eye, ExternalLink, Edit3, Copy, BarChart3, Search, CheckCircle2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
@@ -148,6 +148,19 @@ export default function Websites() {
     const fresh = websites.find(w => w.name === pendingOpen);
     if (fresh) { setEditingId(fresh.id); setPendingOpen(null); }
   }, [pendingOpen, websites]);
+
+  /* `?site=<id>` opens that site in the editor; `&view=stats` its numbers
+     instead. Read once, so closing the editor does not reopen it. */
+  const askedSite = useRef(params.get('site'));
+  const askedView = params.get('view');
+  useEffect(() => {
+    const id = askedSite.current;
+    if (!id) return;
+    const w = websites.find(x => x.id === id);
+    if (!w) return;
+    askedSite.current = null;
+    if (askedView === 'stats') setStatsSite(w); else setEditingId(w.id);
+  }, [websites, askedView]);
 
   const editingWebsite = editingId ? websites.find(w => w.id === editingId) : null;
 

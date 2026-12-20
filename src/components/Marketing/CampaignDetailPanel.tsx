@@ -54,7 +54,7 @@ function MetricRow({ label, value, total, color }: { label: string; value: numbe
 }
 
 export default function CampaignDetailPanel({
-  campaign, contacts, onClose, onEdit, onToggleStatus, onDelete,
+  campaign: given, contacts, onClose, onEdit, onToggleStatus, onDelete,
 }: {
   campaign: Campaign;
   contacts: Contact[];
@@ -63,6 +63,10 @@ export default function CampaignDetailPanel({
   onToggleStatus: () => void;
   onDelete: () => void;
 }) {
+  /* A record can arrive without a counter (an import, an older version, a creator that did not set
+     one); `undefined.toLocaleString()` took the whole screen down. Missing counters read as 0. */
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const campaign: Campaign = { ...given, sent: n(given.sent), opened: n(given.opened), clicked: n(given.clicked), replied: n(given.replied) };
   useEscapeKey(true, onClose);
   const [activeTab, setActiveTab] = useState<'overview' | 'steps' | 'contacts' | 'settings'>('overview');
   const [expandedStep, setExpandedStep] = useState<string | null>(null);

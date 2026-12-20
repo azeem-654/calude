@@ -35,8 +35,14 @@ const ABILITIES: [string, string][] = [
 const CORE = 80, ABIL = 132, FRAME = 172, RB = 430;
 /* Work block geometry (local to the block's orb, mirrored on the left half). */
 const ORB_R = 46, CARD_IN = 150, CARD_W = 250, CARD_H = 64, ROW = 46, GROUP_GAP = 26, DOT_X = 520, TEXT_W = 290, FRAME_IN = 110, FRAME_OUT = 860, MAX_ROWS = 8;
-/* How far the work blocks keep from the services ring, and from each other. */
-const CLEAR = 760, BLOCK_GAP = 160;
+/*
+ * How far the work blocks keep from the services ring, and from each other. Generous on purpose:
+ * zoomed right out a block is a few dozen pixels wide while its name keeps a readable size, so the
+ * empty space between blocks is where the names go. 160 let names run into the next block.
+ */
+const CLEAR = 980, BLOCK_GAP = 440;
+/** Room kept around a live view when it opens, from other views and from the blocks. */
+const VIEW_GAP = 150, BLOCK_PAD = 120;
 /** The size Protron's orb element is laid out at (CSS px); the scene scales it. */
 export const CORE_PX = CORE * 2;
 
@@ -46,7 +52,7 @@ interface BCard { svc: string; x: number; y: number; n: number; rows: BRow[]; mo
 interface Block { w: Workspace; s: 1 | -1; ox: number; oy: number; cards: BCard[]; x0: number; y0: number; x1: number; y1: number }
 /** An open live view: where it hangs (its item), the free spot it was given when it opened (bx, by), and how far it has been dragged. */
 interface LiveView { ws: string; item: string; bx: number; by: number; dx: number; dy: number }
-interface Layout { svc: SunSvc[]; ro: number; maxVol: number; blocks: Block[]; extent: number }
+interface Layout { svc: SunSvc[]; ro: number; maxVol: number; blocks: Block[]; extent: number; box: [number, number, number, number] }
 
 export interface SceneOptions {
   onEvent: (e: SceneEvent) => void;
@@ -87,6 +93,11 @@ export class ProtronScene {
   private moved = 0; private pinch = 0;
   private dust: [number, number, number][] = [];
   private calm: boolean;
+  /** Screen pixels covered by the map's own controls (toolbar, side panel, ask caption): framing keeps clear of them. */
+  private ins = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Text placed this frame (screen rects), so no label is drawn over another or over a block. */
+  private placed: [number, number, number, number][] = [];
+  private blockBoxes: [number, number, number, number][] = [];
 
   constructor(canvas: HTMLCanvasElement, opts: SceneOptions) {
     this.cv = canvas;
@@ -112,6 +123,24 @@ export class ProtronScene {
   }
 
   setLiveLayer(el: HTMLElement | null): void { this.opts.liveLayer = el; }
+
+  /**
+   * The parts of the stage the map's controls cover. Fit, a workspace, a live view and a screen
+   * brought up to working size are framed in what is left, so a window's top bar never opens under
+   * the toolbar (it could not be dragged from there) and nothing hides behind the side panel.
+   */
+  setInsets(i: { top?: number; right?: number; bottom?: number; left?: number }): void {
+    const n = { top: i.top ?? 0, right: i.right ?? 0, bottom: i.bottom ?? 0, left: i.left ?? 0 };
+    const o = this.ins;
+    if (n.top === o.top && n.right === o.right && n.bottom === o.bottom && n.left === o.left) return;
+    this.ins = n;
+    /* keep what was framed in the middle of the free part: the drawer opening slides the map aside rather than covering it */
+    if (!this.L) return;
+    const to = this.camT ?? { ...this.cam };
+    to.x -= ((n.left - o.left) - (n.right - o.right)) / (2 * to.z);
+    to.y -= ((n.top - o.top) - (n.bottom - o.bottom)) / (2 * to.z);
+    this.fly(to);
+  }
 
   /** The live view in focus (the last one opened, clicked or dragged). */
   private get live(): LiveView | null { return this.lives.find(v => v.item === this.focusItem) ?? this.lives[this.lives.length - 1] ?? null; }
@@ -142,9 +171,10 @@ export class ProtronScene {
     if (!r) return false;
     const x0 = r.x + 16 + pane * (SCREEN_W + SCREEN_GAP), y0 = r.y + LIVE_HEAD + 14;
     /* room above for the window bar and the map toolbar */
-    const to = this.frameBox(x0, y0 - LIVE_HEAD - 70, x0 + SCREEN_W, y0 + SCREEN_H + 46, 1);
-    const cam = this.camT ?? this.cam;
-    const onStage = this.sx(cam, x0) >= -2 && this.sx(cam, x0 + SCREEN_W) <= this.W + 2 && this.sy(cam, y0) >= -2 && this.sy(cam, y0 + SCREEN_H) <= this.H + 2;
+    /* the window's own top bar stays in the frame, below the map's toolbar, so it can still be dragged */
+    const to = this.frameBox(x0, y0 - LIVE_HEAD - 24, x0 + SCREEN_W, y0 + SCREEN_H + 30, 1.15);
+    const cam = this.camT ?? this.cam, I = this.ins;
+    const onStage = this.sx(cam, x0) >= I.left - 2 && this.sx(cam, x0 + SCREEN_W) <= this.W - I.right + 2 && this.sy(cam, y0 - LIVE_HEAD) >= I.top - 2 && this.sy(cam, y0 + SCREEN_H) <= this.H - I.bottom + 2;
     /* already at (or flying to) working size and in view: the click goes through */
     if (cam.z >= Math.min(0.8, to.z * 0.97) && onStage) return false;
     this.fly(to);
@@ -231,7 +261,7 @@ export class ProtronScene {
       const a = -Math.PI / 2 + (k / inRing) * Math.PI * 2 + 0.18 + ring * 0.26;
       const s: 1 | -1 = Math.cos(a) >= 0 ? 1 : -1;
       const local = this.blockLocal(w, s);
-      let R = ro + CLEAR + 260 + ring * 1500;
+      let R = ro + CLEAR + 320 + ring * 2200;
       const place = () => {
         const cx = Math.cos(a) * R, cy = Math.sin(a) * R, fcx = s * (FRAME_OUT - FRAME_IN) / 2, fcy = (local.y0 + local.y1) / 2;
         return { ox: cx - fcx, oy: cy - fcy };
@@ -243,7 +273,7 @@ export class ProtronScene {
         return Math.hypot(Math.max(x0, 0, -x1), Math.max(y0, 0, -y1)) < clear;
       };
       const overlaps = (ox: number, oy: number) => tooNear(ox, oy) || blocks.some(b => !(ox + Math.min(local.x0, local.x1) - BLOCK_GAP > b.x1 || ox + Math.max(local.x0, local.x1) + BLOCK_GAP < b.x0 || oy + local.y0 - BLOCK_GAP > b.y1 || oy + local.y1 + BLOCK_GAP < b.y0));
-      for (let guard = 0; guard < 160 && overlaps(p.ox, p.oy); guard++) { R += 50; p = place(); }
+      for (let guard = 0; guard < 400 && overlaps(p.ox, p.oy); guard++) { R += 60; p = place(); }
       blocks.push({
         w, s, ox: p.ox, oy: p.oy,
         cards: local.cards.map(c => ({ ...c, x: c.x + p.ox, y: c.y + p.oy, rows: c.rows.map(r => ({ ...r, x: r.x + p.ox, y: r.y + p.oy })) })),
@@ -251,8 +281,13 @@ export class ProtronScene {
       });
     });
     let extent = ro + 260;
-    for (const b of blocks) for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) extent = Math.max(extent, Math.abs(x), Math.abs(y));
-    return { svc, ro, maxVol, blocks, extent: extent + 80 };
+    /* the network's own box (names sit above the blocks, so a little more room on top) */
+    const box: [number, number, number, number] = [-(ro + 260), -(ro + 260), ro + 260, ro + 260];
+    for (const b of blocks) {
+      for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) extent = Math.max(extent, Math.abs(x), Math.abs(y));
+      box[0] = Math.min(box[0], b.x0); box[1] = Math.min(box[1], b.y0 - 160); box[2] = Math.max(box[2], b.x1); box[3] = Math.max(box[3], b.y1 + 160);
+    }
+    return { svc, ro, maxVol, blocks, extent: extent + 80, box };
   }
 
   /** A block in its own coordinates: orb at (0, 0), cards and rows outward (s). */
@@ -276,10 +311,10 @@ export class ProtronScene {
 
   private blockOf(id: string): Block | undefined { return this.L?.blocks.find(b => b.w.id === id); }
 
+  /** Every workspace in view, as large as the free part of the stage allows: the network's own box, not a square around the sun. */
   private fitAll(): Cam {
-    const e = this.L?.extent ?? 1600;
-    const z = Math.min(this.W, this.H) / (2 * e);
-    return { x: 0, y: 0, z: Math.max(0.04, Math.min(1.1, z * 0.98)) };
+    const [x0, y0, x1, y1] = this.L?.box ?? [-1600, -1600, 1600, 1600];
+    return this.frameBox(x0, y0, x1, y1, 1.1, 0.04, 70);
   }
 
   private fitBlock(b: Block | undefined): Cam {
@@ -287,12 +322,13 @@ export class ProtronScene {
     return this.frameBox(b.x0, b.y0, b.x1, b.y1, 1.25);
   }
 
-  /** Frames one live view and the row it hangs from, as large as the stage allows. */
+  /** Frames one live view with the row it hangs from, or the view alone when the row would make it too small to read. */
   private fitView1(v: LiveView): Cam {
     const b = this.blockOf(v.ws), lr = b ? this.liveRect(b, v) : null;
     if (!b || !lr) return this.fitBlock(b);
     const rx = lr.row.x - b.s * 40;
-    return this.frameBox(Math.min(rx, lr.x), Math.min(lr.row.y, lr.y), Math.max(rx, lr.x + lr.w), Math.max(lr.row.y, lr.y + lr.h), 1);
+    const both = this.frameBox(Math.min(rx, lr.x), Math.min(lr.row.y, lr.y), Math.max(rx, lr.x + lr.w), Math.max(lr.row.y, lr.y + lr.h), 1);
+    return both.z >= 0.42 ? both : this.frameBox(lr.x, lr.y, lr.x + lr.w, lr.y + lr.h, 1, 0.04, 24);
   }
 
   /** Frames every open view together when they still read at that size; otherwise just `v`. */
@@ -308,10 +344,13 @@ export class ProtronScene {
     return all.z >= 0.32 ? all : this.fitView1(v);
   }
 
-  private frameBox(x0: number, y0: number, x1: number, y1: number, zMax: number): Cam {
-    const pad = 60;
-    const z = Math.min(zMax, Math.min(this.W / (x1 - x0 + pad * 2), this.H / (y1 - y0 + pad * 2)));
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z };
+  /** The camera that shows a world box whole in the part of the stage the controls leave free. */
+  private frameBox(x0: number, y0: number, x1: number, y1: number, zMax: number, zMin = 0.04, pad = 48): Cam {
+    const I = this.ins;
+    const fw = Math.max(120, this.W - I.left - I.right - pad * 2), fh = Math.max(120, this.H - I.top - I.bottom - pad * 2);
+    const z = Math.max(zMin, Math.min(zMax, fw / Math.max(1, x1 - x0), fh / Math.max(1, y1 - y0)));
+    /* centred on the free part: world centre lands at its middle, not the stage's */
+    return { x: (x0 + x1) / 2 - (I.left - I.right) / (2 * z), y: (y0 + y1) / 2 - (I.top - I.bottom) / (2 * z), z };
   }
 
   /** Where a live view sits: the free spot it got when it opened, plus however far it has been dragged. */
@@ -333,17 +372,17 @@ export class ProtronScene {
    * other open view, no work block and not the services ring. Views never open on top of each other.
    */
   private freeSpot(b: Block, row: BRow, w: number, h: number): { x: number; y: number } {
-    const GAP = 70;
+    const GAP = VIEW_GAP;
     const rects: [number, number, number, number][] = [];
     for (const o of this.lives) { const ob = this.blockOf(o.ws), r = ob ? this.liveRect(ob, o) : null; if (r) rects.push([r.x - GAP, r.y - GAP, r.x + r.w + GAP, r.y + r.h + GAP]); }
-    for (const k of this.L?.blocks ?? []) rects.push([k.x0 - 40, k.y0 - 40, k.x1 + 40, k.y1 + 40]);
-    const ring = (this.L?.ro ?? 800) + 120;
+    for (const k of this.L?.blocks ?? []) rects.push([k.x0 - BLOCK_PAD, k.y0 - BLOCK_PAD, k.x1 + BLOCK_PAD, k.y1 + BLOCK_PAD]);
+    const ring = (this.L?.ro ?? 800) + 260;
     const free = (x: number, y: number) => {
       if (rects.some(([a, c, d, e]) => !(x + w < a || x > d || y + h < c || y > e))) return false;
       const nx = Math.max(x, Math.min(0, x + w)), ny = Math.max(y, Math.min(0, y + h));
       return Math.hypot(nx, ny) > ring;
     };
-    const x0 = b.s > 0 ? b.x1 + 90 : b.x0 - 90 - w;
+    const x0 = b.s > 0 ? b.x1 + BLOCK_PAD + 30 : b.x0 - BLOCK_PAD - 30 - w;
     const y0 = Math.max(b.y0 - 60, Math.min(b.y1 + 60 - h, row.y - h / 2));
     for (let col = 0; col < 8; col++) {
       const x = x0 + b.s * col * (w + GAP);
@@ -497,6 +536,9 @@ export class ProtronScene {
     const z = cam.z, X = (x: number) => this.sx(cam, x), Y = (y: number) => this.sy(cam, y);
     const cx = X(0), cy = Y(0);
     const far = z < 0.3;
+    this.placed = [];
+    /* every block on screen is an obstacle for every other block's name */
+    this.blockBoxes = L.blocks.map(b => [X(b.x0), Y(b.y0), X(b.x1), Y(b.y1)] as [number, number, number, number]);
     this.drawDust(cam);
 
     /* light pool and guide rings */
@@ -614,9 +656,14 @@ export class ProtronScene {
       c.save(); c.translate(cx, cy); c.rotate(left ? sv.a + Math.PI : sv.a);
       const lx = R(L.ro + 40), al: CanvasTextAlign = left ? 'right' : 'left';
       const fs = far ? 11 : Math.max(12.5, Math.min(18, 21 * z));
-      text(c, def.name, lx, -fs * 0.45, fs, '#eef8f6', { weight: 600, align: al, min: 9 });
-      const sub = def.coming ? 'Coming' : sv.s.volume !== null ? `${compact(sv.s.volume)} ${this.net.services.find(x => x.id === sv.s.id)?.volumeLabel ?? ''}`.trim() : sv.users ? `${sv.users} workspaces` : 'Not used yet';
-      if (!far) text(c, sub, lx, fs * 0.8, Math.max(10.5, 13 * z), 'rgba(170,205,198,.9)', { align: al, min: 8 });
+      /* A name has the gap between the ring and the blocks, no more: with a readable minimum size
+         a long name zoomed out used to run on into the workspaces. Too little room: no name. */
+      const room = (CLEAR - 140) * z;
+      if (room >= 48 || hotSvc === sv.s.id) {
+        text(c, fit(c, def.name, fs, Math.max(room, 140), 600), lx, -fs * 0.45, fs, '#eef8f6', { weight: 600, align: al, min: 9 });
+        const sub = def.coming ? 'Coming' : sv.s.volume !== null ? `${compact(sv.s.volume)} ${this.net.services.find(x => x.id === sv.s.id)?.volumeLabel ?? ''}`.trim() : sv.users ? `${sv.users} workspaces` : 'Not used yet';
+        if (!far) text(c, fit(c, sub, Math.max(10.5, 13 * z), Math.max(room, 140)), lx, fs * 0.8, Math.max(10.5, 13 * z), 'rgba(170,205,198,.9)', { align: al, min: 8 });
+      }
       c.restore();
       c.globalAlpha = prev;
       const hr = Math.max(16, or * 1.6);
@@ -736,18 +783,38 @@ export class ProtronScene {
       }
       if (cd.more > 0) text(c, `+${cd.more} more`, X(cd.rows[cd.rows.length - 1].x + s * 16), Y(cd.rows[cd.rows.length - 1].y + ROW * 0.75), 13 * z, '#93b6ae', { align: s > 0 ? 'left' : 'right' });
     }
-    /* name last, so nothing draws over it */
-    const ns = Math.max(13, 28 * z);
-    const nameY = Y(b.y0) + Math.max(18, 40 * z);
-    const nameX = X(b.ox + s * (-FRAME_IN + 28));
-    if (z < 0.4) {
-      c.font = `700 ${ns}px ${DISPLAY}`;
-      const tw = Math.min(c.measureText(w.name).width, Math.max(140, 520 * z)) + 16;
-      rrect(c, s > 0 ? nameX - 8 : nameX - tw + 8, nameY - ns * 0.8, tw, ns * 2.6, 8); c.fillStyle = 'rgba(5,16,16,.82)'; c.fill();
+    /*
+     * Name last, so nothing draws over it. Close up it sits inside the frame's top edge. Zoomed out
+     * the block is smaller than a readable name, so the name sits in a pill centred on the block and
+     * is drawn only where it overlaps no other name and no other block; the one you point at or work
+     * in always shows. That is what keeps the map legible at any zoom.
+     */
+    const ns = Math.max(13, 28 * z), subFs = Math.max(10, 15 * z), far = z < 0.4;
+    const nm = fit(c, w.name, ns, Math.max(150, 520 * z), 700);
+    const sub = fit(c, [w.kind, w.health !== null ? `health ${w.health}%` : ''].filter(Boolean).join(' · '), subFs, Math.max(150, 520 * z));
+    c.font = `700 ${ns}px ${DISPLAY}`; const tw = c.measureText(nm).width;
+    c.font = `500 ${subFs}px Inter, sans-serif`; const sw = c.measureText(sub).width;
+    const bw = Math.max(tw, sw) + 24, bh = ns * 1.25 + subFs * 1.35 + 14;
+    /* zoomed out the pill sits just outside the block, on the side away from the sun, so it never covers the ring's service names */
+    const bx = far ? (s > 0 ? X(b.x0) : X(b.x1) - bw) : s > 0 ? X(b.ox + s * (-FRAME_IN + 28)) - 12 : X(b.ox + s * (-FRAME_IN + 28)) - bw + 12;
+    const below = b.oy > 0; /* a block under the sun takes its name underneath, so it never sits on the ring */
+    const by = far ? (below ? Y(b.y1) + 6 : Y(b.y0) - bh - 6) : Y(b.y0) + Math.max(18, 40 * z) - ns * 0.7;
+    /* kept inside the stage, so a name at the edge is never cut in half */
+    const bxIn = Math.max(6, Math.min(this.W - bw - 6, bx));
+    const mine = this.blockBoxes[this.L?.blocks.indexOf(b) ?? -1];
+    const clash = (r: [number, number, number, number]) => r !== mine && !(bxIn + bw < r[0] || bxIn > r[2] || by + bh < r[1] || by > r[3]);
+    const show = hot || !far || !(this.placed.some(clash) || this.blockBoxes.some(clash));
+    if (show) {
+      if (far) {
+        rrect(c, bxIn, by, bw, bh, Math.min(14, bh / 2)); c.fillStyle = hot ? 'rgba(30,26,12,.94)' : 'rgba(6,18,18,.9)'; c.fill();
+        c.strokeStyle = hot ? 'rgba(255,207,122,.6)' : 'rgba(140,230,210,.22)'; c.lineWidth = 1; c.stroke();
+      }
+      const tx = far ? bxIn + bw / 2 : s > 0 ? bxIn + 12 : bxIn + bw - 12, al: CanvasTextAlign = far ? 'center' : s > 0 ? 'left' : 'right';
+      text(c, nm, tx, by + 7 + ns * 0.62, ns, '#f6fbfa', { weight: 700, align: al, font: DISPLAY, min: 10 });
+      text(c, sub, tx, by + 7 + ns * 1.25 + subFs * 0.6, subFs, '#a9c9c2', { align: al, min: 9 });
+      this.placed.push([bxIn, by, bxIn + bw, by + bh]);
+      if (far) this.hits.push({ kind: 'ws', id: w.id, ws: w.id, label: w.name, x: bxIn, y: by, w: bw, h: bh });
     }
-    text(c, fit(c, w.name, ns, Math.max(140, 520 * z), 700), nameX, nameY, ns, '#f6fbfa', { weight: 700, align: s > 0 ? 'left' : 'right', font: DISPLAY, min: 10 });
-    const sub = [w.kind, w.health !== null ? `health ${w.health}%` : ''].filter(Boolean).join(' · ');
-    text(c, sub, nameX, nameY + ns * 0.95, Math.max(10, 15 * z), '#a9c9c2', { align: s > 0 ? 'left' : 'right', min: 9 });
     this.hits.push({ kind: 'ws', id: w.id, ws: w.id, label: w.name, x: Math.min(fx, fx + fw), y: fy, w: Math.abs(fw), h: Math.max(30, 90 * z) });
     this.hits.push({ kind: 'ws', id: w.id, ws: w.id, label: w.name, x: X(b.ox) - or * 1.4, y: Y(b.oy) - or * 1.4, w: or * 2.8, h: or * 2.8 });
     c.globalAlpha = prev;

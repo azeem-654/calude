@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { LiveState, LiveTab, Preview, Status, WorkItem, Workspace } from './types';
 import { serviceById } from './services';
 import { Glyph } from './DetailPanel';
@@ -22,8 +22,11 @@ import { SCREEN_H, SCREEN_W, screensOf } from './scene/liveSize';
 
 const WORD: Record<Status, string> = { good: 'On track', watch: 'Watch', bad: 'Needs work' };
 const BADGE: Record<LiveTab['kind'], string> = { app: 'In Protected Central', site: 'Live website', preview: 'Summary', chrome: 'In your Chrome' };
-/** The width the real page is laid out at before it is scaled into its pane. */
-export const EMBED_W = 1440;
+/**
+ * The width the real page is laid out at before it is scaled into its pane: the app's narrowest
+ * desktop layout, so every module keeps its desktop screen while its text stays large enough to read.
+ */
+export const EMBED_W = 1100;
 
 /** What a screen renderer gets: the work, Protron's state on it, and helpers that show typing and the lit field. */
 export interface ScreenCtx {
@@ -63,9 +66,11 @@ export interface LiveScreenProps {
    * small to use, and returns true when it did (that press then only zooms).
    */
   onUsePane?: (itemId: string, pane: number) => boolean;
+  /** "Full size": that screen opens over the map at its real size (called with the item and screen id). */
+  onFull?: (itemId: string, tabId: string) => void;
 }
 
-function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderScreen, focused, onFocus, onDrag, onUsePane }: LiveScreenProps) {
+function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderScreen, focused, onFocus, onDrag, onUsePane, onFull }: LiveScreenProps) {
   const def = serviceById(serviceId);
   const mine = state && state.itemId === item.id ? state : null;
   const tabs = screensOf(item, serviceId);
@@ -119,11 +124,14 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
       <div className="ps-live-bar" onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} title="Drag to move">
         <span className={`ps-pill ps-${item.status}`}>{WORD[item.status]}</span>
         <span className="ps-live-title"><Glyph name={def?.icon ?? ''} size={15} /> {workspace.name} · {def?.name} · <b>{item.name}</b> <em>{item.metric}</em></span>
-        <span className="ps-live-hint">{using ? 'In use: scroll and click inside' : 'Click a screen to use it · drag here to move'}</span>
+        <span className="ps-live-hint">{using ? 'In use · scroll and click inside' : 'Drag to move · click a screen to use it'}</span>
         <span className={`ps-live-pill${mine?.working ? ' ps-on' : ''}`}>{mine?.working ? 'Protron is working' : 'Live'}</span>
         {item.status !== 'good' && !mine?.working && (
           <button type="button" className="ps-btn ps-go ps-live-fix" onClick={() => onAsk(`Fix "${item.name}" in ${workspace.name}`)}>Fix it with Protron</button>
         )}
+        {onFull && <button type="button" className="ps-btn ps-live-full" onClick={() => onFull(item.id, (tabs.find(t => t.id === onTab) ?? tabs[0]).id)} title="Open at full size over the map">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg> Full size
+        </button>}
         <button type="button" className="ps-live-x" onClick={() => onClose(item.id)} aria-label="Close the live view">×</button>
       </div>
       <div className="ps-screens" ref={group} onFocusCapture={() => setUsing(true)}
@@ -136,11 +144,14 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
           return (
             <section key={tab.id} data-screen={tab.id} className={`ps-pane${lit ? ' ps-pane-on' : ''}`} style={{ width: SCREEN_W, height: SCREEN_H }} aria-label={tab.label}
               onPointerDownCapture={e => onPaneDown(e, tabs.indexOf(tab))}>
-              <header className="ps-pane-bar">
+              <header className="ps-pane-bar" onDoubleClick={() => onFull?.(item.id, tab.id)} title={onFull ? 'Double-click to open at full size' : undefined}>
                 <span className="ps-live-dots" aria-hidden="true"><i /><i /><i /></span>
                 <b>{tab.label}</b>
                 {tab.src && <span className="ps-pane-url">{tab.src}</span>}
                 <span className={`ps-pane-badge ps-pane-${tab.kind}`}>{BADGE[tab.kind]}</span>
+                {onFull && <button type="button" className="ps-pane-full" onClick={() => onFull(item.id, tab.id)} aria-label={`Open ${tab.label} at full size`}>
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                </button>}
               </header>
               <div className="ps-pane-body">
                 {own ?? <BuiltIn ctx={ctx} />}
@@ -187,6 +198,35 @@ function Embedded({ src, title }: { src: string; title: string }) {
   return (
     <div className="ps-embed">
       <iframe title={title} src={url} loading="lazy" style={{ width: EMBED_W, height: h, transform: `scale(${k})` }} />
+    </div>
+  );
+}
+
+/**
+ * One screen at its real size, filling `.ps-full` over the map: the page is laid out at the room's
+ * own width (at least EMBED_W, scaled down only when the room is narrower; on a phone the page's
+ * own phone layout), so its text is the app's own size. Pages that are not framed (a summary, a site in Chrome) show as on the map.
+ */
+export function FullScreen({ ctx, renderScreen }: { ctx: ScreenCtx; renderScreen?: (ctx: ScreenCtx) => ReactNode | undefined }) {
+  const own = renderScreen?.(ctx);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { tab } = ctx;
+  const framed = !own && (tab.kind === 'app' || tab.kind === 'site') && !!tab.src;
+  /* a phone-sized room gets the page's own phone layout at 1:1; anything wider at least the desktop layout */
+  const lw = size.w < 700 ? size.w : Math.max(size.w, EMBED_W), k = size.w ? size.w / lw : 1;
+  return (
+    <div ref={box} className="ps-full-body">
+      {framed && size.w > 0
+        ? <iframe title={tab.label} src={tab.src + (tab.src!.includes('?') ? '&' : '?') + 'embed=1'} style={{ width: lw, height: size.h / k, transform: k < 1 ? `scale(${k})` : undefined }} />
+        : framed ? null : <div className="ps-full-own">{own ?? <Summary ctx={ctx} />}</div>}
     </div>
   );
 }

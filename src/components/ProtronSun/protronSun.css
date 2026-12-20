@@ -108,8 +108,6 @@
   .ps-ask{position:sticky;bottom:0}
   .ps-talk span{display:none}
   .ps-talk{padding:0 18px}
-  .ps-find input{width:150px}
-  .ps-panel-btn{display:none}
 }
 
 /* ── live screen (positioned and scaled by the scene) ─────────────────── */
@@ -207,9 +205,7 @@
 .ps-find-list button{width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;min-height:40px!important;border:0!important;background:transparent!important;border-radius:10px!important}
 .ps-find-list button:hover{background:rgba(255,255,255,.05)!important}
 .ps-find-list span{color:var(--ps-mute);font-size:12.5px}
-.ps-wide .ps-main{grid-template-columns:minmax(0,1fr)}
 .ps-side[hidden]{display:none}
-@media(max-width:980px){.ps-find input{width:150px}.ps-panel-btn{display:none}}
 
 /* several live views on the map: the one in focus glows; drag by the top bar */
 .ps-live-bar{cursor:grab;touch-action:none;user-select:none}
@@ -230,3 +226,113 @@
 .ps-live-using .ps-live-hint{color:#ffc79a}
 .ps-caption{transition:opacity .25s}
 .ps-caption-dim{opacity:.12}
+
+
+/* ════ Layout v2 (2026-12-20): the map takes the whole stage; everything else floats over it ════
+   Controls sit in glass over the canvas without backdrop blur (blur over a moving canvas costs a
+   frame). The scene is told what they cover (setInsets) and frames work in the free part. */
+html[data-theme="dark"] .ps-root :is(img, video, iframe, canvas) { filter: none; }
+.ps-root{font-size:14.5px;letter-spacing:-.005em}
+.ps-main{position:relative;display:block;min-height:0}
+.ps-stage{position:absolute;inset:0;perspective:1600px}
+.ps-top{position:absolute;left:12px;right:12px;top:12px;z-index:6;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.ps-tools{position:static;display:flex;gap:6px;align-items:center;flex-wrap:wrap;pointer-events:none;min-width:0}
+.ps-tools>*{pointer-events:auto}
+.ps-tools-end{justify-content:flex-end;flex:none}
+.ps-tool,.ps-tools button.ps-tool{display:inline-flex;align-items:center;gap:8px;height:42px;min-height:42px;padding:0 14px;border-radius:13px;border:1px solid rgba(160,240,225,.16);background:rgba(8,20,22,.9);box-shadow:0 10px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04);font-size:14px;font-weight:550;color:var(--ps-ink);white-space:nowrap;transition:border-color .15s,background .15s}
+.ps-tool:hover{border-color:rgba(140,230,210,.45);background:rgba(14,34,36,.95)}
+.ps-tool.ps-on{background:linear-gradient(180deg,rgba(79,227,200,.22),rgba(79,227,200,.1));border-color:rgba(79,227,200,.55);color:#c9fbf1}
+.ps-tool svg{color:var(--ps-teal);flex:none}
+.ps-find{position:relative;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:13px;border:1px solid rgba(160,240,225,.16);background:rgba(8,20,22,.9);box-shadow:0 10px 28px rgba(0,0,0,.35);color:var(--ps-mute)}
+.ps-find:focus-within{border-color:rgba(79,227,200,.6)}
+.ps-find input{min-height:0;height:40px;width:190px;padding:0;border:0;background:transparent;border-radius:0}
+.ps-find-list{top:48px;left:0;width:300px;border-radius:14px;padding:6px}
+.ps-find-list button{display:grid!important;justify-content:stretch!important;gap:1px!important;padding:8px 10px!important;height:auto!important;min-height:44px!important}
+.ps-find-list b{font-weight:600;color:var(--ps-ink)}
+.ps-crumb{display:inline-flex;align-items:center;gap:8px;height:42px;max-width:min(460px,46vw);padding:0 14px;border-radius:13px;border:1px solid rgba(255,207,122,.35);background:rgba(28,22,10,.92);box-shadow:0 10px 28px rgba(0,0,0,.35);font-size:13.5px;color:#e9dcc2;cursor:pointer}
+.ps-crumb span{color:#bfae8e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.ps-crumb b{color:var(--ps-gold);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
+.ps-crumb .ps-dot{flex:none}
+.ps-zoom{position:absolute;right:14px;bottom:16px;z-index:6;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;border:1px solid rgba(160,240,225,.16);background:rgba(8,20,22,.92);box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.ps-zoom button{width:44px;height:42px;border:0;background:transparent;font-size:20px;line-height:1;display:grid;place-items:center;color:var(--ps-ink)}
+.ps-zoom button+button{border-top:1px solid rgba(160,240,225,.12)}
+.ps-zoom button:hover{background:rgba(79,227,200,.1)}
+.ps-panel-open .ps-zoom{right:calc(min(384px,40%) + 26px)}
+.ps-keybox{position:absolute;left:14px;bottom:16px;z-index:6;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px}
+.ps-key-btn{height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(160,240,225,.16);background:rgba(8,20,22,.9);font-size:13px;font-weight:550;color:var(--ps-mute)}
+.ps-key-btn:hover{color:var(--ps-ink);border-color:rgba(140,230,210,.4)}
+.ps-legend{position:static;max-width:280px;gap:7px;padding:12px 14px;border-radius:16px;background:rgba(8,20,22,.94);box-shadow:0 14px 34px rgba(0,0,0,.4)}
+.ps-legend p{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--ps-mute)}
+.ps-sample{bottom:auto;top:66px;right:14px;z-index:5}
+.ps-panel-open .ps-sample{display:none}
+.ps-caption{bottom:18px;width:min(620px,calc(100% - 200px));z-index:5;display:grid;justify-items:center;gap:4px}
+.ps-said{font-size:clamp(15px,1.5vw,18px);color:#eef8f6}
+.ps-step{margin:0;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(40,30,10,.9);border:1px solid rgba(255,207,122,.35);color:#ffe2b0;font-size:12.5px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the details drawer, floating on the right below the toolbar */
+.ps-side{position:absolute;top:66px;right:12px;bottom:12px;width:min(384px,40%);z-index:7;border:1px solid rgba(160,240,225,.16);border-radius:20px;padding:12px;gap:12px;background:linear-gradient(180deg,rgba(9,23,24,.97),rgba(5,15,15,.98));box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.ps-side-head{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 0 6px}
+.ps-side-head b{font:600 13px Sora,Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--ps-mute)}
+.ps-side .ps-card{border-radius:16px;padding:14px}
+/* the ask bar */
+.ps-ask{gap:12px;padding:12px 14px;background:linear-gradient(180deg,rgba(5,14,14,.96),rgba(3,10,10,.99))}
+.ps-ask form{border-radius:999px;padding-left:20px;background:rgba(255,255,255,.045)}
+.ps-send{border-radius:999px}
+/* live windows */
+.ps-live{border-radius:22px}
+.ps-live-bar{padding:10px 12px 10px 14px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+.ps-live-full{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;font-size:13px}
+.ps-pane-full{flex:none;width:26px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);display:grid;place-items:center;color:#d9cfc6}
+.ps-pane-full:hover{background:rgba(255,255,255,.12)}
+.ps-pane-bar{cursor:default}
+/* one screen at full size over the map */
+.ps-full{position:absolute;inset:0;z-index:20;display:grid;grid-template-rows:auto minmax(0,1fr);background:#071111}
+.ps-full-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--ps-line);background:rgba(10,24,24,.98);flex-wrap:wrap}
+.ps-full-title{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ps-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 160px;min-width:0}
+.ps-full-title b{color:var(--ps-ink)}
+.ps-full-tabs{display:flex;gap:4px;padding:4px;border-radius:13px;background:rgba(255,255,255,.04);border:1px solid var(--ps-line)}
+.ps-full-tabs button{height:34px;padding:0 14px;border:0;border-radius:10px;background:transparent;font-size:13.5px;color:var(--ps-mute);white-space:nowrap}
+.ps-full-tabs button.ps-on{background:rgba(79,227,200,.16);color:#c9fbf1;font-weight:600}
+.ps-full-body{position:relative;overflow:hidden;min-height:0}
+.ps-full-body iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#0d0b0a}
+.ps-full-own{height:100%;overflow:auto;padding:16px}
+/* narrow: the map on top, the drawer in the page below it (in the app at 1024, Protron's panel leaves ~600px) */
+@container ps-page (max-width:900px){
+  .ps-root{height:auto;min-height:100%}
+  .ps-main{display:grid}
+  .ps-stage{position:relative;inset:auto;height:68vh;min-height:440px}
+  .ps-side{position:static;width:auto;border-radius:0;border:0;border-top:1px solid var(--ps-line);box-shadow:none;top:auto;right:auto;bottom:auto}
+  .ps-panel-open .ps-zoom{right:14px}
+  .ps-tool-home span,.ps-panel-btn span{display:none}
+  .ps-tool,.ps-tools button.ps-tool{padding:0 11px}
+  .ps-find input{width:120px}
+  .ps-caption{width:calc(100% - 140px)}
+  .ps-crumb{max-width:100%}
+  .ps-top{flex-wrap:wrap}
+}
+@media(max-width:900px){
+  .ps-main{display:grid}
+  .ps-stage{position:relative;inset:auto;height:68vh;min-height:440px}
+  .ps-side{position:static;width:auto;border-radius:0;border:0;border-top:1px solid var(--ps-line);box-shadow:none}
+  .ps-tool-home span,.ps-panel-btn span{display:none}
+  .ps-find input{width:120px}
+  .ps-caption{width:calc(100% - 140px)}
+}
+@media(max-width:560px){
+  .ps-caption{display:none}
+  .ps-find input{width:96px}
+  .ps-full-title{display:none}
+}
+@container ps-page (max-width:900px){ .ps-keybox .ps-legend{display:grid} }
+@media(max-width:900px){ .ps-keybox .ps-legend{display:grid} }
+/* the drawer open: the caption centres on the map that is left, clear of the zoom buttons */
+.ps-panel-open .ps-caption{left:calc((100% - min(384px,40%) - 24px) / 2);width:min(560px,calc(100% - min(384px,40%) - 210px))}
+@container ps-page (max-width:900px){ .ps-panel-open .ps-caption{left:50%;width:calc(100% - 140px)} }
+@media(max-width:900px){ .ps-panel-open .ps-caption{left:50%;width:calc(100% - 140px)} }
+/* full size covers the drawer too (the stage's perspective makes it a stacking context of its own) */
+.ps-main>.ps-full{z-index:30}
+/* narrow: the end buttons stay on the first row; the crumb wraps inside the left group */
+@container ps-page (max-width:900px){ .ps-top{flex-wrap:nowrap} .ps-tools:not(.ps-tools-end){flex:1 1 auto} }
+@media(max-width:900px){ .ps-top{flex-wrap:nowrap} .ps-tools:not(.ps-tools-end){flex:1 1 auto} }
+/* narrow: full size is one screen tall at the top of the dashboard (the page below it scrolls) */
+@container ps-page (max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
+@media(max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
