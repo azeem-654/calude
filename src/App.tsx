@@ -79,6 +79,9 @@ function ScreenLoading({ full }: { full?: boolean }) {
 }
 
 const Dashboard = screen(() => import('./components/Dashboard/Dashboard'));
+/* The sun dashboard (`protron-sun`, testing only): its own chunk, so the canvas
+   scene is downloaded only where it is switched on. */
+const ProtronSunPage = screen(() => import('./components/ProtronSun/ProtronSunPage'));
 /* The phone layout (components/Mobile): fetched only at phone width, so a
    desktop never downloads it and a phone never downloads the desktop
    dashboard just to open the app. */
@@ -86,11 +89,12 @@ const MobileShell = screen(() => import('./components/Mobile/MobileShell'));
 const MobileHome = screen(() => import('./components/Mobile/MobileHome'));
 const MobileSupport = screen(() => import('./components/Mobile/MobileSupport'));
 
-/** Home: the phone's own on a phone (the full dashboard is ?full=1), the dashboard elsewhere. */
+/** Home: the phone's own on a phone (the full dashboard is ?full=1), the dashboard elsewhere — Protron's sun where `protron-sun` is on. */
 function HomeScreen() {
   const phone = usePhone();
   const location = useLocation();
-  return phone && !new URLSearchParams(location.search).has('full') ? <MobileHome /> : <Dashboard />;
+  if (phone && !new URLSearchParams(location.search).has('full')) return <MobileHome />;
+  return featureReady('protron-sun') ? <ProtronSunPage /> : <Dashboard />;
 }
 
 /** Support: the phone's list on a phone; on a computer the full desk already is the list. */
@@ -226,6 +230,31 @@ function AppSumoHandoff({ isClient }: { isClient: boolean }) {
   return null;
 }
 
+/** `?embed=1` inside a frame (the sun dashboard's live views); never at the top level.
+    Read once, when the frame loads: a link clicked inside the view drops the
+    query, and the frame must stay a bare page rather than grow a second app. */
+const EMBEDDED = (() => {
+  try {
+    if (!new URLSearchParams(window.location.search).has('embed')) return false;
+    try { return window.self !== window.top; } catch { return true; /* a cross-origin parent: still framed */ }
+  } catch { return false; }
+})();
+
+/** A page in embed mode. Once clicked into, the frame holds the keyboard, so an
+    Escape the page itself did not use is handed to the sun dashboard around it
+    (close the view in front), as it would be on the map. */
+function EmbeddedPage({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      try { const top = window.parent as Window & typeof globalThis; top.dispatchEvent(new top.CustomEvent('pc-protron-sun', { detail: { type: 'back' } })); } catch { /* not our parent */ }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  return <main className="app-shell pc-embed" style={{ minHeight: '100vh' }}>{children}</main>;
+}
+
 function AppLayout({ isClient }: { isClient: boolean }) {
   const location = useLocation();
   const phone = usePhone();
@@ -332,48 +361,9 @@ function AppLayout({ isClient }: { isClient: boolean }) {
     );
   }
 
-  return (
-    /* The page grey lives on a class so dark mode can clear it for the ember
-       ground (index.css `.app-shell`). */
-    <div className="app-shell" style={{ minHeight: '100vh' }}>
-      {/* Above even the nav: "you are not on the live site" outranks everything
-          else on the page, including the nav that makes it look like you are. */}
-      <StagingBanner />
-      {/* Dark mode's ember ground behind every screen (index.css). */}
-      <div className="app-ember" data-noinvert aria-hidden="true" />
-      <TopNav />
-      {/* Above everything else, because it is the explanation for anything that
-          refuses lower down the page. */}
-      <StandingBanner />
-      <TrialBar />
-      <IconRail />
-      {phone && <Suspense fallback={null}><MobileShell /></Suspense>}
-      <SitePlanHandoff isClient={isClient} />
-      <AppSumoHandoff isClient={isClient} />
-      {/* A new account's two questions: business type and what first (E1). */}
-      <BusinessSetup />
-      <DueWorkRunner />
-      <ProspectSync />
-      <NativeBridge />
-      <HelpLauncher />
-      <ReportProblemHost />
-      <CornerHelp />
-      <SupportDesk />
-      <AiPatienceBar />
-      {/* The AI business manager, on every signed-in screen; its panel is a
-          separate download fetched on first open (Protron.tsx). Only where it
-          builds (`protron-acts`, the testing site): on live it was a support
-          chat beside the help button's own support chat, and the owner asked
-          on 2026-11-15 for the floating one to go — its answers are the help
-          button's Live chat (Protron, houseKnowledge.ts) and its Report a
-          problem the help button's (ReportProblemHost). The wizard's Protron
-          is not this one and stays. */}
-      {featureReady('protron') && featureReady('protron-acts') && <Protron />}
-      {/* The 62px is the floating icon rail's width. The rail is hidden below
-          760px (see index.css), so on a phone that padding was 62px of nothing
-          shoving every screen off-centre to the right; `app-main` takes it back
-          there. */}
-      <main className="app-main" style={{ minHeight: 'calc(100vh - 68px)' }}>
+  /* The screens, the same in the app and in embed mode below. */
+  const pages = (
+    <>
         {/* Keyed on the path so moving to another screen clears a crash rather
             than trapping the user on the error page. */}
         <ErrorBoundary resetKey={location.pathname}>
@@ -383,6 +373,8 @@ function AppLayout({ isClient }: { isClient: boolean }) {
         <Suspense fallback={<ScreenLoading />}>
         <Routes>
           <Route path="/" element={<HomeScreen />} />
+          {/* The classic dashboard, kept reachable while the sun is the home screen. */}
+          <Route path="/reports" element={<Dashboard />} />
           <Route path="/support" element={<SupportScreen />} />
           <Route path="/contacts" element={<Contacts />} />
           <Route path="/prospecting" element={<AiProspecting />} />
@@ -470,6 +462,62 @@ function AppLayout({ isClient }: { isClient: boolean }) {
         </Routes>
         </Suspense>
         </ErrorBoundary>
+    </>
+  );
+
+  /* Embed mode (docs/protron-sun/README-INTEGRATION.md): the sun dashboard's
+     live views frame the real module pages with `?embed=1`. Inside a frame,
+     the page renders alone — no menus, rail, Protron, banners or background
+     runners (each frame would otherwise run its own copy of the due-work and
+     prospect sync loops). Outside a frame the flag does nothing, so a copied
+     link opens the normal app. Same origin, same sign-in. */
+  if (EMBEDDED) {
+    return <EmbeddedPage>{pages}</EmbeddedPage>;
+  }
+
+  return (
+    /* The page grey lives on a class so dark mode can clear it for the ember
+       ground (index.css `.app-shell`). */
+    <div className="app-shell" style={{ minHeight: '100vh' }}>
+      {/* Above even the nav: "you are not on the live site" outranks everything
+          else on the page, including the nav that makes it look like you are. */}
+      <StagingBanner />
+      {/* Dark mode's ember ground behind every screen (index.css). */}
+      <div className="app-ember" data-noinvert aria-hidden="true" />
+      <TopNav />
+      {/* Above everything else, because it is the explanation for anything that
+          refuses lower down the page. */}
+      <StandingBanner />
+      <TrialBar />
+      <IconRail />
+      {phone && <Suspense fallback={null}><MobileShell /></Suspense>}
+      <SitePlanHandoff isClient={isClient} />
+      <AppSumoHandoff isClient={isClient} />
+      {/* A new account's two questions: business type and what first (E1). */}
+      <BusinessSetup />
+      <DueWorkRunner />
+      <ProspectSync />
+      <NativeBridge />
+      <HelpLauncher />
+      <ReportProblemHost />
+      <CornerHelp />
+      <SupportDesk />
+      <AiPatienceBar />
+      {/* The AI business manager, on every signed-in screen; its panel is a
+          separate download fetched on first open (Protron.tsx). Only where it
+          builds (`protron-acts`, the testing site): on live it was a support
+          chat beside the help button's own support chat, and the owner asked
+          on 2026-11-15 for the floating one to go — its answers are the help
+          button's Live chat (Protron, houseKnowledge.ts) and its Report a
+          problem the help button's (ReportProblemHost). The wizard's Protron
+          is not this one and stays. */}
+      {featureReady('protron') && featureReady('protron-acts') && <Protron />}
+      {/* The 62px is the floating icon rail's width. The rail is hidden below
+          760px (see index.css), so on a phone that padding was 62px of nothing
+          shoving every screen off-centre to the right; `app-main` takes it back
+          there. */}
+      <main className="app-main" style={{ minHeight: 'calc(100vh - 68px)' }}>
+        {pages}
       </main>
     </div>
   );

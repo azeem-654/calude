@@ -96,6 +96,22 @@
   .ps-talk{padding:0 18px}
 }
 
+/* The same narrow layout by the room the dashboard actually has: in the app,
+   Protron's docked panel and the icon rail take ~420px, so a 1024px window left
+   the map ~220px beside the side panel (ProtronSunPage.tsx makes the container). */
+@container ps-page (max-width:980px){
+  .ps-root{height:auto;min-height:100%}
+  .ps-main{grid-template-columns:minmax(0,1fr)}
+  .ps-stage{height:70vh;min-height:440px}
+  .ps-side{border-left:0;border-top:1px solid var(--ps-line)}
+  .ps-legend,.ps-sample{display:none}
+  .ps-ask{position:sticky;bottom:0}
+  .ps-talk span{display:none}
+  .ps-talk{padding:0 18px}
+  .ps-find input{width:150px}
+  .ps-panel-btn{display:none}
+}
+
 /* ── live screen (positioned and scaled by the scene) ─────────────────── */
 .ps-live-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ps-live-host{position:absolute;left:0;top:0;transform-origin:0 0;z-index:2;will-change:transform;pointer-events:auto}

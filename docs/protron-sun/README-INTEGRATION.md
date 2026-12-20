@@ -39,6 +39,19 @@ worker/src/routes/network.ts                     /api/network.php
 
 ## Wiring (small edits to existing files)
 
+**Done 2026-12-20** on `claude/gohighlevel-app-testing-5sNjJ`, testing only (see
+`docs/INCUBATOR.md`, `protron-sun`). Differences from the list below: the sun
+actions are added to `ACTIONS` only where `protron-sun` is on (live is never
+offered a map that is not there; `test/protron.test.mts` checks it, and
+`test/protronSun.test.mts` checks the three on the testing host); the
+`ASSIST_SYSTEM` line says "when ACTIONS lists them"; embed mode is read once
+per frame (a link clicked inside a view stays bare), runs none of the
+background loops, and hands an Escape the page did not use to the map
+(`{ type: 'back' }`); the dashboard uses its own width (a container query,
+`ps-page`) rather than the window's, because Protron's docked panel leaves a
+1024px window ~600px; the page sizes itself to the room under the top bar and
+trial bar.
+
 1. `src/services/features.ts`: add `'protron-sun'` to the REHEARSING list and the `Feature` type.
 2. `src/App.tsx`: in `HomeScreen`, when `featureReady('protron-sun')` and not a phone home, render `ProtronSunPage` (lazy, like `Dashboard`); keep the old dashboard at `/reports` or behind a "Reports" link.
 3. `worker/src/index.ts`: `import { handleNetwork } from './routes/network'` and add `'/api/network.php': handleNetwork` to `ROUTES`.

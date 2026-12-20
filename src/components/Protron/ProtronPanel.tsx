@@ -86,6 +86,8 @@ import { describeFacts, needsSiteCheck, openingFor } from '../../services/protro
 import { readFacts } from '../../services/protron/facts';
 import { pointAt, pointerDone, waitForElement } from '../../services/protron/cursor';
 import { LiveVoice, liveSupported, type LiveState } from '../../services/protron/live';
+/* The sun dashboard follows what happens here (ProtronSunPage.tsx): captions, live on/off, steps. */
+import { emitCaption, emitLive, emitStep } from '../../services/protron/sunBridge';
 import { featureReady } from '../../services/features';
 import ThinkingLines from './ThinkingLines';
 
@@ -106,7 +108,8 @@ const STAGE_COLOURS = ['#6366f1', '#0ea5e9', '#14b8a6', '#f59e0b', '#ef4444', '#
 const MIN_GAP_MS = 1200;
 
 export type AutoWhy = 'idle' | 'trouble' | 'froze' | 'loop';
-export interface Seed { message?: string; intro?: string; talk?: boolean; auto?: AutoWhy; n: number }
+/** `endTalk`: the sun dashboard's Talk live button pressed again — stop the live session. */
+export interface Seed { message?: string; intro?: string; talk?: boolean; endTalk?: boolean; auto?: AutoWhy; n: number }
 
 /** Cards left mid-run by a reload did not finish as far as anybody can tell. */
 function settleInterrupted(turns: Turn[]): Turn[] {
@@ -504,7 +507,13 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     }
     patchCard(turnId, card.id, { status: 'running' });
     onFace('working');
-    const res = await runChecked(c, { ...actx, report: steps => patchCard(turnId, card.id, { steps }) }, confirmed);
+    emitStep({ text: card.title, kind: 'work' });
+    const res = await runChecked(c, { ...actx, report: steps => {
+      patchCard(turnId, card.id, { steps });
+      const now = steps.find(s => s.status === 'running');
+      if (now) emitStep({ text: now.label, kind: 'work' });
+    } }, confirmed);
+    emitStep({ text: res.message || card.title, kind: res.ok ? 'done' : 'stop' });
     pointerDone();
     patchCard(turnId, card.id, { status: res.ok ? 'done' : 'failed', result: res.message, undo: res.undo });
     settle(card, res.ok ? 'done' : 'failed', confirmed ? `${res.message} (approved by ${by === 'voice' ? 'the customer saying yes' : 'the customer pressing the button'})` : res.message);
@@ -774,6 +783,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
       onCaption: (role, text, final) => {
         if (liveRef.current !== lv) return;
         setLiveCaption({ who: role, text });
+        emitCaption({ role, text, final });
         if (final && text.trim()) {
           commit([...turnsRef.current, { id: newId(), role: role === 'you' ? 'user' : 'protron', text: text.trim().slice(0, 2000), at: Date.now(), path: window.location.pathname }]);
           /* The customer's own transcribed words — never the model's — can answer a waiting card. */
@@ -803,6 +813,8 @@ ${facts}` : '',
   }, [stopLive, hush, onFace, commit, who]);
 
   useEffect(() => { restartLive.current = startLive; }, [startLive]);
+  /* 'live' on, anything else off (ended, error, Stop all land here through setLive). */
+  useEffect(() => { emitLive(live === 'live'); }, [live]);
 
   const startTalk = useCallback(() => {
     unlockAudio();
@@ -837,6 +849,7 @@ ${facts}` : '',
     }
     if (seed.message) { lastSend.current = 0; void send(seed.message); }
     if (seed.talk && LIVE_TALK) startTalk();
+    if (seed.endTalk) endTalk();
     if (seed.auto) void opening(seed.auto);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once per seed
   }, [seed]);

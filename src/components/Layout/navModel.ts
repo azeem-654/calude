@@ -43,7 +43,10 @@ const HELD: Record<string, boolean> = {
   '/design-reviews': !featureReady('construction'),
   '/quotations': !featureReady('construction'),
   '/project-tracker': !featureReady('construction'),
-  '/office': !featureReady('office-mode'),
+  /* The sun dashboard replaces the office as the main view (docs/protron-sun):
+     the office stays built, only its menu entry goes while the sun is on. */
+  '/office': !featureReady('office-mode') || featureReady('protron-sun'),
+  '/reports': !featureReady('protron-sun'),
   /* Not incubated: cash commissions are kept out of the phone apps so their
      age rating stays general (services/nativeApp.ts). The address goes home. */
   '/affiliate': !canJoinAffiliate(),
@@ -187,7 +190,11 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'reports',
     label: 'Reports',
     path: '/analytics',
-    items: [{ path: '/analytics', label: 'Reports', desc: 'How every module is performing', icon: BarChart3, aka: ['analytics', 'stats', 'metrics', 'performance'] }],
+    items: [
+      { path: '/analytics', label: 'Reports', desc: 'How every module is performing', icon: BarChart3, aka: ['analytics', 'stats', 'metrics', 'performance'] },
+      /* Only while the sun is the home screen (HELD above): the dashboard it replaced. */
+      { path: '/reports', label: 'Classic dashboard', desc: 'The dashboard as it was before Protron’s sun: cards, charts and today’s work', icon: BarChart3, aka: ['old dashboard', 'classic dashboard', 'home cards', 'overview'] },
+    ],
   },
   {
     id: 'workspace',

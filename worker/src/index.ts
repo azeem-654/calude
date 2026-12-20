@@ -139,6 +139,7 @@ import { handleCustomerView } from './routes/customerView';
 import { handleLogo } from './lib/brandLogo';
 import { handleWidgetAvatar } from './lib/widgetAvatar';
 import { handleUserAvatar } from './routes/userAvatar';
+import { handleNetwork } from './routes/network';
 import { PAGE_ALIASES, industryFor, isSiteHost, robotsTxt, servicesPublic, sitemapXml, speaksAsUs } from './lib/industryPages';
 import { NOT_FOUND_HEAD, brandPath, headFor, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
 import { markGated, stagingGate } from './lib/stagingGate';
@@ -314,6 +315,8 @@ const ROUTES: Record<string, Handler> = {
   /* Office mode and AI staff (docs/claude/office.md): the office, hiring, the one monthly bill,
      and PayFast's callback for office bills on the operator's own merchant account. */
   '/api/office.php': handleOffice,
+  /* The sun dashboard's map (docs/protron-sun): workspaces, services, recent work. */
+  '/api/network.php': handleNetwork,
   '/api/office-payfast-webhook.php': handleOfficePayFastWebhook,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,

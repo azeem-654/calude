@@ -230,6 +230,23 @@ Before release: the owner confirms the prices and the two pricing decisions in
 OWNER-CHECKLIST 78, connects PayFast for office bills and makes one sandbox
 payment; set `OFFICE_MODE` on live in the same change that releases the name.
 
+### `protron-sun` — Protron's sun as the dashboard (since 2026-12-20)
+
+`/` on a computer (and `/?full=1` on a phone) is Protron's sun
+(`components/ProtronSun`, `docs/protron-sun/README-INTEGRATION.md`): every
+business workspace around Protron and the 24 services, each piece of work
+opening its real screens on the map (the module pages in embed mode,
+`?embed=1` inside a frame). The old dashboard is at `/reports` (**Classic
+dashboard** in the Reports menu). While it is on, the Office toggle and the AI
+office menu entry are hidden (`/office` still opens). Protron gets three read
+actions (`sun_overview`, `sun_open_workspace`, `sun_show_service`) only where
+the name is on. Server: `/api/network.php`, no switch of its own — it only
+reads.
+
+Before release: the owner tries it on testing; the counters for the services
+beyond Autopilot, Email and SMS are wired (`worker/src/routes/network.ts`
+`COUNTERS`, README "Data"), so a live map is not mostly empty.
+
 ### The public site's side of the 2026-11-18 five
 
 On protectedcentral.com (`Site/siteFeatures.ts`): the service sites /hvac,

@@ -68,6 +68,9 @@ const REHEARSING = new Set<string>([
   /* 2026-12-16 — docs/office-mode/SPEC.md: built on testing only; the owner
      tries it there first. The server also needs OFFICE_MODE=on (staging only). */
   'office-mode',     // the AI office: 3D office and Team page, hiring AI staff, the office bill (card / PayFast). Off: no menu, no toggle, /office says coming soon
+  /* 2026-12-20 — docs/protron-sun/README-INTEGRATION.md: the owner asked for it
+     on testing only, replacing the office as the main dashboard. */
+  'protron-sun',     // the dashboard is Protron's sun (components/ProtronSun); the old dashboard stays at /reports. On: the Office toggle and menu are hidden
 ]);
 
 /**
@@ -80,7 +83,7 @@ const PARKED = new Set<string>([
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
   | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp'
-  | 'office-mode';
+  | 'office-mode' | 'protron-sun';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

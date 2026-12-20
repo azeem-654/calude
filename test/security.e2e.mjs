@@ -341,6 +341,14 @@ const offPf = await api('office.php', { action: 'payfast_get', token: B.token, a
 const offWa = await api('office.php', { action: 'wa_get', token: B.token, accountId: B.acct });
 check("only the install owner reads the operator's WhatsApp for office bills", !offWa.data?.success && (offWa.data?.code === 'not_owner' || offWa.data?.code === 'office_off'), JSON.stringify(offWa.data).slice(0, 160));
 check("only the install owner reads the operator's PayFast for office bills", !offPf.data?.success && (offPf.data?.code === 'not_owner' || offPf.data?.code === 'office_off'), JSON.stringify(offPf.data).slice(0, 160));
+/* The sun dashboard's map (routes/network.ts): B sees none of A's business
+   workspaces or their work; its own map lists only its own; no session, nothing. */
+const netA = await api('network.php', { action: 'get', token: B.token, accountId: A.acct });
+check("B cannot read A's sun dashboard map", !netA.ok && netA.status === 403 && !netA.data?.network, JSON.stringify(netA.data).slice(0, 160));
+const netB = await api('network.php', { action: 'get', token: B.token, accountId: B.acct });
+check("B's own map holds none of A's business workspaces", netB.ok && !(netB.data?.network?.workspaces ?? []).some(w => w.id === pj.data.id), JSON.stringify(netB.data).slice(0, 160));
+const netAnon = await api('network.php', { action: 'get', accountId: A.acct });
+check('the map needs a session', !netAnon.ok && netAnon.status === 401, String(netAnon.status));
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

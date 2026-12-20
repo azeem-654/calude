@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  /* docs/protron-sun/preview: the stand-alone preview page's source, reference only (not built). */
+  globalIgnores(['dist', 'docs/protron-sun/preview']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

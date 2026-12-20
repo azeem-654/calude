@@ -158,6 +158,9 @@ export type SunCommand =
   /** Closes one live view (itemId) or, without it, the one in focus. */
   | { type: 'closeLive'; itemId?: string }
   | { type: 'closeAllLive' }
+  /** What Escape does on the map: close the view in front, else zoom out. Sent by an
+      embedded page (App.tsx embed mode), whose frame holds the keyboard once clicked into. */
+  | { type: 'back' }
   | { type: 'liveState'; state: LiveState | null };
 
 /** The window event that carries a SunCommand (sunActions.ts sends it). */

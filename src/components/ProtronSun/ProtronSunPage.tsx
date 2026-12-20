@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ProtronSunDashboard, { type ActivityLine, type SunAdapter } from './ProtronSunDashboard';
 import { sampleNetwork } from './sampleNetwork';
@@ -62,8 +62,29 @@ export default function ProtronSunPage() {
       : !liveSupported() ? 'This browser cannot hold a live voice session. Type instead.' : undefined,
   }), [demo, navigate]);
 
+  /* Fill the window below whatever sits above the page (top menu, trial bar,
+     banners — their height varies by account and width), so the ask bar is
+     never pushed off the bottom and the page itself never scrolls. */
+  const box = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(68);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    /* …and above the shell's bottom padding (room for the phone's tab bar). */
+    const fit = () => {
+      const main = el.closest('main');
+      const pad = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+      setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + pad)));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
+
   return (
-    <div style={{ height: 'calc(100vh - var(--pc-topbar, 0px))' }}>
+    <div ref={box} style={{ height: `calc(100dvh - ${top}px)`, minHeight: 420, containerType: 'inline-size', containerName: 'ps-page' }}>
       <ProtronSunDashboard adapter={adapter} talking={talking} caption={caption} activity={activity}
         coreOrb={<OrbAvatar size={CORE_PX} label="Protron" />} />
     </div>

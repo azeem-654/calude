@@ -177,6 +177,7 @@ export class ProtronScene {
       case 'listening': this.listening = cmd.on; break;
       case 'closeLive': this.closeLive(cmd.itemId); break;
       case 'closeAllLive': for (const v of [...this.lives]) this.closeLive(v.item, false); break;
+      case 'back': this.back(); break;
       case 'liveState': break; /* the live screen's own business (React) */
       case 'openLive': this.openLive(cmd.workspaceId, cmd.itemId); break;
       case 'focusService': {

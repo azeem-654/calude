@@ -74,6 +74,7 @@ const owner = { isClient: false, isOwner: true };
   const clean = r({ name: 'find_prospects', args: { who: 'roofers\u0000\u0007', where: 'Dallas' } });
   ok('P1 control characters are stripped from text', clean.ok && !/[\u0000-\u001f]/.test(String((clean as { args: Record<string, unknown> }).args.who)));
   ok('P1 every action has a tier and a description', A.ACTIONS.every(a => a.tier && a.description.length > 10));
+  ok('P1 live is not offered the sun dashboard\'s actions (protron-sun is testing only)', !A.ACTIONS.some(a => a.name.startsWith('sun_')));
   ok('P1 every confirm action has confirm text', A.ACTIONS.filter(a => a.tier === 'confirm').every(a => typeof a.confirmText === 'function'));
   ok('P1 the only sensitive actions are the ones the owner named (SENSITIVE_ALLOWED)', A.ACTIONS.filter(a => a.tier === 'sensitive').every(a => A.SENSITIVE_ALLOWED.has(a.name)) && A.SENSITIVE_ALLOWED.size === 1);
   ok('P1 every sensitive action has confirm text', A.ACTIONS.filter(a => a.tier === 'sensitive').every(a => typeof a.confirmText === 'function'));

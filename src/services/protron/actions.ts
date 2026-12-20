@@ -41,6 +41,8 @@ import { allModules, type NavItem } from '../../components/Layout/navModel';
 import { TEMPLATES } from '../../components/Autopilot/workflowTemplates';
 import type { WorkflowNode } from '../autopilot';
 import type { Business, Step } from './memory';
+import { SUN_ACTIONS } from './sunActions';
+import { featureReady } from '../features';
 
 export type Tier = 'read' | 'reversible' | 'confirm' | 'sensitive';
 
@@ -670,6 +672,9 @@ export const ACTIONS: ActionDef[] = [
       return { ok: true, message: a.on ? 'I will offer help when you seem stuck. You can turn it off again here.' : 'I will stay quiet unless you open me.' };
     },
   },
+  /* The sun dashboard: where to look (read tier, they only move the map). */
+  /* Only where the sun is the dashboard, so the model is never offered a map that is not there. */
+  ...(featureReady('protron-sun') ? SUN_ACTIONS : []),
 ];
 
 export const actionByName = (name: string): ActionDef | undefined => ACTIONS.find(a => a.name === name);

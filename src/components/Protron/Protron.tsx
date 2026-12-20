@@ -209,9 +209,15 @@ export default function Protron() {
     show({ message: `You told me replies on ${name ? `“${name}”` : 'one of my campaigns'} are lower than expected. Yes — show me what you would change to get more responses, and I'll approve it.` });
   }, [show]);
 
-  /* Opened from elsewhere in the app (the wizard's "Plan it with Protron", a link). */
+  /* Opened from elsewhere in the app (the wizard's "Plan it with Protron", a link).
+     `talk` (the sun dashboard's Talk live): true opens it talking live, the same
+     path as the panel's own Talk button; false ends the live talk without opening it. */
   useEffect(() => {
-    const on = (e: Event) => show({ message: (e as CustomEvent<{ message?: string }>).detail?.message });
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ message?: string; talk?: boolean }>).detail;
+      if (d?.talk === false) { setSeed(prev => ({ endTalk: true, n: (prev?.n ?? 0) + 1 })); return; }
+      show({ message: d?.message, talk: d?.talk === true || undefined });
+    };
     window.addEventListener(PROTRON_OPEN, on);
     return () => window.removeEventListener(PROTRON_OPEN, on);
   }, [show]);

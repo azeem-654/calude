@@ -69,6 +69,7 @@ Studio jobs (`VIDEO_CRON`). A scheduled run has no origin: absolute URLs read
 | **Site demos overhaul** (no stills on the site, 3D pointer, hero tour, per-module demos, new platform film) — brief, gaps and ledger | `docs/claude/site-demos-overhaul.md` |
 | **Construction (Al-Azeem Engineering)**: estimating, design sign-off, quotes, WhatsApp, PKR milestone billing — plan, decisions and ledger | `docs/CONSTRUCTION-PLAN.md` |
 | AI Video Studio | `docs/claude/video-studio.md` |
+| **Protron's sun dashboard** (`/` when `protron-sun` is on, testing only: the map of business workspaces and services, live views of real screens, embed mode `?embed=1`, `/api/network.php`) | `docs/protron-sun/README-INTEGRATION.md` |
 | **Office mode and AI staff** (`/office`: the 3D office, hiring, the one monthly bill for rent, salaries and caller plans, PayFast on the operator's own account; incubated as `office-mode`) | `docs/claude/office.md` |
 | Graphics Designer & Editor: the social template library, its renderer, AI copy rules, Media Center pictures (`/api/media.php`) | `docs/claude/graphics.md` |
 | Commands, deploying, staging and live, the testing site's password lock; **the incubator** — what is held back on testing by choice (`docs/INCUBATOR.md`; "what is in the incubator?" is answered there) | `docs/claude/deploying.md` |

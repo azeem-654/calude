@@ -112,13 +112,18 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
       else scene.current?.command(d);
     };
     window.addEventListener(SUN_EVENT, on);
-    return () => window.removeEventListener(SUN_EVENT, on);
+    /* Escape with nothing focused (after a toolbar press, or the mouse left a
+       view): the canvas only hears keys while it has focus. */
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && (document.activeElement === document.body || !document.activeElement)) scene.current?.back(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener(SUN_EVENT, on); window.removeEventListener('keydown', key); };
   }, []);
   useEffect(() => { scene.current?.command({ type: 'listening', on: talking }); }, [talking]);
   const liveCb = useRef(onLiveChange);
-  liveCb.current = onLiveChange;
+  useEffect(() => { liveCb.current = onLiveChange; }, [onLiveChange]);
   const live = lives.find(l => l.item === focusItem) ?? null;
-  useEffect(() => { liveCb.current?.(live ? { workspaceId: live.ws, itemId: live.item } : null); }, [live?.ws, live?.item]);
+  const focusWs = live?.ws, focusIt = live?.item;
+  useEffect(() => { liveCb.current?.(focusWs && focusIt ? { workspaceId: focusWs, itemId: focusIt } : null); }, [focusWs, focusIt]);
 
   /* a wheel over a live view zooms the map (and the views with it); a page inside a screen you clicked into scrolls itself */
   useEffect(() => {

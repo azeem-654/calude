@@ -631,7 +631,7 @@ export default function TopNav() {
             screen (2026-12-04). `display: contents` keeps the desktop row as it was. */}
         <span className="nav-glance" style={{ display: 'contents' }}><CloudBadge /></span>
         {/* Office / Software (docs/claude/office.md): the AI office and back. Incubated as `office-mode`. */}
-        {featureReady('office-mode') && (location.pathname === '/office'
+        {featureReady('office-mode') && !featureReady('protron-sun') && (location.pathname === '/office'
           ? <button title="Software mode — back to the app" aria-label="Software mode" onClick={() => (window.history.state?.idx ? navigate(-1) : navigate('/'))} className="icon-btn nav-opt" style={circleBtn}><LayoutGrid size={18} strokeWidth={1.8} /></button>
           : <button title="Office mode — your AI staff" aria-label="Office mode" onClick={() => navigate('/office')} className="icon-btn nav-opt" style={circleBtn}><Briefcase size={18} strokeWidth={1.8} /></button>)}
         <button title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} data-noinvert onClick={() => setTheme(toggleTheme())} className="icon-btn nav-opt" style={circleBtn}>
