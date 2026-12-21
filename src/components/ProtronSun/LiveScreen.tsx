@@ -1,6 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { LiveState, LiveTab, Preview, Status, WorkItem, Workspace } from './types';
 import { serviceById } from './services';
+import type { Who } from '../../services/protron/actions';
+import { runPaneJob, undoPane, type PanePointer, type PaneResult } from './paneAgent';
 import { Glyph } from './DetailPanel';
 import { SCREEN_H, SCREEN_W, screensOf } from './scene/liveSize';
 
@@ -68,9 +70,15 @@ export interface LiveScreenProps {
   onUsePane?: (itemId: string, pane: number) => boolean;
   /** "Full size": that screen opens over the map at its real size (called with the item and screen id). */
   onFull?: (itemId: string, tabId: string) => void;
+  /**
+   * Protron working in this window's screens by itself (paneAgent.ts). `auto`: it starts as soon
+   * as the window opens; otherwise it waits for "Hand to Protron". Absent: no hands here (the
+   * preview, a login without them).
+   */
+  agent?: { who: Who; auto: boolean; onStep?: (text: string, kind: 'work' | 'done' | 'stop') => void };
 }
 
-function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderScreen, focused, onFocus, onDrag, onUsePane, onFull }: LiveScreenProps) {
+function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderScreen, focused, onFocus, onDrag, onUsePane, onFull, agent }: LiveScreenProps) {
   const def = serviceById(serviceId);
   const mine = state && state.itemId === item.id ? state : null;
   const tabs = screensOf(item, serviceId);
@@ -82,10 +90,68 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
    * drag goes to its pages. Move the mouse off it and the wheel zooms the map again.
    */
   const [using, setUsing] = useState(false);
+  /*
+   * Who has the window: Protron (working in every screen at once, the customer watching) or the
+   * customer (Take control: Protron stops at once and the screens are theirs). Hand to Protron
+   * gives it back and Protron starts a fresh pass.
+   */
+  const [control, setControl] = useState<'protron' | 'you'>(agent?.auto ? 'protron' : 'you');
+  const [pass, setPass] = useState(0);
+  const frames = useRef(new Map<string, HTMLIFrameElement>());
+  const [framesSeen, setFramesSeen] = useState(0);
+  const [pointers, setPointers] = useState<Record<string, PanePointer | null>>({});
+  const [status, setStatus] = useState<Record<string, { working: boolean; line: string }>>({});
+  const undos = useRef(new Map<string, PaneResult['undo']>());
+  const [canUndo, setCanUndo] = useState(false);
+  const protron = !!agent && control === 'protron';
+  /* one stable callback per screen (a new one each render would detach and reattach the frame every time) */
+  const tabKey = screensOf(item, serviceId).map(t => t.id).join('|');
+  const frameRef = useMemo(() => {
+    const out: Record<string, (el: HTMLIFrameElement | null) => void> = {};
+    for (const tabId of tabKey.split('|')) {
+      out[tabId] = (el: HTMLIFrameElement | null) => {
+        const had = frames.current.get(tabId);
+        if (el && had !== el) { frames.current.set(tabId, el); setFramesSeen(n => n + 1); }
+        if (!el && had) frames.current.delete(tabId);
+      };
+    }
+    return out;
+  }, [tabKey]);
+  const agentRef = useRef(agent);
+  useEffect(() => { agentRef.current = agent; }, [agent]);
+  /* every framed screen at once, each with its own pointer */
+  useEffect(() => {
+    const a = agentRef.current;
+    if (!protron || !a) return;
+    const stop = new AbortController();
+    for (const [tabId, frame] of frames.current) {
+      const tab = screensOf(item, serviceId).find(t => t.id === tabId);
+      if (!tab) continue;
+      void runPaneJob({
+        frame, workspace, item, serviceName: serviceById(serviceId)?.name ?? serviceId, tabLabel: tab.label, who: a.who, signal: stop.signal,
+        onPointer: p => setPointers(m => ({ ...m, [tabId]: p })),
+        onStatus: st => setStatus(m => ({ ...m, [tabId]: st })),
+        onStep: a.onStep,
+      }).then(r => { if (r.undo.length) { undos.current.set(tabId, [...(undos.current.get(tabId) ?? []), ...r.undo]); setCanUndo(true); } });
+    }
+    return () => { stop.abort(); setPointers({}); setStatus(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { ...v, working: false }]))); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new pass when control comes back (pass) or a screen's frame arrives; the item and workspace are fixed for a window
+  }, [protron, pass, framesSeen]);
+  const takeControl = () => { setControl('you'); setUsing(true); };
+  const handBack = () => { setUsing(false); setControl('protron'); setPass(n => n + 1); };
+  const undoAll = async () => {
+    for (const [tabId, list] of undos.current) { const f = frames.current.get(tabId); if (f) await undoPane(f, list); }
+    undos.current.clear(); setCanUndo(false);
+    setStatus(m => Object.fromEntries(Object.keys(m).map(k => [k, { working: false, line: 'Put back what was there before.' }])));
+  };
+  const agentWorking = Object.values(status).some(x => x.working);
+  const agentLine = Object.values(status).find(x => x.working)?.line ?? Object.values(status).map(x => x.line).filter(Boolean).slice(-1)[0];
   const drag = useRef<{ x: number; y: number } | null>(null);
   /* a press that only brought a too-small screen up to size: its click is not passed on */
   const swallow = useRef(false);
   const onPaneDown = (e: RPointerEvent<HTMLElement>, pane: number) => {
+    /* while Protron has the window, a press only brings it to working size: Take control is the way in */
+    if (protron) { if (onUsePane?.(item.id, pane)) { swallow.current = true; e.preventDefault(); e.stopPropagation(); } return; }
     if (!using) setUsing(true);
     if (onUsePane?.(item.id, pane)) { swallow.current = true; e.preventDefault(); e.stopPropagation(); }
   };
@@ -124,9 +190,12 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
       <div className="ps-live-bar" onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} title="Drag to move">
         <span className={`ps-pill ps-${item.status}`}>{WORD[item.status]}</span>
         <span className="ps-live-title"><Glyph name={def?.icon ?? ''} size={15} /> {workspace.name} · {def?.name} · <b>{item.name}</b> <em>{item.metric}</em></span>
-        <span className="ps-live-hint">{using ? 'In use · scroll and click inside' : 'Drag to move · click a screen to use it'}</span>
-        <span className={`ps-live-pill${mine?.working ? ' ps-on' : ''}`}>{mine?.working ? 'Protron is working' : 'Live'}</span>
-        {item.status !== 'good' && !mine?.working && (
+        <span className="ps-live-hint">{protron ? 'Protron has the mouse' : using ? 'In use · scroll and click inside' : 'Drag to move · click a screen to use it'}</span>
+        <span className={`ps-live-pill${mine?.working || agentWorking ? ' ps-on' : ''}`}>{mine?.working || agentWorking ? 'Protron is working' : protron ? 'Protron is watching' : 'Live'}</span>
+        {agent && (protron
+          ? <button type="button" className="ps-btn ps-live-ctl" onClick={takeControl} title="Protron stops; the screens are yours">Take control</button>
+          : <button type="button" className="ps-btn ps-go ps-live-ctl" onClick={handBack} title="Protron works in these screens while you watch">Hand to Protron</button>)}
+        {item.status !== 'good' && !mine?.working && !agent && (
           <button type="button" className="ps-btn ps-go ps-live-fix" onClick={() => onAsk(`Fix "${item.name}" in ${workspace.name}`)}>Fix it with Protron</button>
         )}
         {onFull && <button type="button" className="ps-btn ps-live-full" onClick={() => onFull(item.id, (tabs.find(t => t.id === onTab) ?? tabs[0]).id)} title="Open at full size over the map">
@@ -154,8 +223,14 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
                 </button>}
               </header>
               <div className="ps-pane-body">
-                {own ?? <BuiltIn ctx={ctx} />}
-                {framed && !using && (
+                {own ?? <BuiltIn ctx={ctx} onFrame={frameRef[tab.id]} pointer={pointers[tab.id] ?? null} />}
+                {framed && protron && (
+                  <div className="ps-pane-shield ps-pane-protron">
+                    <span>{status[tab.id]?.line ?? 'Protron is working here'}</span>
+                    <button type="button" className="ps-btn" onClick={takeControl}>Take control</button>
+                  </div>
+                )}
+                {framed && !protron && !using && (
                   <button type="button" className="ps-pane-shield" onClick={() => setUsing(true)}><span>Click to work in this screen</span></button>
                 )}
               </div>
@@ -171,7 +246,8 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
       </div>
       <div className="ps-live-foot" aria-live="polite">
         <Glyph name={mine?.working ? 'cycle' : 'shield'} size={14} />
-        <span>{mine?.banner ?? 'Nothing is sent, published or changed until you say yes. Keep talking to Protron while you watch.'}</span>
+        <span>{mine?.banner ?? agentLine ?? 'Nothing is sent, published or changed until you say yes. Keep talking to Protron while you watch.'}</span>
+        {canUndo && <button type="button" className="ps-btn ps-live-undo" onClick={() => void undoAll()}>Undo Protron’s typing</button>}
       </div>
     </div>
   );
@@ -181,9 +257,9 @@ function LiveScreen({ workspace, serviceId, item, state, onClose, onAsk, renderS
 export default memo(LiveScreen);
 
 /** A screen's built-in view: the real page (embedded) for app and site screens, else the summary. */
-function BuiltIn({ ctx }: { ctx: ScreenCtx }) {
+function BuiltIn({ ctx, onFrame, pointer }: { ctx: ScreenCtx; onFrame?: (el: HTMLIFrameElement | null) => void; pointer?: PanePointer | null }) {
   const { tab } = ctx;
-  if ((tab.kind === 'app' || tab.kind === 'site') && tab.src) return <Embedded src={tab.src} title={tab.label} />;
+  if ((tab.kind === 'app' || tab.kind === 'site') && tab.src) return <Embedded src={tab.src} title={tab.label} onFrame={onFrame} pointer={pointer} />;
   return <Summary ctx={ctx} />;
 }
 
@@ -192,12 +268,19 @@ function BuiltIn({ ctx }: { ctx: ScreenCtx }) {
  * Same origin, in the app's embed mode (no header or menus): what the
  * customer sees when they open it themselves, live.
  */
-function Embedded({ src, title }: { src: string; title: string }) {
+function Embedded({ src, title, onFrame, pointer }: { src: string; title: string; onFrame?: (el: HTMLIFrameElement | null) => void; pointer?: PanePointer | null }) {
   const k = SCREEN_W / EMBED_W, h = (SCREEN_H - 34) / k;
   const url = src + (src.includes('?') ? '&' : '?') + 'embed=1';
   return (
     <div className="ps-embed">
-      <iframe title={title} src={url} loading="lazy" style={{ width: EMBED_W, height: h, transform: `scale(${k})` }} />
+      <iframe ref={onFrame} title={title} src={url} loading="lazy" style={{ width: EMBED_W, height: h, transform: `scale(${k})` }} />
+      {/* Protron's own pointer in this screen (paneAgent.ts), in the page's pixels scaled with it */}
+      {pointer && (
+        <div className="ps-live-ptr ps-pane-ptr" style={{ transform: `translate(${(pointer.x * k).toFixed(1)}px, ${(pointer.y * k).toFixed(1)}px)` }} aria-hidden="true">
+          <svg viewBox="0 0 22 22" width="22" height="22"><path d="M2 2l17 8.5-8 2-3.5 8z" fill="#ff9a3c" stroke="#fff4e6" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+          <span>{pointer.label}</span>
+        </div>
+      )}
     </div>
   );
 }

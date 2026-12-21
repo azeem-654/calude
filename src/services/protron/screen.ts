@@ -54,6 +54,13 @@ const SECRET = /pass(word|code)?|card|cvc|cvv|iban|ssn|social security|secret|ap
 const SKIP_TYPES = new Set(['password', 'hidden', 'file', 'submit', 'button', 'image', 'reset', 'range', 'color']);
 const MINE = '.pt-panel, .pt-launch, .pt-bubble, .pt-talk';
 
+/* By tag, not instanceof: an element in one of the sun dashboard's frames is an instance of that
+   frame's HTMLInputElement, not this window's, so instanceof said "not a box" for every one. */
+const isIn = (el: Element | null | undefined): el is HTMLInputElement => el?.tagName === 'INPUT';
+const isTa = (el: Element | null | undefined): el is HTMLTextAreaElement => el?.tagName === 'TEXTAREA';
+const isSel = (el: Element | null | undefined): el is HTMLSelectElement => el?.tagName === 'SELECT';
+const isA = (el: Element | null | undefined): el is HTMLAnchorElement => el?.tagName === 'A';
+
 const clean = (s: string | null | undefined, max = 60): string => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function visible(el: Element): boolean {
@@ -64,21 +71,22 @@ function visible(el: Element): boolean {
 }
 
 /** The part of the page the customer is working in: the open dialog when there is one. */
-function scope(): { root: ParentNode; dialog: string } {
-  const dialogs = [...document.querySelectorAll('[aria-modal="true"], [role="dialog"]')].filter(d => !d.closest(MINE) && visible(d));
+function scope(doc: Document = document): { root: ParentNode; dialog: string } {
+  const dialogs = [...doc.querySelectorAll('[aria-modal="true"], [role="dialog"]')].filter(d => !d.closest(MINE) && visible(d));
   const top = dialogs[dialogs.length - 1];
   if (top) return { root: top, dialog: clean(top.getAttribute('aria-label') || top.querySelector('h1,h2,h3')?.textContent, 60) || 'a dialog' };
-  return { root: document.querySelector('main') ?? document.body, dialog: '' };
+  return { root: doc.querySelector('main') ?? doc.body, dialog: '' };
 }
 
 function labelOf(el: HTMLElement): string {
+  const document = el.ownerDocument;
   const aria = el.getAttribute('aria-label');
   if (aria) return clean(aria);
   const by = el.getAttribute('aria-labelledby');
   if (by) { const t = by.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' '); if (clean(t)) return clean(t); }
   if (el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l && clean(l.textContent)) return clean(l.textContent); }
   const wrap = el.closest('label');
-  if (wrap) { const t = clean([...wrap.childNodes].filter(n => n !== el && !(n instanceof HTMLInputElement)).map(n => n.textContent).join(' ')); if (t) return t; }
+  if (wrap) { const t = clean([...wrap.childNodes].filter(n => n !== el && (n as Element).tagName !== 'INPUT').map(n => n.textContent).join(' ')); if (t) return t; }
   /* The common pattern here: <div><label>Name</label><input/></div>. */
   let p: HTMLElement | null = el.parentElement;
   for (let i = 0; p && i < 3; i++, p = p.parentElement) {
@@ -89,16 +97,16 @@ function labelOf(el: HTMLElement): string {
 }
 
 function kindOf(el: HTMLElement): string {
-  if (el instanceof HTMLTextAreaElement) return 'long text';
-  if (el instanceof HTMLSelectElement) return 'choice';
+  if (isTa(el)) return 'long text';
+  if (isSel(el)) return 'choice';
   const t = (el as HTMLInputElement).type || 'text';
   return t === 'checkbox' ? 'tick box' : t;
 }
 
 function readable(el: HTMLElement): boolean {
-  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false;
+  if (!(isIn(el) || isTa(el) || isSel(el))) return false;
   if (el.disabled || (el as HTMLInputElement).readOnly) return false;
-  if (el instanceof HTMLInputElement && (SKIP_TYPES.has(el.type) || el.type === 'radio')) return false;
+  if (isIn(el) && (SKIP_TYPES.has(el.type) || el.type === 'radio')) return false;
   if (/^cc-/.test(el.getAttribute('autocomplete') ?? '')) return false;
   const words = `${labelOf(el)} ${el.getAttribute('name') ?? ''} ${el.getAttribute('data-field') ?? ''} ${(el as HTMLInputElement).placeholder ?? ''}`;
   if (SECRET.test(words)) return false;
@@ -108,9 +116,10 @@ function readable(el: HTMLElement): boolean {
 let counter = 0;
 
 /** The screen as Protron is told it. Labels only — never a value. */
-export function readScreen(): ScreenSnapshot {
-  if (typeof document === 'undefined') return { dialog: '', headings: [], fields: [], alerts: [], buttons: [] };
-  const { root, dialog } = scope();
+export function readScreen(doc?: Document): ScreenSnapshot {
+  if (!doc && typeof document === 'undefined') return { dialog: '', headings: [], fields: [], alerts: [], buttons: [] };
+  const d = doc ?? document;
+  const { root, dialog } = scope(d);
   const fields: ScreenField[] = [];
   for (const el of [...root.querySelectorAll<HTMLElement>('input, textarea, select')]) {
     if (fields.length >= 25 || !readable(el)) continue;
@@ -119,14 +128,14 @@ export function readScreen(): ScreenSnapshot {
     const label = labelOf(el) || key;
     const f: ScreenField = {
       key, label, kind: kindOf(el),
-      filled: el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : !!(el as HTMLInputElement).value?.trim(),
+      filled: isIn(el) && el.type === 'checkbox' ? el.checked : !!(el as HTMLInputElement).value?.trim(),
       required: (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true',
     };
-    if (el instanceof HTMLSelectElement) f.options = [...el.options].map(o => clean(o.textContent, 40)).filter(Boolean).slice(0, 15);
+    if (isSel(el)) f.options = [...el.options].map(o => clean(o.textContent, 40)).filter(Boolean).slice(0, 15);
     fields.push(f);
   }
   const headings = [...root.querySelectorAll('h1, h2, h3')].filter(visible).map(h => clean(h.textContent, 70)).filter(Boolean).slice(0, 8);
-  const alerts = [...document.querySelectorAll('[role="alert"], [aria-live="assertive"], [data-error="1"]')]
+  const alerts = [...d.querySelectorAll('[role="alert"], [aria-live="assertive"], [data-error="1"]')]
     .filter(visible).map(a => clean(a.textContent, 160)).filter(Boolean).slice(0, 4);
   const buttons = [...root.querySelectorAll('button, [role="button"], a[href]')].filter(visible)
     .map(b => clean(b.getAttribute('aria-label') || b.textContent, 30)).filter(t => t.length > 1)
@@ -148,9 +157,30 @@ export function describeScreen(s: ScreenSnapshot): string {
   return lines.join('\n');
 }
 
-function find(key: string): HTMLElement | null {
+function find(key: string, doc: Document = document): HTMLElement | null {
   const sel = `[data-field="${CSS.escape(key)}"], [data-protron-key="${CSS.escape(key)}"]`;
-  return [...document.querySelectorAll<HTMLElement>(sel)].find(el => readable(el)) ?? null;
+  return [...doc.querySelectorAll<HTMLElement>(sel)].find(el => readable(el)) ?? null;
+}
+
+/** The box with this key in `doc` (a live view's frame on the sun dashboard), for pointing at it. */
+export const fieldIn = (doc: Document, key: string): HTMLElement | null => find(key, doc);
+
+/**
+ * Scrolls a box into view inside its own frame only. scrollIntoView on an element in a frame
+ * scrolls every page around it too, which moved the whole dashboard under the customer.
+ */
+function scrollWithin(el: HTMLElement): void {
+  const win = el.ownerDocument.defaultView;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const st = win?.getComputedStyle(p);
+    if (st && /(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 4) {
+      const r = el.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      p.scrollTop += r.top - pr.top - (p.clientHeight - r.height) / 2;
+      return;
+    }
+  }
+  const r = el.getBoundingClientRect();
+  win?.scrollBy(0, r.top - (win.innerHeight - r.height) / 2);
 }
 
 /** Waits until a box with this key is on screen (a dialog that is still opening). */
@@ -164,47 +194,56 @@ const sleep = (ms: number) => new Promise(r => window.setTimeout(r, ms));
 const calm = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function setValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, v: string): void {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  /* the element's own window's setter: React (in that frame) listens to that one */
+  const w = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+  const proto = isTa(el) ? w.HTMLTextAreaElement.prototype : isSel(el) ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, v);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new (el.ownerDocument.defaultView ?? window).Event('input', { bubbles: true }));
 }
 
 export interface FillOutcome { ok: boolean; label: string; previous: string; message?: string }
 
 /** Types one value into one box, visibly. */
-export async function fillField(key: string, value: string): Promise<FillOutcome> {
-  const el = find(key);
+export async function fillField(key: string, value: string, opts: { doc?: Document; onPoint?: (el: HTMLElement, label: string) => void } = {}): Promise<FillOutcome> {
+  const framed = !!opts.doc && opts.doc !== document;
+  const el = find(key, opts.doc);
   if (!el) return { ok: false, label: key, previous: '', message: 'That box is not on this screen any more.' };
   const label = labelOf(el) || key;
   /* On a phone the panel sits on the bottom half while it works: the box goes to the top. */
-  el.scrollIntoView({ block: window.innerWidth <= 760 ? 'start' : 'center', behavior: calm() ? 'auto' : 'smooth' });
+  if (framed) scrollWithin(el);
+  else el.scrollIntoView({ block: window.innerWidth <= 760 ? 'start' : 'center', behavior: calm() ? 'auto' : 'smooth' });
   el.classList.add('pt-editing');
   await sleep(calm() ? 0 : 260);
-  /* The panel steps out of the way if it is over the box (ProtronPanel). */
-  const r = el.getBoundingClientRect();
-  window.dispatchEvent(new CustomEvent(EDITING_EVENT, { detail: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }));
-  /* The pointer goes to the box being typed into (cursor.ts). */
-  void pointAt(el, `Typing “${label.slice(0, 40)}”`, false);
+  if (framed) {
+    /* in a live view on the map: that view draws Protron's pointer over the box */
+    opts.onPoint?.(el, `Typing “${label.slice(0, 40)}”`);
+  } else {
+    /* The panel steps out of the way if it is over the box (ProtronPanel). */
+    const r = el.getBoundingClientRect();
+    window.dispatchEvent(new CustomEvent(EDITING_EVENT, { detail: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }));
+    /* The pointer goes to the box being typed into (cursor.ts). */
+    void pointAt(el, `Typing “${label.slice(0, 40)}”`, false);
+  }
   try {
-    if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+    if (isIn(el) && el.type === 'checkbox') {
       const want = /^(true|yes|on|1|checked|tick)$/i.test(value.trim());
       const previous = String(el.checked);
       if (el.checked !== want) el.click();
       return { ok: true, label, previous };
     }
-    if (el instanceof HTMLSelectElement) {
+    if (isSel(el)) {
       const v = value.trim().toLowerCase();
       const opt = [...el.options].find(o => o.value.toLowerCase() === v || clean(o.textContent).toLowerCase() === v)
         ?? [...el.options].find(o => clean(o.textContent).toLowerCase().includes(v));
       if (!opt) return { ok: false, label, previous: el.value, message: `“${value.slice(0, 40)}” is not one of its choices.` };
       const previous = el.value;
       setValue(el, opt.value);
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new (el.ownerDocument.defaultView ?? window).Event('change', { bubbles: true }));
       return { ok: true, label, previous };
     }
     const box = el as HTMLInputElement | HTMLTextAreaElement;
     const previous = box.value;
-    if (box instanceof HTMLInputElement && box.type === 'number' && value.trim() && !Number.isFinite(Number(value))) {
+    if (isIn(box) && box.type === 'number' && value.trim() && !Number.isFinite(Number(value))) {
       return { ok: false, label, previous, message: 'That box takes a number.' };
     }
     const max = box.maxLength > 0 ? box.maxLength : 5000;
@@ -221,7 +260,7 @@ export async function fillField(key: string, value: string): Promise<FillOutcome
       }
       if (!steps) setValue(box, '');
     }
-    box.dispatchEvent(new Event('change', { bubbles: true }));
+    box.dispatchEvent(new (box.ownerDocument.defaultView ?? window).Event('change', { bubbles: true }));
     return { ok: true, label, previous };
   } finally {
     window.setTimeout(() => el.classList.remove('pt-editing'), 700);
@@ -229,14 +268,14 @@ export async function fillField(key: string, value: string): Promise<FillOutcome
 }
 
 /** Puts back what was in the boxes before Protron filled them. */
-export async function restoreFields(list: { key: string; previous: string }[]): Promise<number> {
+export async function restoreFields(list: { key: string; previous: string }[], doc?: Document): Promise<number> {
   let n = 0;
   for (const { key, previous } of list) {
-    const el = find(key);
+    const el = find(key, doc);
     if (!el) continue;
-    if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (String(el.checked) !== previous) el.click(); n++; continue; }
+    if (isIn(el) && el.type === 'checkbox') { if (String(el.checked) !== previous) el.click(); n++; continue; }
     setValue(el as HTMLInputElement, previous);
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new (el.ownerDocument.defaultView ?? window).Event('change', { bubbles: true }));
     n++;
   }
   return n;
@@ -252,7 +291,7 @@ function controlName(el: Element): string {
 function kindOfControl(el: Element): PressKind {
   if (el.getAttribute('role') === 'tab') return 'tab';
   if (el.hasAttribute('aria-expanded')) return 'disclosure';
-  if (el instanceof HTMLAnchorElement) {
+  if (isA(el)) {
     const href = el.getAttribute('href') ?? '';
     /* Only a link to another screen of this app: no downloads, no other sites. */
     if (href.startsWith('/') && !href.startsWith('//') && !el.hasAttribute('download') && !/^\/api\//.test(href)) return 'link';
@@ -262,10 +301,10 @@ function kindOfControl(el: Element): PressKind {
 }
 
 /** The control on screen with this name: exact first, else the one name that starts with it. */
-export function findControl(label: string): Element | null {
+export function findControl(label: string, doc?: Document): Element | null {
   const want = label.replace(/\s+/g, ' ').trim().toLowerCase();
-  if (!want || typeof document === 'undefined') return null;
-  const { root } = scope();
+  if (!want || (!doc && typeof document === 'undefined')) return null;
+  const { root } = scope(doc);
   const all = [...root.querySelectorAll('button, [role="button"], [role="tab"], a[href]')]
     .filter(el => visible(el) && !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true');
   const exact = all.find(el => controlName(el).toLowerCase() === want);
@@ -308,4 +347,19 @@ export async function pressControl(label: string): Promise<PressOutcome> {
   (el as HTMLElement).click();
   await sleep(calm() ? 0 : 350);
   return { ok: true, label: name, message: `Pressed “${name}”.` };
+}
+
+/** The name a control shows (its aria-label or words), for a live view's pointer. */
+export const controlNameOf = (el: Element): string => controlName(el);
+
+/**
+ * The controls on a screen in `doc` that only the customer may press (save, send, publish,
+ * approve…): Protron points at the first one when it has done what it can, so the customer
+ * sees which button is theirs. Never pressed here.
+ */
+export function customerControls(doc: Document): Element[] {
+  const { root } = scope(doc);
+  return [...root.querySelectorAll('button, [role="button"], a[href]')]
+    .filter(el => visible(el) && !(el as HTMLButtonElement).disabled)
+    .filter(el => { const n = controlName(el); return n.length > 1 && !!pressSafety(n, kindOfControl(el)); });
 }

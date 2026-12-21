@@ -7,7 +7,8 @@ import { openProtron } from '../../services/protron/open';
 import { onVoiceLevel } from '../../services/protron/level';
 import { liveSupported } from '../../services/protron/live';
 import { featureReady } from '../../services/features';
-import { OrbAvatar } from '../shared/UserFace';
+import { getSession } from '../../services/auth';
+import AiBloom from '../shared/AiBloom';
 import { CORE_PX } from './scene/Scene';
 import { SUN_CAPTION, SUN_LIVE, SUN_STEP, type CaptionDetail, type LiveDetail, type StepDetail } from '../../services/protron/sunBridge';
 
@@ -20,7 +21,8 @@ import { SUN_CAPTION, SUN_LIVE, SUN_STEP, type CaptionDetail, type LiveDetail, t
  * captions, steps and the voice level through window events (sunBridge.ts),
  * and where to look through SUN_EVENT (sunActions.ts).
  *
- * Protron at the centre is the app's own moving orb (OrbAvatar), not a drawing.
+ * Protron at the centre is the app's own AI bloom (AiBloom: the flower that marks AI Autopilot and
+ * AI Prospecting in the top bar), opening faster while Protron talks; not a drawing.
  * A live view's 'app' and 'site' screens are the real pages, opened in the
  * app's embed mode (see README-INTEGRATION.md, "Embed mode").
  *
@@ -53,6 +55,15 @@ export default function ProtronSunPage() {
 
   const adapter = useMemo<SunAdapter>(() => ({
     load: demo ? async () => sampleNetwork() : loadNetwork,
+    /* who Protron is working for, as Protron.tsx works it out: the same rules decide what it may do in the map's windows */
+    who: (() => {
+      const session = getSession();
+      return {
+        isClient: session?.user.role === 'client',
+        isOwner: !!session && session.user.accountId == null && session.user.role === 'agency',
+        hands: featureReady('protron-hands'), acts: featureReady('protron-acts'),
+      };
+    })(),
     ask: text => openProtron(text),
     /* Protron.tsx: PROTRON_OPEN with `talk` starts (true) or stops (false) live talk in the panel. */
     talk: on => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: { talk: on } })),
@@ -86,7 +97,7 @@ export default function ProtronSunPage() {
   return (
     <div ref={box} style={{ height: `calc(100dvh - ${top}px)`, minHeight: 420, containerType: 'inline-size', containerName: 'ps-page' }}>
       <ProtronSunDashboard adapter={adapter} talking={talking} caption={caption} activity={activity}
-        coreOrb={<OrbAvatar size={CORE_PX} label="Protron" />} />
+        coreOrb={<AiBloom size={CORE_PX} fast={talking} />} />
     </div>
   );
 }

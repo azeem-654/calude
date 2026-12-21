@@ -349,6 +349,28 @@ const netB = await api('network.php', { action: 'get', token: B.token, accountId
 check("B's own map holds none of A's business workspaces", netB.ok && !(netB.data?.network?.workspaces ?? []).some(w => w.id === pj.data.id), JSON.stringify(netB.data).slice(0, 160));
 const netAnon = await api('network.php', { action: 'get', accountId: A.acct });
 check('the map needs a session', !netAnon.ok && netAnon.status === 401, String(netAnon.status));
+/* The Marketplace monitor (routes/marketplace.ts): B reads, changes, reads now and deletes none of
+   A's listings, cannot file one under A's business workspace, and the Worker fetches only
+   marketplace addresses (no internal or arbitrary hosts). */
+const mlA = await api('marketplace.php', { action: 'save', token: A.token, accountId: A.acct, listing: { url: 'https://www.etsy.com/listing/1', label: 'A listing', myPrice: '10', currency: 'GBP', projectId: pj.data.id } });
+const mlId = mlA.data?.id;
+check("A watches a listing in its own business workspace", !!mlId, JSON.stringify(mlA.data).slice(0, 160));
+const mlRead = await api('marketplace.php', { action: 'list', token: B.token, accountId: A.acct });
+check("B cannot read A's watched listings", !mlRead.ok && mlRead.status === 403, JSON.stringify(mlRead.data).slice(0, 120));
+const mlEdit = await api('marketplace.php', { action: 'save', token: B.token, accountId: B.acct, listing: { id: mlId, url: 'https://www.ebay.com/itm/2', label: 'taken' } });
+check("B cannot change A's listing from its own workspace", !mlEdit.data?.success, JSON.stringify(mlEdit.data).slice(0, 120));
+const mlCheck = await api('marketplace.php', { action: 'check', token: B.token, accountId: B.acct, id: mlId });
+check("B cannot make the Worker read A's listing", !mlCheck.data?.success, JSON.stringify(mlCheck.data).slice(0, 120));
+const mlDel = await api('marketplace.php', { action: 'remove', token: B.token, accountId: B.acct, id: mlId });
+check("B cannot delete A's listing", !mlDel.data?.success, JSON.stringify(mlDel.data).slice(0, 120));
+const mlProj = await api('marketplace.php', { action: 'save', token: B.token, accountId: B.acct, listing: { url: 'https://www.etsy.com/listing/3', projectId: pj.data.id } });
+check("B cannot file a listing under A's business workspace", !mlProj.data?.success && mlProj.data?.field === 'projectId', JSON.stringify(mlProj.data).slice(0, 120));
+for (const bad of ['http://169.254.169.254/latest', 'https://localhost/x', 'https://evil.example/amazon.com', 'https://amazon.com.evil.example/dp/1', 'https://user:pw@www.amazon.com/dp/1']) {
+  const r = await api('marketplace.php', { action: 'save', token: B.token, accountId: B.acct, listing: { url: bad } });
+  check(`the monitor refuses to read ${bad.slice(0, 40)}`, !r.data?.success && r.data?.field === 'url', JSON.stringify(r.data).slice(0, 120));
+}
+const mlStill = await api('marketplace.php', { action: 'list', token: A.token, accountId: A.acct });
+check("A's listing is untouched", (mlStill.data?.listings ?? []).some(l => l.id === mlId && l.label === 'A listing'), JSON.stringify(mlStill.data).slice(0, 160));
 /* Industry snapshots (routes/snapshots.ts): B installs nothing into A's workspace, reads
    none of A's history, lists nobody's workspaces, and cannot claim A's industry. */
 for (const act of ['preview', 'install', 'history']) {

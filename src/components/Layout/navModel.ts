@@ -24,7 +24,7 @@ import {
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
   Globe, Inbox, LayoutDashboard, LayoutTemplate, Newspaper, Palette, Rocket,
   Send, Settings as SettingsIcon, ShieldAlert, Star, TrendingUp, Users,
-  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat, Briefcase } from 'lucide-react';
+  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat, Briefcase, Store } from 'lucide-react';
 
 /* The incubator (docs/INCUBATOR.md): AI Video Studio's editing and Shorts are on the testing site only. */
 const VIDEO_STUDIO = featureReady('video-studio');
@@ -36,6 +36,7 @@ const HELD: Record<string, boolean> = {
   '/reputation': !featureReady('reviews'),
   '/jobs': !featureReady('jobs-revenue'),
   '/sell': !featureReady('online-shop'),
+  '/marketplaces': !featureReady('marketplace-monitor'),
   '/growth': !featureReady('trade-services'),
   '/snapshots': !featureReady('trade-services'),
   '/rcm': !featureReady('medical-billing'),
@@ -163,6 +164,7 @@ export const NAV_GROUPS: NavGroup[] = [
          the one word most likely to find it, "shop", was only in the search
          aliases. Under Sales it is beside Deals: the two places money arrives. */
       { path: '/sell', label: 'Online shop', desc: 'Products, collections, orders, discounts, delivery and your storefront', icon: Package, aka: ['sell', 'products', 'orders', 'shop', 'store', 'ecommerce', 'commerce', 'checkout', 'discounts', 'shipping', 'tax', 'storefront', 'ideas', 'dropshipping'] },
+      { path: '/marketplaces', label: 'Marketplace monitor', desc: 'Your Amazon, eBay, Etsy, Daraz and other listings, read daily: live, price, in stock', icon: Store, aka: ['marketplace', 'marketplaces', 'amazon', 'ebay', 'etsy', 'daraz', 'autotrader', 'listings', 'buy box', 'price watch', 'channels'] },
     ],
   },
   {

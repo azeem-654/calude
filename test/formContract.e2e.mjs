@@ -293,6 +293,27 @@ await settle();
 ok('Find businesses: a missing place is refused at its box', (await deadEnds()).length === 0 && /Say where to look/.test(await findDialog.innerText()), JSON.stringify(await deadEnds()));
 await findDialog.getByRole('button', { name: 'Close' }).click();
 
+/* ── 2d2 · Marketplace monitor: an address off the marketplace list and a price that is not a
+   number are each refused at their own box (testing only: the page is incubated) ── */
+await resetDeadEnds();
+await p.goto(`${B}/marketplaces`, { waitUntil: 'networkidle' });
+await settle();
+if (await p.getByRole('button', { name: /Watch a listing/ }).count()) {
+  await p.getByRole('button', { name: /Watch a listing/ }).first().click();
+  const mf = p.getByRole('form', { name: 'Listing' });
+  await mf.locator('[data-field="url"]').fill('https://example.com/my-shop');
+  await mf.getByRole('button', { name: /^Watch it$/ }).click();
+  await settle();
+  ok('Marketplace monitor: an address off the list is refused at its box', (await deadEnds()).length === 0 && /full https address/.test(await mf.innerText()), JSON.stringify(await deadEnds()));
+  await mf.locator('[data-field="url"]').fill('https://www.etsy.com/listing/123');
+  await mf.locator('[data-field="myPrice"]').fill('about ten');
+  await mf.getByRole('button', { name: /^Watch it$/ }).click();
+  await settle();
+  ok('Marketplace monitor: a price that is not a number is refused at its box', (await deadEnds()).length === 0 && /Your price is a number/.test(await mf.innerText()), JSON.stringify(await deadEnds()));
+} else {
+  ok('Marketplace monitor: the page opens here', false, 'no "Watch a listing" button (is marketplace-monitor on for this host?)');
+}
+
 /* ── 2e · A project's Prospects tab: splitting a region names the places box ── */
 {
   const me = await api('auth.php', { action: 'login', email: EMAIL, password: PASSWORD });

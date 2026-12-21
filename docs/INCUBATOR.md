@@ -243,9 +243,34 @@ actions (`sun_overview`, `sun_open_workspace`, `sun_show_service`) only where
 the name is on. Server: `/api/network.php`, no switch of its own — it only
 reads.
 
-Before release: the owner tries it on testing; the counters for the services
-beyond Autopilot, Email and SMS are wired (`worker/src/routes/network.ts`
-`COUNTERS`, README "Data"), so a live map is not mostly empty.
+Before release: the owner tries it on testing. Every service now has its
+counter and, where the data names a business workspace, its items (README
+"Data"). Since 2026-12-21 **Protron at work** (toolbar, on by default per
+viewer) opens up to three pieces of work that need it and works in every
+screen of every open window at once (`ProtronSun/paneAgent.ts`): it reads,
+types AI-proposed changes into the real forms without saving, and points at
+the button that is the customer's. Each window has **Take control** /
+**Hand to Protron**. It needs `protron-hands` (testing only) and spends the AI
+allowance through `/api/ai.php` like any Protron turn — one pass per screen
+each time a window is handed to it.
+
+### `marketplace-monitor` — the Marketplace monitor (since 2026-12-21)
+
+`/marketplaces` (Sales → Marketplace monitor): the customer's own listings on
+Amazon, eBay, Etsy, Walmart, AutoTrader, Gumtree, Daraz, OLX, PakWheels, noon,
+AliExpress and Shop, each read from its **public page** daily by the cron
+(`lib/marketCheck.ts` `runMarketChecks`, before the digests) and on Check now
+(once in ten minutes): live, gone, out of stock, the price the page shows
+against the price they set. Only those sites are fetched, each redirect hop
+checked; a refused read says so and shows no price. Nothing signs in to a
+seller account (that would need each marketplace's API and the customer's
+keys — not built). Server: `/api/marketplace.php`, migration 0125; no switch
+of its own, the page and menu are off on live. Tests: `npm run test:market`,
+`test:security` (listings), `test:forms` (the listing form).
+
+Before release: the owner watches a few real listings on testing for a week
+and checks which marketplaces refuse a read from Cloudflare (Amazon is the
+likely one) before saying it on the site.
 
 ### The public site's side of the 2026-11-18 five
 

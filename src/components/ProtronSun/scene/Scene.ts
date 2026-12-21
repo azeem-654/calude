@@ -32,7 +32,8 @@ const ABILITIES: [string, string][] = [
 ];
 
 /* Centre geometry, world units. */
-const CORE = 80, ABIL = 132, FRAME = 172, RB = 430;
+/* Protron's centre is the AI bloom, drawn large: it is the logo the whole map turns around. */
+const CORE = 112, ABIL = 178, FRAME = 218, RB = 440;
 /* Work block geometry (local to the block's orb, mirrored on the left half). */
 const ORB_R = 46, CARD_IN = 150, CARD_W = 250, CARD_H = 64, ROW = 46, GROUP_GAP = 26, DOT_X = 520, TEXT_W = 290, FRAME_IN = 110, FRAME_OUT = 860, MAX_ROWS = 8;
 /*
@@ -46,7 +47,8 @@ const VIEW_GAP = 150, BLOCK_PAD = 120;
 /** The size Protron's orb element is laid out at (CSS px); the scene scales it. */
 export const CORE_PX = CORE * 2;
 
-interface SunSvc { s: ServiceStat; a: number; users: number; health: number | null }
+/** A service on the ring. `a` is where it is this frame: its place (`base`) plus how far the orbit has turned. */
+interface SunSvc { s: ServiceStat; a: number; base: number; users: number; health: number | null }
 interface BRow { item: WorkItem; x: number; y: number }
 interface BCard { svc: string; x: number; y: number; n: number; rows: BRow[]; more: number }
 interface Block { w: Workspace; s: 1 | -1; ox: number; oy: number; cards: BCard[]; x0: number; y0: number; x1: number; y1: number }
@@ -93,6 +95,12 @@ export class ProtronScene {
   private moved = 0; private pinch = 0;
   private dust: [number, number, number][] = [];
   private calm: boolean;
+  /**
+   * How far the services' orbit has turned. It turns slowly (about once in nine minutes) so the
+   * ring reads as Protected Central's services circling Protron; it holds still while a service
+   * is pointed at or picked (so it can be clicked) and never moves with reduced motion.
+   */
+  private orbit = 0;
   /** Screen pixels covered by the map's own controls (toolbar, side panel, ask caption): framing keeps clear of them. */
   private ins = { top: 0, right: 0, bottom: 0, left: 0 };
   /** Text placed this frame (screen rects), so no label is drawn over another or over a block. */
@@ -245,7 +253,7 @@ export class ProtronScene {
     const svc = stats.map((s, k) => {
       const tot = s.good + s.watch + s.bad;
       return {
-        s, a: (k / stats.length) * Math.PI * 2 - Math.PI / 2,
+        s, a: (k / stats.length) * Math.PI * 2 - Math.PI / 2 + this.orbit, base: (k / stats.length) * Math.PI * 2 - Math.PI / 2,
         users: list.filter(w => w.groups.some(g => g.service === s.id)).length,
         health: tot ? Math.round(((s.good + s.watch * 0.6 + s.bad * 0.15) / tot) * 100) : null,
       };
@@ -448,6 +456,10 @@ export class ProtronScene {
     const c = this.c;
     this.level += (this.levelT - this.level) * Math.min(1, dt * 10);
     if (!this.calm) this.rot += dt * (0.03 + this.level * 0.25);
+    if (!this.calm && this.L && !this.selService && this.hoverHit?.kind !== 'service') {
+      this.orbit = (this.orbit + dt * 0.012) % (Math.PI * 2);
+      for (const sv of this.L.svc) sv.a = sv.base + this.orbit;
+    }
     const cam = this.cam;
     if (this.camT) {
       const k = 1 - Math.exp(-dt * 4.2);
@@ -539,6 +551,8 @@ export class ProtronScene {
     this.placed = [];
     /* every block on screen is an obstacle for every other block's name */
     this.blockBoxes = L.blocks.map(b => [X(b.x0), Y(b.y0), X(b.x1), Y(b.y1)] as [number, number, number, number]);
+    /* the open windows too: they are page elements over the canvas, so a name drawn under one is hidden */
+    for (const v of this.lives) { const b = this.blockOf(v.ws), r = b ? this.liveRect(b, v) : null; if (r) this.blockBoxes.push([X(r.x), Y(r.y), X(r.x + r.w), Y(r.y + r.h)]); }
     this.drawDust(cam);
 
     /* light pool and guide rings */
@@ -624,8 +638,6 @@ export class ProtronScene {
       const sw = 64 * z, sh = Math.max(5, 14 * z);
       const segX = left ? R(RB + 26) - sw : R(RB + 26);
       statusBar(c, segX, 0, sw, sh, sv.s.good, sv.s.watch, sv.s.bad);
-      /* health % */
-      if (sv.health !== null && !far) text(c, `${sv.health}%`, R(RB + 100), 0, Math.max(10, 13 * z), '#d6efe9', { align: left ? 'right' : 'left', weight: 600, min: 8 });
       /* capsule: the week's volume */
       const c0 = RB + 138, c1 = RB + 344, ch = Math.max(6, 22 * z);
       const x0 = Math.min(R(c0), R(c1)), cw = Math.abs(R(c1) - R(c0));
@@ -653,18 +665,39 @@ export class ProtronScene {
       const or = Math.max(7, 27 * z) * (hotSvc === sv.s.id ? 1.18 : 1);
       orb(c, orbSprite(pal, true), oX, oY, or);
       icon(c, iconPath(def.icon), oX, oY, or * 0.95, 'rgba(40,10,30,.75)', 2);
-      c.save(); c.translate(cx, cy); c.rotate(left ? sv.a + Math.PI : sv.a);
-      const lx = R(L.ro + 40), al: CanvasTextAlign = left ? 'right' : 'left';
-      const fs = far ? 11 : Math.max(12.5, Math.min(18, 21 * z));
-      /* A name has the gap between the ring and the blocks, no more: with a readable minimum size
-         a long name zoomed out used to run on into the workspaces. Too little room: no name. */
-      const room = (CLEAR - 140) * z;
-      if (room >= 48 || hotSvc === sv.s.id) {
-        text(c, fit(c, def.name, fs, Math.max(room, 140), 600), lx, -fs * 0.45, fs, '#eef8f6', { weight: 600, align: al, min: 9 });
-        const sub = def.coming ? 'Coming' : sv.s.volume !== null ? `${compact(sv.s.volume)} ${this.net.services.find(x => x.id === sv.s.id)?.volumeLabel ?? ''}`.trim() : sv.users ? `${sv.users} workspaces` : 'Not used yet';
-        if (!far) text(c, fit(c, sub, Math.max(10.5, 13 * z), Math.max(room, 140)), lx, fs * 0.8, Math.max(10.5, 13 * z), 'rgba(170,205,198,.9)', { align: al, min: 8 });
+      /*
+       * Its name, written level whatever the angle: a pill just outside the orb, growing away from
+       * the sun (left of the ring right-aligned, right of it left-aligned, top and bottom centred).
+       * Drawn only where it overlaps no other name; the service pointed at always shows.
+       */
+      const hot = hotSvc === sv.s.id;
+      const fs = far ? 11 : Math.max(12, Math.min(17, 20 * z)), sfs = Math.max(10, Math.min(13, 14 * z));
+      const nm = fit(c, def.name, fs, 210, 600);
+      const vol = sv.s.volume !== null ? `${compact(sv.s.volume)} ${this.net.services.find(x => x.id === sv.s.id)?.volumeLabel ?? ''}`.trim() : '';
+      const sub = def.coming ? 'Coming' : [sv.health !== null ? `${sv.health}% on track` : '', vol || (sv.users ? `${sv.users} workspaces` : 'Not used yet')].filter(Boolean).join(' · ');
+      const showSub = !far && z >= 0.2;
+      c.font = `600 ${fs}px Inter, sans-serif`; const nw = c.measureText(nm).width;
+      const subT = showSub ? fit(c, sub, sfs, 230) : '';
+      c.font = `500 ${sfs}px Inter, sans-serif`; const sw2 = subT ? c.measureText(subT).width : 0;
+      const pw = Math.max(nw, sw2) + 18, ph = fs * 1.25 + (subT ? sfs * 1.3 : 0) + 10;
+      /* where the pill goes at distance g from the orb's centre; a crowded spot tries once further out */
+      const at = (g: number) => ({ x: ca > 0.35 ? oX + ca * g : ca < -0.35 ? oX + ca * g - pw : oX - pw / 2, y: sa > 0.35 ? oY + sa * g : sa < -0.35 ? oY + sa * g - ph : oY - ph / 2 });
+      const hit = (q: { x: number; y: number }) => (r: [number, number, number, number]) => !(q.x + pw < r[0] || q.x > r[2] || q.y + ph < r[1] || q.y > r[3]);
+      /* not on another name, and not on a work block (blocks are drawn after the ring) */
+      const clash = (q: { x: number; y: number }) => this.placed.some(hit(q)) || this.blockBoxes.some(hit(q));
+      const near = at(or + 10), far2 = at(or + 16 + Math.max(pw * Math.abs(ca), ph * Math.abs(sa)) + 8);
+      const spot = !clash(near) ? near : !clash(far2) ? far2 : hot ? near : null;
+      const lx0 = spot?.x ?? 0, ly0 = spot?.y ?? 0;
+      if (spot) {
+        if (spot === far2) { c.strokeStyle = 'rgba(140,230,210,.25)'; c.lineWidth = 1; c.beginPath(); c.moveTo(oX + ca * or, oY + sa * or); c.lineTo(oX + ca * (or + 16), oY + sa * (or + 16)); c.stroke(); }
+        rrect(c, lx0, ly0, pw, ph, Math.min(12, ph / 2));
+        c.fillStyle = hot ? 'rgba(40,22,34,.94)' : 'rgba(6,18,20,.82)'; c.fill();
+        c.strokeStyle = hot ? 'rgba(255,150,200,.6)' : 'rgba(140,230,210,.16)'; c.lineWidth = 1; c.stroke();
+        text(c, nm, lx0 + 9, ly0 + 5 + fs * 0.62, fs, '#eef8f6', { weight: 600, min: 9 });
+        if (subT) text(c, subT, lx0 + 9, ly0 + 5 + fs * 1.25 + sfs * 0.62, sfs, 'rgba(170,205,198,.92)', { min: 8 });
+        this.placed.push([lx0, ly0, lx0 + pw, ly0 + ph]);
+        this.hits.push({ kind: 'service', id: sv.s.id, label: def.name, x: lx0, y: ly0, w: pw, h: ph });
       }
-      c.restore();
       c.globalAlpha = prev;
       const hr = Math.max(16, or * 1.6);
       this.hits.push({ kind: 'service', id: sv.s.id, label: def.name, x: oX - hr, y: oY - hr, w: hr * 2, h: hr * 2 });
@@ -830,7 +863,8 @@ export class ProtronScene {
     c.beginPath(); c.arc(cx, cy, (FRAME + 10) * z, 0, Math.PI * 2); c.stroke();
     /* abilities */
     ABILITIES.forEach(([ic], i) => {
-      const a = (i / ABILITIES.length) * Math.PI * 2 - Math.PI / 2 + Math.PI / ABILITIES.length;
+      /* Protron's own abilities turn the other way, slower, on their inner orbit */
+      const a = (i / ABILITIES.length) * Math.PI * 2 - Math.PI / 2 + Math.PI / ABILITIES.length - this.orbit * 0.6;
       const x = cx + Math.cos(a) * ABIL * z, y = cy + Math.sin(a) * ABIL * z, s = Math.max(6, 24 * z);
       rrect(c, x - s / 2, y - s / 2, s, s, s * 0.22);
       c.fillStyle = 'rgba(16,14,30,.86)'; c.fill(); c.strokeStyle = 'rgba(214,170,255,.42)'; c.lineWidth = 1; c.stroke();

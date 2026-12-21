@@ -336,3 +336,16 @@ html[data-theme="dark"] .ps-root :is(img, video, iframe, canvas) { filter: none;
 /* narrow: full size is one screen tall at the top of the dashboard (the page below it scrolls) */
 @container ps-page (max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
 @media(max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
+
+/* ── Protron at work in the windows (paneAgent.ts) ── */
+.ps-auto-dot{width:9px;height:9px;border-radius:50%;background:#6c8580;flex:none}
+.ps-auto.ps-on .ps-auto-dot{background:#ff9a3c;box-shadow:0 0 0 0 rgba(255,154,60,.6);animation:ps-beat 1.6s ease-out infinite}
+@keyframes ps-beat{70%{box-shadow:0 0 0 8px rgba(255,154,60,0)}100%{box-shadow:0 0 0 0 rgba(255,154,60,0)}}
+.ps-calm .ps-auto-dot{animation:none!important}
+.ps-live-ctl{min-height:36px;padding:0 14px;font-size:13px;white-space:nowrap}
+.ps-live-undo{min-height:30px;padding:0 12px;font-size:12.5px;margin-left:auto;white-space:nowrap}
+.ps-pane-shield.ps-pane-protron{cursor:default;align-items:flex-end;justify-content:space-between;gap:10px;padding:0 12px 12px;background:linear-gradient(180deg,rgba(0,0,0,0) 60%,rgba(10,8,6,.55));pointer-events:auto}
+.ps-pane-shield.ps-pane-protron span{opacity:1;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-color:rgba(255,154,60,.55)}
+.ps-pane-shield.ps-pane-protron .ps-btn{min-height:34px;padding:0 14px;font-size:12.5px;background:rgba(10,8,6,.9);border-color:rgba(255,154,60,.55);color:#ffd9c4}
+.ps-pane-ptr{z-index:4}
+.ps-pane-ptr span{max-width:260px;overflow:hidden;text-overflow:ellipsis}

@@ -23,8 +23,9 @@
  *     pages (`data.pageId`) give its Calendar; social posts carrying a design
  *     are the Graphics Designer's, the rest are Social posting.
  *   - Quotations, WhatsApp, Customer Support and AI phone calls are kept per
- *     account, with nothing naming a business workspace: totals only. The
- *     Marketplace monitor is not built yet, so it has nothing to count.
+ *     account, with nothing naming a business workspace: totals only.
+ *   - Marketplace monitor listings (crm_market_listings, project_id): each
+ *     listing's last read of its public page.
  * Each item's status is the record's own state, never a judgement: a draft
  * waits for the customer (watch), live or sent is on track (good), failed is
  * failed (bad). Totals per service come from COUNTERS; a service without one
@@ -40,7 +41,7 @@ interface Body { token?: string; accountId?: string; action?: string }
 
 type Status = 'good' | 'watch' | 'bad';
 interface Screen { id: string; label: string; kind: 'app' | 'site' | 'preview' | 'chrome'; src?: string }
-interface Item { id: string; name: string; metric: string; status: Status; updatedAt?: string; path?: string; screens?: Screen[]; stats?: { label: string; value: string }[] }
+interface Item { id: string; name: string; metric: string; status: Status; updatedAt?: string; path?: string; screens?: Screen[]; stats?: { label: string; value: string }[]; note?: string }
 interface Group { service: string; items: Item[] }
 interface Ws { id: string; name: string; kind: string; health: number | null; groups: Group[]; pulse: number }
 interface Stat { id: string; good: number; watch: number; bad: number; volume: number | null; volumeLabel?: string }
@@ -134,6 +135,10 @@ const COUNTERS: Record<string, (env: Env, accountId: string, since: string) => P
     const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_voice_sessions WHERE account_id = ? AND created_at > ?`).bind(a, since).first<{ n: number }>();
     return r ? [Number(r.n) || 0, 'calls', 0] : null;
   },
+  marketplaces: async (env, a) => {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_market_listings WHERE account_id = ?`).bind(a).first<{ n: number }>();
+    return r && r.n ? [Number(r.n) || 0, 'listings watched', 0] : null;
+  },
   calendar: async (env, a) => {
     const today = new Date().toISOString().slice(0, 10), next = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
     const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM crm_bookings WHERE account_id = ? AND slot_date >= ? AND slot_date < ? AND status <> 'cancelled'`).bind(a, today, next).first<{ n: number }>();
@@ -189,7 +194,7 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
     .bind(accountId).all<{ id: string; name: string; objective: string }>()).results ?? [];
 
   const today = new Date(now).toISOString().slice(0, 10), fortnightOn = new Date(now + 14 * DAY).toISOString().slice(0, 10);
-  const [acts, pulses, pages, booking, products, finders, videos, shortsOut, orders, upcoming, pipelinesRaw, ...stored] = await Promise.all([
+  const [acts, pulses, pages, booking, products, finders, videos, shortsOut, orders, upcoming, listings, pipelinesRaw, ...stored] = await Promise.all([
     /* Recent autopilot work per project: the latest 12 of each, newest first. */
     all(env.DB.prepare(
       `SELECT id, project_id AS p, status, summary, created_at FROM (
@@ -221,6 +226,8 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
     all(env.DB.prepare(`SELECT id, project_id AS p, total_cents, currency, status, paid_at, placed_at FROM crm_orders WHERE account_id = ? AND project_id <> '' ORDER BY placed_at DESC LIMIT 600`).bind(accountId).all<{ id: string; p: string; total_cents: number; currency: string; status: string; paid_at: string | null; placed_at: string }>()),
     /* the next fortnight's bookings: the slot and its state; the guest stays in the Calendar */
     all(env.DB.prepare(`SELECT id, slot_date, slot_time, status, json_extract(data, '$.pageId') AS page FROM crm_bookings WHERE account_id = ? AND slot_date >= ? AND slot_date < ? ORDER BY slot_date, slot_time LIMIT 400`).bind(accountId, today, fortnightOn).all<{ id: string; slot_date: string; slot_time: string; status: string; page: string | null }>()),
+    all(env.DB.prepare(`SELECT id, project_id AS p, marketplace, url, label, status, seen_title, seen_price_cents, seen_currency, note, checked_at FROM crm_market_listings WHERE account_id = ? AND project_id <> '' ORDER BY created_at DESC LIMIT 400`)
+      .bind(accountId).all<{ id: string; p: string; marketplace: string; url: string; label: string; status: string; seen_title: string; seen_price_cents: number | null; seen_currency: string; note: string; checked_at: string | null }>()),
     dataGet(env.DB, accountId, 'crm_pipelines').catch(() => null),
     ...STORED.map(k => dataGet(env.DB, accountId, k).then(recs).catch(() => [] as Rec[])),
   ]);
@@ -367,6 +374,19 @@ export async function handleNetwork(req: Request, env: Env): Promise<Response> {
         id: k.id, name: `${title.slice(0, 50)} · ${when} ${k.slot_time}`, status: k.status === 'cancelled' ? 'bad' : 'good', updatedAt: `${k.slot_date}T${k.slot_time}`,
         metric: k.status === 'cancelled' ? 'Cancelled' : 'Booked', path: '/calendar',
         screens: [{ id: 'calendar', label: 'Calendar', kind: 'app', src: '/calendar' }],
+      });
+    }
+    /* Marketplace monitor: what each listing's public page showed at its last read */
+    for (const l of listings.filter(x => x.p === pid)) {
+      const st: Status = l.status === 'live' ? 'good' : l.status === 'gone' ? 'bad' : 'watch';
+      const word: Record<string, string> = { live: 'Live', price_changed: 'Price differs', out_of_stock: 'Out of stock', gone: 'Gone', refused: 'Could not read today', unreadable: 'Could not read', unchecked: 'Not read yet' };
+      const price = l.seen_price_cents !== null ? ` · ${(l.seen_price_cents / 100).toFixed(2)}${l.seen_currency ? ` ${l.seen_currency}` : ''}` : '';
+      add('marketplaces', {
+        id: l.id, name: (l.label || l.seen_title || l.marketplace).slice(0, 80), status: st, updatedAt: l.checked_at ?? undefined,
+        metric: `${word[l.status] ?? l.status}${l.status === 'live' || l.status === 'price_changed' ? price : ''}`,
+        note: l.note || undefined, path: `/marketplaces?listing=${encodeURIComponent(l.id)}`,
+        /* the marketplace itself cannot be framed: it is the summary, opened in the customer's own Chrome */
+        screens: [{ id: 'monitor', label: 'Marketplace monitor', kind: 'app', src: `/marketplaces?listing=${encodeURIComponent(l.id)}` }, { id: 'chrome', label: l.marketplace[0].toUpperCase() + l.marketplace.slice(1), kind: 'chrome', src: l.url }],
       });
     }
     for (const b of booking.filter(x => x.p === pid)) {

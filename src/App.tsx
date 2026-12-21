@@ -156,6 +156,7 @@ const Estimating = screen(() => import('./components/Construction/Estimating'));
 const OfficePage = screen(() => import('./components/Office/OfficePage'));
 const DesignReviews = screen(() => import('./components/Construction/DesignReviews'));
 const Quotations = screen(() => import('./components/Construction/Quotations'));
+const MarketplaceMonitor = screen(() => import('./components/Marketplace/MarketplaceMonitor'));
 const QuoteView = screen(() => import('./components/Construction/QuoteView'));
 const ProjectTracker = screen(() => import('./components/Construction/ProjectTracker'));
 const SitePortal = screen(() => import('./components/Construction/SitePortal'));
@@ -417,6 +418,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/billing" element={<ClientBilling />} />
           <Route path="/autopilot" element={<Autopilot />} />
           <Route path="/sell" element={featureReady('online-shop') ? <Commerce /> : <Incubated name="The online shop" />} />
+          <Route path="/marketplaces" element={featureReady('marketplace-monitor') ? <MarketplaceMonitor /> : <Incubated name="The Marketplace monitor" />} />
           <Route path="/settings" element={<Settings />} />
           {/* The screen itself checks who is asking, and so does every action
               behind it — a client login that guesses the address gets a

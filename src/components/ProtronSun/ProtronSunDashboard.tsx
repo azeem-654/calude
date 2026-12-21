@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LiveState, Network, SceneEvent, SunCommand } from './types';
 import { SUN_EVENT } from './types';
 import { CORE_PX, ProtronScene } from './scene/Scene';
@@ -7,6 +7,7 @@ import LiveScreen, { FullScreen, type ScreenCtx } from './LiveScreen';
 import DetailPanel, { Glyph, type PanelFocus } from './DetailPanel';
 import AskBar from './AskBar';
 import { serviceById } from './services';
+import type { Who } from '../../services/protron/actions';
 import './protronSun.css';
 
 /**
@@ -27,6 +28,8 @@ export interface SunAdapter {
   open: (path: string) => void;
   /** Why Talk live can't start here, if it can't. */
   talkUnavailable?: string;
+  /** Who Protron works for: given, Protron can work in the map's windows itself (paneAgent.ts). The preview leaves it out. */
+  who?: Who;
 }
 
 export interface ActivityLine { id: number; text: string; kind?: 'work' | 'done' | 'stop' }
@@ -64,6 +67,18 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
      whole stage; it opens when you pick a service, a workspace or a piece of work. */
   const [panel, setPanel] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
+  /*
+   * Protron at work: it opens the pieces of work that need it (up to three at once) and works in
+   * every screen of every open window at the same time; each window has Take control. Remembered
+   * per viewer; off, windows open in the customer's hands and Protron waits to be handed one.
+   */
+  const canWork = !!adapter.who && adapter.who.hands !== false;
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem('ps-protron-at-work') !== '0'; } catch { return true; } });
+  const toggleAuto = () => setAuto(v => { try { localStorage.setItem('ps-protron-at-work', v ? '0' : '1'); } catch { /* private window: for this visit only */ } return !v; });
+  const [ownLog, setOwnLog] = useState<ActivityLine[]>([]);
+  const logSeq = useRef(0);
+  const onAgentStep = useCallback((text: string, kind: 'work' | 'done' | 'stop') => setOwnLog(l => [...l.slice(-30), { id: ++logSeq.current, text, kind }]), []);
+  const agent = useMemo(() => (canWork && adapter.who ? { who: adapter.who, auto, onStep: onAgentStep } : undefined), [canWork, adapter.who, auto, onAgentStep]);
   /* One screen of a live view at its real size over the map ("Full size"), or none. */
   const [full, setFull] = useState<{ item: string; tab: string } | null>(null);
   const fullRef = useRef(full);
@@ -121,6 +136,23 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
     return () => { live = false; };
   }, [adapter, version, network]);
   useEffect(() => { if (net) scene.current?.setNetwork(net); }, [net]);
+
+  /* Protron opens what needs it: work that needs fixing first, then work waiting on it, up to three
+     windows, once per load (a window the customer closes is not reopened). Not on a phone-sized map,
+     where each would open full screen. */
+  const autoOpened = useRef(new Set<string>());
+  useEffect(() => {
+    if (!net || !auto || !canWork || (stageRef.current?.clientWidth ?? 0) < 600) return;
+    const rank = { bad: 0, watch: 1, good: 2 } as const;
+    const todo = net.workspaces.flatMap(w => w.groups.flatMap(g => g.items
+      .filter(i => i.status !== 'good' && screensOf(i, g.service).some(t => t.kind === 'app'))
+      .map(i => ({ w: w.id, i })))).sort((a, b) => rank[a.i.status] - rank[b.i.status]);
+    const pick = todo.filter(t => !autoOpened.current.has(t.i.id)).slice(0, Math.max(0, 3 - autoOpened.current.size));
+    const t = window.setTimeout(() => {
+      for (const p of pick) { autoOpened.current.add(p.i.id); scene.current?.command({ type: 'openLive', workspaceId: p.w, itemId: p.i.id }); }
+    }, 1600);
+    return () => window.clearTimeout(t);
+  }, [net, auto, canWork]);
 
   /* Protron's voice moves the sun's rays */
   useEffect(() => adapter.onLevel?.(v => scene.current?.setVoiceLevel(v)), [adapter]);
@@ -212,7 +244,8 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
     else scene.current?.command({ type: 'overview' });
   }, []);
 
-  const lastLine = activity[activity.length - 1];
+  const lastOwn = ownLog[ownLog.length - 1];
+  const lastLine = lastOwn?.kind === 'work' ? lastOwn : activity[activity.length - 1];
   /* stable handlers, so a view only redraws when its own work or state changes */
   const onViewFocus = useCallback((id: string) => scene.current?.focusLive(id), []);
   const onViewDrag = useCallback((id: string, dx: number, dy: number) => scene.current?.moveLive(id, dx, dy), []);
@@ -257,7 +290,7 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
                 return (
                   <div key={l.item} data-live-item={l.item} className="ps-live-host" style={{ width: box.w, height: box.h, display: 'none' }}>
                     <LiveScreen workspace={f.w} serviceId={f.g.service} item={f.it} state={liveStates[l.item] ?? null} renderScreen={renderScreen}
-                      focused={l.item === focusItem} onFocus={onViewFocus} onDrag={onViewDrag} onUsePane={onUsePane} onAsk={adapter.ask} onClose={onViewClose} onFull={onViewFull} />
+                      focused={l.item === focusItem} onFocus={onViewFocus} onDrag={onViewDrag} onUsePane={onUsePane} onAsk={adapter.ask} onClose={onViewClose} onFull={onViewFull} agent={agent} />
                   </div>
                 );
               })}
@@ -286,6 +319,12 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
             </nav>
             <div className="ps-tools ps-tools-end">
               {lives.length > 1 && <button type="button" className="ps-tool" onClick={() => scene.current?.command({ type: 'closeAllLive' })}>Close {lives.length} screens</button>}
+              {canWork && (
+                <button type="button" className={`ps-tool ps-auto${auto ? ' ps-on' : ''}`} onClick={toggleAuto} aria-pressed={auto}
+                  title={auto ? 'Protron opens what needs work and works in every open screen. Press to stop it starting by itself.' : 'Protron waits until you hand it a window. Press to let it start by itself.'}>
+                  <i className="ps-auto-dot" /><span>{auto ? 'Protron at work' : 'Protron waiting'}</span>
+                </button>
+              )}
               {tools}
               <button type="button" className={`ps-tool ps-panel-btn${panel ? ' ps-on' : ''}`} onClick={() => setPanel(p => !p)} aria-pressed={panel} title={panel ? 'Hide details' : 'Show details'}>
                 <Glyph name="panel" size={16} /><span>Details</span>
@@ -335,6 +374,12 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
                 </ol>
               )}
             {lastLine?.kind === 'work' && <span className="ps-sr" aria-live="polite">{lastLine.text}</span>}
+            {ownLog.length > 0 && (
+              <>
+                <p className="ps-sub"><Glyph name="pointer" size={15} /> In the open windows</p>
+                <ol className="ps-log">{ownLog.slice(-10).map(a => <li key={a.id} className={a.kind ? `ps-log-${a.kind}` : ''}>{a.text}</li>)}</ol>
+              </>
+            )}
           </section>
         </aside>
           {fullF && fullTab && (

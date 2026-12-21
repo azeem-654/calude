@@ -71,6 +71,8 @@ const REHEARSING = new Set<string>([
   /* 2026-12-20 — docs/protron-sun/README-INTEGRATION.md: the owner asked for it
      on testing only, replacing the office as the main dashboard. */
   'protron-sun',     // the dashboard is Protron's sun (components/ProtronSun); the old dashboard stays at /reports. On: the Office toggle and menu are hidden
+  /* 2026-12-20 — the owner asked for the Marketplace monitor with the sun's data. */
+  'marketplace-monitor', // Marketplace monitor (/marketplaces): your listings' public pages read daily. Off: no menu, the page says it is coming
 ]);
 
 /**
@@ -83,7 +85,7 @@ const PARKED = new Set<string>([
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
   | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp'
-  | 'office-mode' | 'protron-sun';
+  | 'office-mode' | 'protron-sun' | 'marketplace-monitor';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

@@ -678,3 +678,21 @@ desktop app, WhatsApp, Sheets, job forms, pricing — is planned there).
   Verified in the browser at 1280 (panel 360 px, app ends at 920, rail 68 px,
   minimise survives a reload, float and dock again) and 390 (floating orb as
   before), no overflow, no page errors.
+
+### 2026-12-21 — Protron at work in the sun dashboard's windows
+
+On the sun dashboard (`protron-sun`, testing) Protron works inside every open
+live view at once, one run per screen (`components/ProtronSun/paneAgent.ts`).
+It uses the same rules as the panel: `readScreen(doc)` on the frame (labels,
+never values), `think()` through `/api/ai.php`, and only a `fill_form` that
+passes `checkCall` is carried out — typed visibly with `fillField(key, value,
+{ doc, onPoint })`, never saved. It then points at the customer's own button
+(`customerControls`: what `pressSafety` refuses) and never presses it. The
+screen helpers are frame-safe since then: elements are recognised by tag, not
+`instanceof` (an element in a frame belongs to that frame's window), values
+are set with the frame's own setter, and a box is scrolled into view inside its
+frame only (`scrollWithin`), because `scrollIntoView` also scrolls the page
+around the frame. Each window has **Take control** (the run is aborted at
+once) and **Hand to Protron** (a fresh pass); **Undo Protron’s typing** puts
+the boxes back. One pass per screen per hand-over: nothing loops on the
+allowance while nobody looks.

@@ -18,6 +18,10 @@ The main dashboard becomes Protron's sun, on one endless canvas (drag, wheel or 
 - **Dark mode:** the app's dark theme inverts the whole page (`index.css`); the dashboard carries `data-noinvert` so it stays the night sky and Protron's orb is not shown in negative, and its canvas, frames and pictures are not inverted twice.
 - Rays follow Protron's voice level; a pulse ring while listening or working; Protron's pointer moves to what it is working on.
 
+- **Centre and orbit (21 Dec):** Protron's centre is the AI bloom (`shared/AiBloom.tsx`, the flower on the AI Autopilot and AI Prospecting buttons), larger than before and opening faster while Protron talks. The 24 services circle it as a slowly turning orbit (about once in nine minutes; still while you point at or pick a service, and with reduced motion), each name a level pill outside its orb with its share on track and its week's number; a crowded name tries a spot further out, then hides until you point at it. Protron's eight abilities turn the other way on the inner ring.
+- **Protron at work (21 Dec):** see `paneAgent.ts` and `docs/claude/protron.md` ("Protron at work in the sun dashboard's windows"). Toolbar **Protron at work / Protron waiting**; per window **Take control / Hand to Protron**; per screen its own pointer and a status line; **Undo Protron’s typing**; its lines appear under "In the open windows" in the Details drawer.
+- **Marketplace monitor (21 Dec):** `/marketplaces`, see `docs/INCUBATOR.md` (`marketplace-monitor`). On the map each listing filed under a business workspace is an item; its screens are the monitor and the listing itself in the customer's Chrome (another site cannot be framed).
+
 ## Files (copy into the repo at the same paths)
 
 ```

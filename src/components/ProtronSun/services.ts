@@ -1,4 +1,5 @@
 import type { ServiceDef } from './types';
+import { featureReady } from '../../services/features';
 
 /**
  * The built-in services on the sun's outer ring, in ring order. Names and
@@ -30,7 +31,7 @@ export const SERVICES: ServiceDef[] = [
   { id: 'booking', name: 'Booking pages', path: '/scheduling', icon: 'booking' },
   { id: 'calendar', name: 'Calendar', path: '/calendar', icon: 'calendar' },
   { id: 'shop', name: 'Online shop', path: '/sell', icon: 'shop' },
-  { id: 'marketplaces', name: 'Marketplace monitor', path: '/sell?tab=channels', icon: 'cart', coming: true },
+  { id: 'marketplaces', name: 'Marketplace monitor', path: '/marketplaces', icon: 'cart', coming: !featureReady('marketplace-monitor') },
 ];
 
 export const serviceById = (id: string): ServiceDef | undefined => SERVICES.find(s => s.id === id);

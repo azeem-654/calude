@@ -105,6 +105,8 @@ import { handleDesignJobs } from './routes/designJobs';
 import { handleQuotes, handleQuoteView } from './routes/quotes';
 import { handleSiteProjects, handleSitePortal, runSiteWork } from './routes/siteProjects';
 import { runQuoteFollowups } from './routes/quoteFollowups';
+import { handleMarketplace } from './routes/marketplace';
+import { runMarketChecks } from './lib/marketCheck';
 import { handlePayFast, handlePayFastWebhook } from './routes/payfast';
 import { handleOffice, handleOfficePayFastWebhook } from './routes/office';
 import { runOffice } from './lib/office';
@@ -317,6 +319,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/office.php': handleOffice,
   /* The sun dashboard's map (docs/protron-sun): workspaces, services, recent work. */
   '/api/network.php': handleNetwork,
+  '/api/marketplace.php': handleMarketplace,
   '/api/office-payfast-webhook.php': handleOfficePayFastWebhook,
   '/api/whatsapp.php': handleWhatsApp,
   '/api/whatsapp-webhook.php': handleWhatsAppWebhook,
@@ -724,6 +727,10 @@ export default {
        * before them would describe yesterday while today's work sat unmentioned
        * a few milliseconds away.
        */
+      /* The Marketplace monitor: listings not read for 20 hours, 24 a tick, before the digest that
+         could mention them (lib/marketCheck.ts). Never throws. */
+      const market = await runMarketChecks(env).catch(e => ({ checked: 0, notes: [String(e)] }));
+      if (market.checked || market.notes.length) console.log(`[cron] market: ${market.checked} listing(s) read; ${market.notes.join('; ')}`);
       const digest = await runDigests(env);
 
       /* Protron's campaign watch: after the sends and the digest it reads
