@@ -102,6 +102,7 @@ control panel, or money. An assistant cannot do any of it, and has tried.
 **Done, and no longer on the list:**
 
 - **Promoted testing to live on 2026-12-19** at the owner's request (23 commits, up to 46ea7c65: the sign-in loop fix — the server now reads every session cookie a browser sends — plus office mode, construction, WhatsApp, PayFast, Vapi and Protron for Chrome work). Everything incubated stays off on live by itself, and office mode also needs `OFFICE_MODE`, which live does not set.
+- **Promoted testing to live on 2026-12-23** at the owner's request (6 commits, up to 8d6c0202: Protron's sun dashboard, Protron at work in every open window, and the Marketplace monitor). Both `protron-sun` and `marketplace-monitor` are incubated, so on live the dashboard is the usual one and `/marketplaces` says it is coming; what live gained is the code, migration 0125 and small deep-link changes to existing screens.
 - **Promoted testing to live on 2026-11-17** at the owner's request (the pre-AppSumo fixes, `docs/audit/2026-11-17-fix-session.md`, and the AI health mail naming the site and each key's reason). The incubator stays off on live by itself. Rows 52 and 59's "promote" steps are done; their other steps stand.
 
 - Item 16 — **the help button** is on (owner, 2026-11-04).
