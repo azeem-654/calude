@@ -980,8 +980,13 @@ caller ⇄ Vapi (speech, model, telephony) ⇄ /api/vapi-webhook.php → settle(
 - **No public key is ever issued.** Vapi's public key lets a browser override
   an assistant, webhook address included. Every call is made by the server:
   outbound (`POST /call` with the agent's assistant and number), and the
-  browser test as a server-made web call whose room link (Daily `callUrl` +
-  `callToken`) the page opens — so `@vapi-ai/web` is not used.
+  browser test as a server-made websocket call (`transport: vapi.websocket`)
+  whose one-call socket the page talks to (`src/services/vapiTalk.ts`,
+  `TalkToAgent.tsx`: mic, speaker, live captions). A Daily room link needs a
+  public key — the real API refused it — and `@vapi-ai/web` is not used.
+- **Saving the agent's form keeps its Vapi number** (`save_voice_agent`):
+  only voice.php sets or leaves Vapi. The greeting, "I am an AI assistant" if
+  it does not say so, and the notes notice are one `firstMessage`.
 - **A voice agent on Vapi** (`vapi_sync`): one assistant per agent, the same
   `callPrompt` as Twilio calls (business, knowledge, phone rules, Urdu or
   English), **recording off** (`artifactPlan.recordingEnabled: false`),

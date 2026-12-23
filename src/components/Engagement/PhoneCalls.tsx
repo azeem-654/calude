@@ -16,6 +16,7 @@ import { AlertTriangle, Check, Copy, Loader, Phone, PhoneOff, RefreshCw } from '
 import { useApp } from '../../context/AppContext';
 import { askConfirm } from '../shared/ConfirmDialog';
 import { featureReady } from '../../services/features';
+import TalkToAgent from './TalkToAgent';
 import { listOf, phoneCall, phoneConnectNumber, phoneHangup, phoneNumbers, phoneSessions, phoneStatus, phoneVapi } from '../../services/engagement';
 
 const INK = '#0f172a';
@@ -273,7 +274,6 @@ function VapiSection({ agent, numbers, twilio, onChanged }: { agent: VoiceAgent;
   const [busy, setBusy] = useState('');
   const [sid, setSid] = useState('');
   const [area, setArea] = useState('');
-  const [room, setRoom] = useState('');
   const [err, setErr] = useState<{ field: string; text: string } | null>(null);
   const run = async (what: string, action: string, extra: Record<string, unknown> = {}) => {
     setBusy(what); setErr(null);
@@ -296,10 +296,9 @@ function VapiSection({ agent, numbers, twilio, onChanged }: { agent: VoiceAgent;
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" style={primary} disabled={!!busy} onClick={() => void run('sync', 'vapi_sync')}>{busy === 'sync' && <Loader size={12} className="spin" />} {prepared ? 'Update on Vapi' : 'Prepare on Vapi'}</button>
-        {prepared && <button type="button" style={smallBtn} disabled={!!busy} onClick={async () => { setRoom(''); const r = await run('web', 'web_test'); if (r?.url) setRoom(String(r.url)); }}>{busy === 'web' ? <Loader size={12} className="spin" /> : <Phone size={12} />} Talk to it in your browser</button>}
         {agent.provider === 'vapi' && <button type="button" style={smallBtn} disabled={!!busy} onClick={() => void run('back', 'vapi_use_twilio')}>Move back to Twilio</button>}
       </div>
-      {room && <span style={{ fontSize: 12.5, color: INK }}>Your test call is ready: <a href={room} target="_blank" rel="noreferrer" style={{ fontWeight: 700, color: ACCENT }}>open it and allow the microphone</a>. It counts against your phone minutes.</span>}
+      {prepared && <TalkToAgent key={agent.id} agentId={agent.id} agentName={agent.name} onEnded={onChanged} />}
       {prepared && twilio && numbers.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <select data-field="vapiNumber" style={{ ...inp, flex: '1 1 220px' }} value={sid} onChange={e => setSid(e.target.value)} aria-label="Twilio number for Vapi">

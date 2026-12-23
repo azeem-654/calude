@@ -124,20 +124,23 @@ export async function handleVapiActions(env: Env, x: { act: string; accountId: s
     const r = await vapi(env, v.privateKey, '/call', {
       method: 'POST',
       body: {
-        assistantId: voice.vapi_assistant_id, transport: { provider: 'daily' }, name: `test ${sessionId}`.slice(0, 40),
+        assistantId: voice.vapi_assistant_id, name: `test ${sessionId}`.slice(0, 40),
+        /* The transport a server may open with the private key. The room link
+           ('daily') was refused on the first real account (2026-12-24, HTTP 400
+           asking for a phone number): that kind needs a public key. */
+        transport: { provider: 'vapi.websocket', audioFormat: { format: 'pcm_s16le', container: 'raw', sampleRate: 16000 } },
         assistantOverrides: { maxDurationSeconds: maxSeconds, metadata: { accountId, sessionId, voiceAgentId: voice.id } },
       },
     });
     const t = (r.data.transport ?? {}) as Rec;
-    const url = s(t.callUrl ?? r.data.webCallUrl, 500);
-    const token = s(t.callToken, 2000);
+    const url = s(t.websocketCallUrl, 500);
     const id = s(r.data.id, 80);
-    if (!r.ok || !id || !/^https:\/\//.test(url)) {
+    if (!r.ok || !id || !/^wss:\/\//.test(url)) {
       await env.DB.prepare("UPDATE crm_voice_sessions SET status = 'ended', outcome = 'not placed', ended_at = ?, updated_at = ? WHERE id = ?").bind(now, now, sessionId).run();
       return fail(r.error || 'Vapi did not open a browser call.');
     }
     await env.DB.prepare("UPDATE crm_voice_sessions SET provider_ref = ?, status = 'ringing', updated_at = ? WHERE id = ?").bind(id, nowIso(), sessionId).run();
-    return json({ success: true, id: sessionId, url: token ? `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}` : url, maxMinutes: Math.round(maxSeconds / 60) });
+    return json({ success: true, id: sessionId, url, maxMinutes: Math.round(maxSeconds / 60) });
   }
 
   return fail(`"${act}" is not something this endpoint does.`, 400);
@@ -239,7 +242,7 @@ export async function handleVapiWebhook(req: Request, env: Env): Promise<Respons
         `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, provider_ref, direction, from_number, to_number, status, channel, provider, created_at, updated_at)
          VALUES (?,?,?,?, ?, ?,?, 'in-progress', ?, 'vapi', ?,?)`,
       ).bind(id, owner.accountId, owner.voice.id, callId, outbound ? 'outbound' : 'inbound', outbound ? owner.voice.phone_number : callerOf(real), outbound ? callerOf(real) : owner.voice.phone_number,
-        s(real.type, 40) === 'webCall' ? 'web' : 'phone', now, now).run();
+        ['webCall', 'vapi.websocketCall'].includes(s(real.type, 40)) ? 'web' : 'phone', now, now).run();
       row = { id };
     }
     await settle(env, owner.accountId, row.id, { durationS: vapiSeconds(real.startedAt, real.endedAt), outcome: vapiOutcome(s(real.endedReason, 120)), transcript: vapiTranscript(real) });

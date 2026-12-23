@@ -52,7 +52,8 @@ const mock = http.createServer((req, res) => {
     if (req.method === 'PATCH' && req.url.startsWith('/assistant/')) return send(200, { id: req.url.split('/')[2], ...body });
     if (req.method === 'POST' && req.url === '/phone-number') return send(201, { id: 'pn_1', number: '+14155550100', ...body });
     if (req.method === 'POST' && req.url === '/call') {
-      if (body.transport) return send(201, { id: 'call_web', type: 'webCall', transport: { provider: 'daily', callUrl: 'https://example.daily.co/room1', callToken: 'tok123' } });
+      if (body.transport && body.transport.provider !== 'vapi.websocket') return send(400, { message: 'Need Either phoneNumberId Or phoneNumber' });
+      if (body.transport) return send(201, { id: 'call_web', type: 'vapi.websocketCall', transport: { provider: 'vapi.websocket', websocketCallUrl: 'wss://api.vapi.ai/call_web/transport' } });
       return send(201, { id: 'call_out', type: 'outboundPhoneCall', status: 'queued' });
     }
     if (req.method === 'GET' && req.url.startsWith('/call/')) {
@@ -137,7 +138,7 @@ console.log('\nCalls the server makes');
 r = await vc(A, 'web_test', { id: 'va-a' });
 const sessWeb = d1(`SELECT * FROM crm_voice_sessions WHERE provider_ref = 'call_web'`)[0];
 const webReq = seen.findLast(x => x.url === '/call')?.body ?? {};
-ok('the browser test: the server opens a web call and hands back only the room link', r.success && r.url === 'https://example.daily.co/room1?t=tok123' && !JSON.stringify(r).includes(KEY), r);
+ok('the browser test: the server opens a web call and hands back only that call\'s socket', r.success && r.url === 'wss://api.vapi.ai/call_web/transport' && !JSON.stringify(r).includes(KEY), r);
 ok('…capped at the minutes left (15 at most), tagged with the workspace and session', webReq.assistantOverrides?.maxDurationSeconds <= 900 && webReq.assistantOverrides?.metadata?.accountId === A.acct && sessWeb?.channel === 'web' && sessWeb.provider === 'vapi', webReq);
 r = await vc(A, 'call', { id: 'va-a', to: '+15557778888' });
 const outReq = seen.findLast(x => x.url === '/call')?.body ?? {};
