@@ -163,6 +163,12 @@ export const AI_CALLERS: Record<string, AiCaller> = {
   'routes/live.ts': { tools: ['live_voice'], gate: 'aiBudget' },
   /* The phone agent: the same live voice, bridged to a Twilio call. */
   'routes/voiceCalls.ts': { tools: ['live_voice'], gate: 'aiBudget' },
+  /* The customer journey: the notes and the draft quotation written from a call. */
+  'lib/callFlow.ts': { tools: ['text'], gate: 'aiBudget' },
+  'lib/callGate.ts': {
+    tools: [], gate: 'exempt',
+    why: 'Loads the key only to say whether a call could be held at all, before ringing anybody; it asks no provider anything. The call itself spends in routes/voiceCalls.ts, after aiBudget().',
+  },
   'routes/mailbox.ts': { tools: ['vision'], gate: 'aiBudget' },
   'routes/projects.ts': { tools: ['text'], gate: 'aiBudget' },
   'routes/video.ts': { tools: ['text', 'video_watch'], gate: 'aiBudget' },
@@ -231,7 +237,7 @@ export const AI_CALLERS: Record<string, AiCaller> = {
  * Exported so the test and any future linter agree on one definition.
  */
 export const AI_CALL_PATTERNS: RegExp[] = [
-  /\bloadAiKey\s*\(/, /\binstallAiKey\s*\(/, /\baskGemini(?:Parts|AboutFile)?\s*\(/, /\bresearchWeb\s*\(/,
+  /\bopenLiveUpstream\s*\(/, /\bloadAiKey\s*\(/, /\binstallAiKey\s*\(/, /\baskGemini(?:Parts|AboutFile)?\s*\(/, /\bresearchWeb\s*\(/,
   /\baskOpenRouter\s*\(/, /\bprobeAiKey\s*\(/, /\bverifyAiKey\s*\(/, /\baiBase\s*\(\s*\)/,
   /generativelanguage\.googleapis\.com/, /openrouter\.ai\//, /places\.googleapis\.com/,
   /api\.openai\.com/, /api\.anthropic\.com/, /\benv\.AI\.run\s*\(/,
