@@ -111,6 +111,8 @@ const list = (s: string): string[] => {
 export function callPrompt(o: {
   voice: VoiceAgentRow; agent: AiAgentRow | null; articles: Article[];
   direction: 'inbound' | 'outbound'; open: boolean; canTransfer: boolean;
+  /** This call may book (lib/callScripts.ts bookingBlock): what it is for, and the change to rule 3. */
+  booking?: string;
 }): string {
   const { voice, agent } = o;
   let room = KNOWLEDGE_CHARS;
@@ -137,7 +139,8 @@ export function callPrompt(o: {
     knowledge.length ? knowledge.join('\n\n') : '(none published)',
     '',
     objectives.length ? `WHAT THIS CALL SHOULD ACHIEVE, conversationally and never as a list read out:\n${objectives.map(x => `- ${x}`).join('\n')}\n` : '',
-    voice.greeting ? `OPEN THE CALL WITH (in your own words if it reads awkwardly aloud): ${voice.greeting}` : 'Open the call with a short greeting that names the business if you know it.',
+    o.booking ? `${o.booking}\n` : '',
+    o.booking && o.direction === 'outbound' ? '' : voice.greeting ? `OPEN THE CALL WITH (in your own words if it reads awkwardly aloud): ${voice.greeting}` : 'Open the call with a short greeting that names the business if you know it.',
     /* Every call is transcribed, so the notice is said whenever one is written
        — not only when the old "record calls" switch is on. */
     voice.consent_text ? `Straight after the greeting, say: ${voice.consent_text}` : '',
@@ -147,7 +150,9 @@ export function callPrompt(o: {
     'RULES — these override everything above:',
     '1. Speak in short sentences, one or two at a time, then let them talk. Never read out lists, web addresses or long numbers.',
     '2. Never invent prices, policies, guarantees, delivery times, availability or anything about a particular customer\'s account. If it is not above, you do not know it — say so and offer to take a message.',
-    '3. Never offer or confirm an appointment time. Take their name, number and the best time to reach them, and say the team will confirm.',
+    o.booking
+      ? '3. Offer only times check_slots returned. Repeat the day, the time and the time zone and hear a yes before book_slot. Say something is booked only when book_slot says it is.'
+      : '3. Never offer or confirm an appointment time. Take their name, number and the best time to reach them, and say the team will confirm.',
     '4. You are an AI assistant, not a person. Say so whenever asked, and never pretend otherwise.',
     o.canTransfer
       ? '5. If they ask for a person, or you cannot help, call transfer_to_person.'
@@ -162,12 +167,14 @@ export function callPrompt(o: {
   ].filter(l => l !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
-export function callTools(canTransfer: boolean): unknown[] {
+/** `more`: the booking tools, for a call that may book. */
+export function callTools(canTransfer: boolean, more: unknown[] = []): unknown[] {
   const fns: unknown[] = [
     { name: 'end_call', description: 'Hang up, after you have said goodbye.', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } },
   ];
   if (canTransfer) fns.push({ name: 'transfer_to_person', description: 'Put the caller through to a person at the business.', parameters: { type: 'OBJECT', properties: {} } });
-  return [{ functionDeclarations: fns }];
+  const named = new Set(more.map(f => (f as { name: string }).name));
+  return [{ functionDeclarations: [...more, ...fns.filter(f => !named.has((f as { name: string }).name))] }];
 }
 
 /* ── A call's ending ─────────────────────────────────────────────────── */

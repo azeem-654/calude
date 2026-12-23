@@ -40,6 +40,7 @@ import EngageLive from './EngageLive';
 import EngageCustomers from './EngageCustomers';
 import EngageFixes from './EngageFixes';
 import PhoneCalls from './PhoneCalls';
+import CustomerJourney from './CustomerJourney';
 import { getSession } from '../../services/auth';
 
 const INK = '#0f172a';
@@ -387,6 +388,7 @@ export default function Engagement() {
           <EngageBuilder kind="voice_agent" onChange={() => { setVoiceRev(n => n + 1); void refresh(); }} />
           {/* Re-read when an agent is saved, so a new one can be given a number at once. */}
           <PhoneCalls rev={voiceRev} />
+          <CustomerJourney rev={voiceRev} />
         </div>
       )}
       {tab === 'settings' && (

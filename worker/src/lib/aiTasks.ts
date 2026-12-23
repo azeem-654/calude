@@ -144,6 +144,8 @@ export const MODULES: Record<string, { label: string; task: AiTask }> = {
   'workflows': { label: 'Workflow builder', task: 'reason' },
   'pipeline': { label: 'Sales pipeline AI', task: 'reason' },
   'prospecting': { label: 'AI Prospecting research', task: 'reason' },
+  /* The three-way call, written down and turned into a quotation's details (lib/callFlow.ts). It hears audio, so it needs a model that reads files. */
+  'call-notes': { label: 'Phone call notes', task: 'vision' },
   'moderation': { label: 'Content checks', task: 'extract' },
   'projects': { label: 'Project details', task: 'extract' },
   'website-builder': { label: 'Website builder', task: 'code' },

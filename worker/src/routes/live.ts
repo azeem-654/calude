@@ -178,6 +178,16 @@ function openUpstream(key: string, model: string, mode: LiveMode): Promise<{ ws:
  * are always server-side text; nothing from a browser or a caller reaches here.
  */
 export async function openLiveUpstream(key: string, model: string, system: string, tools: unknown[]): Promise<{ ws: WebSocket } | { error: string; keyFault: boolean }> {
+  const first = await openOnce(key, model, system, tools);
+  /* The journey's tools ask the model to wait for their answers (lib/callScripts.ts).
+     A model that does not know that word refuses the whole set-up, so it is asked
+     again without: a call that may talk over a tool beats no call. */
+  if ('ws' in first || first.keyFault || !JSON.stringify(tools).includes('"behavior"')) return first;
+  const plain = JSON.parse(JSON.stringify(tools, (k, v: unknown) => (k === 'behavior' ? undefined : v))) as unknown[];
+  return openOnce(key, model, system, plain);
+}
+
+async function openOnce(key: string, model: string, system: string, tools: unknown[]): Promise<{ ws: WebSocket } | { error: string; keyFault: boolean }> {
   const base = aiBase().replace(/\/$/, '');
   let res: Response;
   try {

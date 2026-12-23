@@ -290,6 +290,22 @@ check('a made-up quote link shows nothing', !qView.success, JSON.stringify(qView
 const draftView = await fetch(`${BASE}/api/quote-view.php?t=${d1rows(`SELECT link_token FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.link_token}`, { headers: { Connection: 'close' } }).then(x => x.json());
 check("a draft is not on the client's link", !draftView.success, JSON.stringify(draftView).slice(0, 120));
 check("A's quote is untouched", d1rows(`SELECT status, margin_pct FROM crm_quotes WHERE id = '${qA.data.id}'`)[0]?.margin_pct === 20);
+/* The customer journey (routes/callJourney.ts): B reaches none of A's customers, calls or quotations. */
+const cjA = await api('call-journey.php', { action: 'save', token: A.token, accountId: A.acct, name: 'A caller', phone: '+15550123456', timezone: 'America/New_York' });
+const cqA = await api('call-journey.php', { action: 'quote_save', token: A.token, accountId: A.acct, id: cjA.data.id, quote: { title: 'Work', lines: [{ item: 'Work', qty: 1, price: 100, amountCents: 1 }], totalCents: 1 } });
+check('A can add a customer and price a quotation on the server', cjA.ok && cqA.ok && cqA.data.quote?.totalCents === 10000, JSON.stringify([cjA.data, cqA.data]).slice(0, 200));
+for (const [act, extra] of [['status', {}], ['list', {}], ['get', { id: cjA.data.id }], ['save', { name: 'x', phone: '+15550123457', timezone: 'UTC' }], ['settings_save', { settings: { company: 'B' } }], ['call_now', { id: cjA.data.id }], ['consent', { id: cjA.data.id, kind: 'marketing', wording: 'I agree to all of it', method: 'form' }],
+  ['stop', { id: cjA.data.id }], ['resume', { id: cjA.data.id }], ['quote_save', { id: cjA.data.id, quoteId: cqA.data.quote?.id, quote: { title: 'y', lines: [{ item: 'y', qty: 1, price: 1 }] } }], ['quote_send', { id: cjA.data.id, quoteId: cqA.data.quote?.id, yes: true }], ['demo', { ownerPhone: '+15550000001' }]]) {
+  const viaA = await api('call-journey.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = extra.id ? await api('call-journey.php', { action: act, token: B.token, accountId: B.acct, ...extra }) : { ok: false };
+  check(`B cannot ${act} in A's customer journey`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const cqPdf = await fetch(`${BASE}/api/call-journey.php?action=pdf&accountId=${A.acct}&id=${cqA.data.quote?.id}`, { headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' } });
+check("B cannot download A's simple quotation", cqPdf.status === 403, String(cqPdf.status));
+const cqDraft = await fetch(`${BASE}/api/service-quote.php?t=${d1rows(`SELECT link_token FROM crm_service_quotes WHERE id = '${cqA.data.quote?.id}'`)[0]?.link_token}`, { headers: { Connection: 'close' } }).then(x => x.json());
+check("a draft simple quotation is not on the customer's link", !cqDraft.success, JSON.stringify(cqDraft).slice(0, 120));
+const cmHook = await fetch(`${BASE}/api/call-meeting-webhook.php?m=meet-abcdef&w=owner`, { method: 'POST', headers: { Connection: 'close', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'CallSid=CA1' });
+check('an unsigned three-way call report is refused', cmHook.status === 403, String(cmHook.status));
 /* Site projects (routes/siteProjects.ts): B reaches none of A's project, stages, photos,
    invoices or payments, by A's workspace or by its own with A's ids. */
 d1rows(`UPDATE crm_quotes SET status = 'accepted', accepted_at = '2026-12-12T00:00:00Z', accepted_name = 'A client' WHERE id = '${qA.data.id}'`);

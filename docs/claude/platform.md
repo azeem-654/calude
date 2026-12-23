@@ -894,8 +894,68 @@ records a `voice.call` event on their timeline, once.
 
 **Not done / untested**: no real Twilio call has been placed from this code
 (no account in CI); audio recording is deliberately off (transcripts only); no
-answering-machine detection; no booking tool on calls (it takes a message);
+answering-machine detection (the journey's calls ask the model to notice one);
+an ordinary call takes a message and books only as *The customer journey* says;
 Twilio's signature on the WebSocket handshake is not checked (the token is).
+
+### The customer journey — booking, the three-way call, the quotation (2026-12-24)
+
+Customer Support → Voice → **Customer journey**, held by `phone-calls`. One
+`crm_journeys` row per customer, ten steps (`steps` JSON: a step is set only
+where it happens, by `markStep`).
+
+| File | What |
+|---|---|
+| `lib/callJourney.ts`, `callScripts.ts`, `callSegments.ts` | pure: due times, who may be called, TwiML, sums, what counts as a yes, notes with a price only if it was said, the words and tools of each call, cutting audio. `npm run test:calljourney` |
+| `lib/callGate.ts` | `checkCall` then `dialCall`: **every** outgoing call, the button's and the queue's. A journey call also needs consent for its purpose, not to be on `crm_rev_dnc`, a known time zone, and 08:00–21:00 there |
+| `lib/callQueue.ts` | `crm_call_jobs`, the minute's run, retries, the three-way call's state, what happens after each call |
+| `lib/callFlow.ts`, `callAfter.ts` | what each AI tool does; the listener that writes the notes |
+| `lib/serviceQuotes.ts` | the simple quotation (`crm_service_quotes`), its PDF, sending, accepting, the advance |
+| `routes/callJourney.ts` | `/api/call-journey.php` (signed in), `/api/call-meeting-webhook.php` (Twilio, signed), `/api/service-quote.php` and the page `/sq/<token>` |
+| `migrations/0126_call_journeys.sql` | the tables, and `purpose`, `journey_id`, `job_id`, `joined_at` on `crm_voice_sessions` |
+
+**The queue.** `runCallQueue` runs from the every-minute cron in a `waitUntil`
+of its own beside Video Studio's, polls for 57 seconds and places each call at
+its second. One update claims a job. Over ten minutes late is `missed` and the
+owner is told; it is never placed. A dropped line to Twilio is tried once more,
+but not for a first sales call, which may have rung.
+
+**The three-way call.** `connect_now` redirects the owner's call to
+`<Start><Stream name="notes" track="both_tracks">` then a `<Dial><Conference>`;
+the customer is joined to the same room with `endConferenceOnExit`. When they
+leave, the owner's `<Dial action>` returns a new `<Connect><Stream>`: the AI is
+back. If Twilio does not ask, the conference's participant-leave report
+redirects the owner five seconds later; `crm_meetings.back_at` lets one win.
+Each later stream has its own single-use row (`crm_call_streams`). The
+listener drops everything until the customer has joined and agreed; on a no it
+closes and nothing is sent anywhere. The meeting may last 60 minutes or the
+minutes left, with a spoken warning before the end.
+
+**Minutes.** The conversation is counted once, on the owner's leg. The
+customer's leg counts only up to `joined_at`. Twilio bills both legs.
+
+**A yes.** `send_quotation` and agreeing to notes are checked against the
+person's own transcribed words (`clearYes`); an unclear answer is asked again.
+The words, who and when are kept in `crm_service_quotes.approval`.
+
+**The money** goes to the workspace's own processor (`routes/storefront.ts`
+`createPayLink`), from an order written from the stored quotation when the
+button is pressed. `handleStorefrontWebhook` calls `advancePaid` on the one
+delivery that moves the order.
+
+**Vapi** cannot carry these calls: its documentation has no way to put two
+people on one call, listen in silence and come back. The queue refuses a voice
+agent on Vapi and says so.
+
+**Tests.** `npm run test:calljourney` (pure) and `test:calljourney:e2e`
+(real Worker and D1; stand-ins for Twilio, Gemini and Stripe through
+`TWILIO_BASE`, `GEMINI_BASE`, `STRIPE_BASE`; about 30 s once `PC_CLEAN_DB`
+names a migrated database).
+
+**Not proven / not built:** no real phone has been through it. Nothing
+queues the follow-ups on a quotation, the calls before arrival, "is the job
+finished?" or the monthly check-in yet: their scripts and tools exist, their
+schedules do not.
 
 ### Vapi — the second AI voice provider, on the install's account (2026-12-14)
 

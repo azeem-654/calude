@@ -21,6 +21,10 @@ import { handleProtron } from './routes/protron';
 import { handleSupportReport } from './routes/supportReport';
 import { handleLive } from './routes/live';
 import { handleVoice, handleVoiceStatus, handleVoiceStream, handleVoiceWebhook } from './routes/voiceCalls';
+import { handleCallJourney, handleCallMeeting, handleServiceQuote } from './routes/callJourney';
+import { runCallQueue } from './lib/callQueue';
+import { adoptTwilioBase } from './lib/voiceTwilio';
+import { adoptStripeBase } from './lib/payments/stripe';
 import { handleExtension } from './routes/extension';
 import { handleHostedMail } from './routes/hostedMail';
 import { receive as receiveHostedMail } from './lib/hostedMail';
@@ -51,7 +55,7 @@ import { handleVideoFile } from './routes/videoFile';
 import { handleMedia, handleMediaPhoto } from './routes/media';
 import { handleDesignThemes } from './routes/designThemes';
 import { runVideoJobs } from './lib/video/pipeline';
-/** The every-minute tick that only advances Video Studio jobs (wrangler.jsonc). */
+/** The every-minute tick: Video Studio jobs, and phone calls due this minute (wrangler.jsonc). */
 const VIDEO_CRON = '* * * * *';
 import { handleSetup } from './routes/setup';
 import { handleWhitelabel } from './routes/whitelabel';
@@ -286,6 +290,9 @@ const ROUTES: Record<string, Handler> = {
   '/api/voice-webhook.php': handleVoiceWebhook,
   '/api/voice-status-webhook.php': handleVoiceStatus,
   '/api/voice-stream-webhook.php': handleVoiceStream,
+  '/api/call-journey.php': handleCallJourney,
+  '/api/call-meeting-webhook.php': handleCallMeeting,
+  '/api/service-quote.php': handleServiceQuote,
   '/api/voice.php': handleVoice,
   /* Vapi's server messages (routes/vapiWebhook.ts): the install's secret header, then read back from Vapi. */
   '/api/vapi-webhook.php': handleVapiWebhook,
@@ -589,6 +596,8 @@ export class AiVault extends WorkerEntrypoint<Env> {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     await useWrapKey(env);
+    adoptTwilioBase(env.TWILIO_BASE);
+    adoptStripeBase(env.STRIPE_BASE);
     const url = new URL(req.url);
     /* The testing site's lock, before anything is served (lib/stagingGate.ts). Live has none. */
     const gate = await stagingGate(req, env, url);
@@ -618,6 +627,7 @@ export default {
    */
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     await useWrapKey(env);
+    adoptTwilioBase(env.TWILIO_BASE);
     /* Video Studio's own minute: processing goes on in the cloud with nobody's
        editor open (runVideoJobs). Kept off the main tick so a long render
        wait never delays a campaign send, and the main tick's order stays as
@@ -626,6 +636,10 @@ export default {
       ctx.waitUntil(runVideoJobs(env, 52_000, true)
         .then(v => { if (v.ran) console.log(`[cron] video minute: ${v.ran} job step(s)`); })
         .catch(e => console.log(`[cron] video minute: ${String(e)}`)));
+      /* Its own waitUntil: a render that fails or hangs must not stop a call that is due, nor the other way round. */
+      ctx.waitUntil(runCallQueue(env)
+        .then(c => { if (c.placed) console.log(`[cron] calls: ${c.placed} placed`); })
+        .catch(e => console.log(`[cron] calls: ${String(e)}`)));
       return;
     }
     ctx.waitUntil((async () => {

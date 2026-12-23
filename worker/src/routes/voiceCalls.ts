@@ -41,10 +41,10 @@
  */
 import { body, fail, json } from '../lib/http';
 import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
-import { E164, isOptedOut, loadSmsConfig, type SmsCredentials } from '../lib/sms';
+import { E164, loadSmsConfig, type SmsCredentials } from '../lib/sms';
 import { inboundOwner, type InboundCandidate } from '../lib/smsInbound';
 import { twilioSigned } from './misc';
-import { startVoiceSession, endVoiceSession, streamSecret, voiceStatus } from '../lib/voice';
+import { endVoiceSession, streamSecret, voiceStatus } from '../lib/voice';
 import {
   INBOUND_TOKEN_MS, TRANSCRIPT_MAX, callPrompt, callTools, minutesOf, outcomeFor, parseStreamToken,
   sayHangupTwiml, signStreamToken, streamTokenValid, streamTwiml, transferTwiml,
@@ -53,14 +53,14 @@ import {
 import { pointNumber, redirectCall, voiceNumbers } from '../lib/voiceTwilio';
 import { MulawDown, MulawUp, b64ToBytes, bytesToB64, pcm16ToBytes } from '../lib/mulaw';
 import { check as allowanceCheck, record as allowanceRecord, refusalBody, roomFor } from '../lib/allowanceStore';
-import { aiBudget, aiRefund, loadAiKey } from '../lib/ai';
-import { poolKeysFor } from '../lib/aiPool';
-import { isOpenRouterKey } from '../lib/openrouter';
+import { aiBudget, aiRefund } from '../lib/ai';
 import { recordAiUse } from '../lib/aiUsage';
 import { modelsFor, openLiveUpstream } from './live';
 import { withinHours, type AgentConfig } from '../lib/agentBrain';
 import { recordEvent, rid, upsertPerson } from '../lib/engagement';
-import { rateLimit } from '../lib/rateLimit';
+import { checkCall, dialCall, liveKeys } from '../lib/callGate';
+import { afterCall, loadCallSettings, loadJourney, type StreamRow } from '../lib/callQueue';
+import { listen, runTool, scriptFor, type LiveCall } from '../lib/callFlow';
 import { sipUserNumber } from '../lib/waCalling';
 import { logCallOnCrm } from './whatsappCalls';
 import { handleVapiActions } from './vapiWebhook';
@@ -80,11 +80,8 @@ const originOf = (env: Env, req: Request) => (env.APP_ORIGIN || new URL(req.url)
 const s = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
 const phone = (v: unknown) => s(v, 40).replace(/[\s().-]/g, '');
 
-/** A Google key the install can hold a live session on, or null. Asks nothing of Google. */
-export async function liveKeys(env: Env, accountId: string): Promise<string[]> {
-  const first = await loadAiKey(env, accountId);
-  return first ? poolKeysFor(first).filter(k => !isOpenRouterKey(k)) : [];
-}
+/* The checks every outgoing call passes, and the keys they look for, are lib/callGate.ts. */
+export { liveKeys };
 
 export async function readAgents(env: Env, accountId: string, voiceAgentId: string) {
   const voice = await env.DB.prepare('SELECT * FROM crm_voice_agents WHERE id = ? AND account_id = ?')
@@ -108,7 +105,7 @@ export async function readAgents(env: Env, accountId: string, voiceAgentId: stri
 export async function settle(env: Env, accountId: string, sessionId: string, o: { durationS: number; outcome: string; transcript?: string }): Promise<void> {
   const now = nowIso();
   const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ? AND account_id = ?')
-    .bind(sessionId, accountId).first<{ provider_ref: string; direction: string; from_number: string; to_number: string; person_id: string; ended_at: string; voice_agent_id: string; channel: string }>();
+    .bind(sessionId, accountId).first<{ provider_ref: string; direction: string; from_number: string; to_number: string; person_id: string; ended_at: string; voice_agent_id: string; channel: string; stream_at: string; joined_at: string; purpose: string }>();
   if (!row) return;
   const dur = Math.max(0, Math.round(o.durationS));
   /* Twilio's "completed" only says the call ended; the stream's own outcome
@@ -120,7 +117,12 @@ export async function settle(env: Env, accountId: string, sessionId: string, o: 
        status = 'ended', updated_at = ? WHERE id = ? AND account_id = ?`,
   ).bind(dur, o.outcome, o.outcome, o.transcript ?? '', (o.transcript ?? '').slice(0, TRANSCRIPT_MAX), now, sessionId, accountId).run();
 
-  const minutes = minutesOf(dur);
+  /* A three-way call is two phone calls and one conversation. Its minutes are
+     counted once, on the owner's leg, which is there from start to finish; the
+     customer's own leg counts only what came before they were joined. (Twilio
+     bills both legs, on the business's own Twilio account.) */
+  const alone = row.joined_at && row.stream_at ? Math.min(dur, Math.max(0, (Date.parse(row.joined_at) - Date.parse(row.stream_at)) / 1000)) : dur;
+  const minutes = minutesOf(alone);
   if (minutes > 0 && await allowanceRecord(env, accountId, 'voice_minutes', `call:${row.provider_ref || sessionId}`, minutes)) {
     await env.DB.prepare('UPDATE crm_voice_sessions SET metered_min = ? WHERE id = ?').bind(minutes, sessionId).run();
   }
@@ -145,6 +147,7 @@ export async function settle(env: Env, accountId: string, sessionId: string, o: 
     kind: 'voice.call', personId, refId: sessionId, summary,
     detail: { direction: row.direction, durationS: dur, outcome: o.outcome, voiceAgentId: row.voice_agent_id, channel: row.channel || 'phone' },
   });
+  if (row.purpose) await afterCall(env, accountId, sessionId).catch(e => console.log(`[calls] after ${sessionId}: ${String(e)}`));
   /* WhatsApp calls also go on the CRM contact and their open deals (the construction spec). */
   if (row.channel === 'whatsapp' && E164.test(other)) await logCallOnCrm(env, accountId, other, `${summary}. Transcript in Customer Support → Voice.`).catch(() => undefined);
 }
@@ -243,14 +246,14 @@ export async function handleVoiceStatus(req: Request, env: Env): Promise<Respons
 
 /* ── GET /api/voice-stream-webhook.php — Twilio Media Streams ⇄ Gemini Live ── */
 
-export async function handleVoiceStream(req: Request, env: Env): Promise<Response> {
+export async function handleVoiceStream(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if ((req.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
     return fail('This address takes a Twilio media stream.', 426, { code: 'upgrade_required' });
   }
   const pair = new WebSocketPair();
   const [client, server] = [pair[0], pair[1]];
   server.accept();
-  void bridge(server, env);
+  void bridge(server, env, p => ctx.waitUntil(p));
   return new Response(null, { status: 101, webSocket: client });
 }
 
@@ -262,7 +265,7 @@ interface TwilioStart {
   customParameters?: Record<string, string>;
 }
 
-async function bridge(twilio: WebSocket, env: Env): Promise<void> {
+async function bridge(twilio: WebSocket, env: Env, wait: (p: Promise<unknown>) => void): Promise<void> {
   let begun = false;
   let closed = false;
   const shut = (why: string) => { closed = true; try { twilio.close(1000, why.slice(0, 100)); } catch { /* gone */ } };
@@ -275,34 +278,43 @@ async function bridge(twilio: WebSocket, env: Env): Promise<void> {
     if (m.event !== 'start' || !m.start) return;
     begun = true;
     clearTimeout(noStart);
-    void call(twilio, env, { ...m.start, streamSid: m.start.streamSid ?? m.streamSid }, () => closed, shut);
+    /* waitUntil: a call's last writes happen after its socket has closed, when nothing else would keep this running. */
+    wait(call(twilio, env, { ...m.start, streamSid: m.start.streamSid ?? m.streamSid }, () => closed, shut, wait).catch(e => { console.log(`[voice] ${String(e)}`); shut('error'); }));
   });
   twilio.addEventListener('close', () => { closed = true; clearTimeout(noStart); });
 }
 
-async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: () => boolean, shut: (why: string) => void): Promise<void> {
+async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: () => boolean, shut: (why: string) => void, wait: (p: Promise<unknown>) => void): Promise<void> {
   const token = String(start.customParameters?.t ?? '');
   const parsed = parseStreamToken(token);
   if (!parsed) return shut('bad token');
-  const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ?').bind(parsed.sessionId)
-    .first<{ id: string; account_id: string; voice_agent_id: string; provider_ref: string; direction: string; stream_at: string }>();
-  if (!row || row.stream_at || !(await streamTokenValid(await streamSecret(env), token, row.account_id))) return shut('bad token');
+  /* A call's first stream is named by its call-log row. One that comes later on
+     the same call — listening to a three-way call, or the AI coming back to the
+     owner after it — has a row, and so a single use, of its own. */
+  const later = parsed.sessionId.startsWith('strm') ? await env.DB.prepare('SELECT * FROM crm_call_streams WHERE id = ?').bind(parsed.sessionId).first<StreamRow>() : null;
+  const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ?').bind(later?.session_id ?? parsed.sessionId)
+    .first<{ id: string; account_id: string; voice_agent_id: string; provider_ref: string; direction: string; stream_at: string; from_number: string; to_number: string; purpose: string; journey_id: string; transcript: string }>();
+  if (!row || (later ? !!later.used_at || later.account_id !== row.account_id : !!row.stream_at) || !(await streamTokenValid(await streamSecret(env), token, row.account_id))) return shut('bad token');
   const accountId = row.account_id;
   const callSid = String(start.callSid ?? '');
   /* The token belongs to one call: presented on another, it opens nothing. */
   if (row.provider_ref && callSid !== row.provider_ref) return shut('wrong call');
   const creds = await loadSmsConfig(env, accountId).catch(() => null);
   if (!creds?.authToken || (start.accountSid && start.accountSid !== creds.accountSid)) return shut('wrong account');
-  const used = await env.DB.prepare(
+  const used = later ? await env.DB.prepare("UPDATE crm_call_streams SET used_at = ? WHERE id = ? AND used_at = ''").bind(nowIso(), later.id).run() : await env.DB.prepare(
     "UPDATE crm_voice_sessions SET stream_at = ?, status = 'in-progress', provider_ref = CASE WHEN provider_ref = '' THEN ? ELSE provider_ref END, updated_at = ? WHERE id = ? AND stream_at = ''",
   ).bind(nowIso(), callSid, nowIso(), row.id).run();
   if ((used.meta?.changes ?? 0) !== 1) return shut('token used');
+  if (later?.kind === 'notes') return listen(twilio, env, later, shut);
 
   const streamSid = String(start.streamSid ?? '');
   const ref = row.provider_ref || callSid;
-  const startedAt = Date.now();
+  /* Twilio's own report has the whole length; until it comes, a later stream counts from the call's first. */
+  const startedAt = later && row.stream_at ? Date.parse(row.stream_at) : Date.now();
   let settled = false;
-  const lines: string[] = [];
+  const lines: string[] = later && row.transcript ? [row.transcript, '(Back with the AI assistant.)'] : [];
+  /* What the person has said since the server last asked them something (lib/callFlow.ts). */
+  let since = '';
   let callerBuf = '';
   let agentBuf = '';
   const flush = () => {
@@ -344,12 +356,19 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   const { results: articles } = await env.DB.prepare(
     "SELECT title, body FROM crm_kb_articles WHERE account_id = ? AND status = 'published' ORDER BY updated_at DESC LIMIT 25",
   ).bind(accountId).all<Article>();
-  const canTransfer = E164.test(voice.transfer_to ?? '');
-  const system = callPrompt({
+  const live: LiveCall = {
+    env, accountId, sessionId: row.id, callSid: ref, direction: row.direction === 'outbound' ? 'outbound' : 'inbound',
+    phone: row.direction === 'outbound' ? row.to_number : row.from_number, purpose: row.purpose, stream: later, voice,
+    journey: row.journey_id ? await loadJourney(env, accountId, row.journey_id) : null, settings: await loadCallSettings(env, accountId),
+    minutesLeft: Number.isFinite(room.left) ? room.left : -1, words: () => since, forget: () => { since = ''; }, wait,
+  };
+  const script = await scriptFor(live);
+  const canTransfer = !script?.system && !row.purpose && E164.test(voice.transfer_to ?? '');
+  const system = script?.system ?? callPrompt({
     voice, agent, articles: articles ?? [], direction: row.direction === 'outbound' ? 'outbound' : 'inbound',
-    open: agent ? withinHours(agent) : true, canTransfer,
+    open: agent ? withinHours(agent) : true, canTransfer, booking: script?.block,
   });
-  const tools = callTools(canTransfer);
+  const tools = script?.system ? script.tools : callTools(canTransfer, ((script?.tools[0] as { functionDeclarations?: unknown[] } | undefined)?.functionDeclarations) ?? []);
   /* The same search as live.ts: up to four keys, three models each, the
      next key as soon as one says it is out of quota. */
   for (const key of (await liveKeys(env, accountId)).slice(0, 4)) {
@@ -376,7 +395,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   if (settled) { try { up.close(1000, 'call ended'); } catch { /* gone */ } return; }
 
   /* The AI speaks first: an opening turn written here, never by the caller. */
-  up.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: row.direction === 'outbound'
+  up.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: script?.opening ? script.opening : row.direction === 'outbound'
     ? '(They have just answered the phone. Introduce yourself, say which business you are calling from and why, briefly.)'
     : '(The call has just connected. Greet the caller now.)' }] }], turnComplete: true } }));
 
@@ -407,6 +426,28 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
     }
   });
 
+  /**
+   * The call goes on without the AI (into the three-way call). Written down but
+   * not settled: it has not ended, and Twilio's report will say when it does.
+   */
+  const handOver = async (twiml: string, undo?: () => Promise<void>) => {
+    if (settled) { await undo?.(); return; }
+    settled = true;
+    const r = await redirectCall(creds, ref, twiml);
+    if (!r.ok && !isClosed()) {
+      settled = false; decided = '';
+      await undo?.();
+      try { up.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(That did not work: the phone company refused it. Say sorry, that they could not be joined, and that you will tell the business. Then call end_call.)' }] }], turnComplete: true } })); } catch { /* closing */ }
+      return;
+    }
+    timers.forEach(clearTimeout);
+    if (meter) clearInterval(meter);
+    flush();
+    try { up.close(1000, 'joined'); } catch { /* gone */ }
+    shut('joined');
+    await env.DB.prepare('UPDATE crm_voice_sessions SET transcript = ?, outcome = ?, updated_at = ? WHERE id = ?').bind(lines.join('\n').slice(0, TRANSCRIPT_MAX), decided, nowIso(), row.id).run();
+  };
+
   let byeSent = false;
   const sayBye = () => {
     if (byeSent) return;
@@ -422,7 +463,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
         inputTranscription?: { text?: string }; outputTranscription?: { text?: string };
         modelTurn?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] };
       };
-      toolCall?: { functionCalls?: { id?: string; name?: string }[] };
+      toolCall?: { functionCalls?: { id?: string; name?: string; args?: Record<string, unknown> }[] };
     };
     try { m = JSON.parse(asText(ev.data)) as typeof m; } catch { return; }
     const sc = m.serverContent;
@@ -437,6 +478,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
       if (sc.inputTranscription?.text) {
         if (agentBuf.trim()) { lines.push(`Agent: ${agentBuf.trim()}`); agentBuf = ''; }
         callerBuf += sc.inputTranscription.text;
+        since = (since + sc.inputTranscription.text).slice(-2_000);
       }
       if (sc.outputTranscription?.text) {
         if (callerBuf.trim()) { lines.push(`Caller: ${callerBuf.trim()}`); callerBuf = ''; }
@@ -446,7 +488,19 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
       if (sc.turnComplete && ending) sayBye();
     }
     for (const fc of m.toolCall?.functionCalls ?? []) {
-      try { up.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { ok: true } }] } })); } catch { /* closing */ }
+      const reply = (response: Record<string, unknown>) => { try { up.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response }] } })); } catch { /* closing */ } };
+      if (script && fc.name && !['end_call', 'transfer_to_person'].includes(fc.name)) {
+        /* The real answer, once it is known: the AI says only what the server did. */
+        const name = fc.name;
+        wait(runTool(live, name, fc.args ?? {}).then(async a => {
+          if (settled) { await a.undo?.(); return; }
+          if (a.outcome) decided = a.outcome;
+          reply(a.response);
+          if (a.twiml) await handOver(a.twiml, a.undo);
+        }));
+        continue;
+      }
+      reply({ ok: true });
       if (fc.name === 'end_call' && !ending) {
         ending = true;
         /* If the goodbye was already spoken, no turn is coming to wait for. */
@@ -468,6 +522,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   meter = setInterval(() => {
     void aiBudget(env, accountId).then(no => { if (no) void finish('AI allowance used'); });
   }, CREDIT_EVERY_MS);
+  if (script?.quickEndMs) timers.push(setTimeout(() => { decided ||= 'voicemail'; void finish('completed'); }, script.quickEndMs));
   const capMs = Math.min(MAX_CALL_MS, Number.isFinite(room.left) ? room.left * 60_000 : MAX_CALL_MS);
   if (capMs > WRAP_UP_MS * 2) {
     timers.push(setTimeout(() => {
@@ -488,43 +543,12 @@ interface VoiceReq { token?: string; accountId?: string; action?: string; id?: s
  * audio, Vapi only its number on Vapi.
  */
 async function placeCallFor(env: Env, o: { accountId: string; user: { email: string }; voice: VoiceAgentRow & { provider: string }; to: string; origin: string; viaVapi: boolean }): Promise<Response> {
-  const { accountId, voice, to, origin } = o;
-  if (!E164.test(to)) return fail('Enter the number in international format, e.g. +15551234567.', 200, { field: 'callTo' });
-  if (!o.viaVapi && (voice.provider !== 'twilio' || !E164.test(voice.phone_number))) return fail('Choose this agent’s Twilio number first — calls go out from it.', 200, { field: 'voiceNumber' });
-  if (o.viaVapi && !E164.test(voice.phone_number)) return fail('Give this agent a number on Vapi first — calls go out from it. A free Vapi number answers calls only; import your Twilio number to call out.', 200, { field: 'vapiNumber' });
-  if (await isOptedOut(env, accountId, to)) return fail(`${to} has asked this workspace to stop contacting them (they replied STOP), so it will not be called.`, 409, { field: 'callTo' });
-  const agent = voice.agent_id
-    ? await env.DB.prepare('SELECT * FROM crm_ai_agents WHERE id = ? AND account_id = ?').bind(voice.agent_id, accountId).first<AgentConfig>()
-    : null;
-  if (agent && !withinHours(agent)) {
-    return fail(`It is outside ${agent.name}’s hours (${agent.hours_from}–${agent.hours_to}, ${agent.hours_days}, ${agent.timezone}). Calls go out only while it is open — change the hours on the AI agent if this is wrong.`);
-  }
-  const lim = await rateLimit(env, { what: 'voice-call', who: accountId, max: 20, windowSeconds: 3600 });
-  if (!lim.allowed) return fail(`That is 20 calls this hour from this workspace. Try again in ${Math.ceil(lim.retryAfter / 60)} minutes.`, 429);
-  const room = await allowanceCheck(env, accountId, 'voice_minutes', 1);
-  if (!room.ok) return fail(room.message, 402, refusalBody(room));
-  if (!o.viaVapi && !(await liveKeys(env, accountId)).length) return fail('Phone calls need a Google AI key that can hold a live conversation, and this install has none. Nothing was dialled.');
-  if (!/^https:\/\//.test(origin)) return fail('This install has no https address for the call to report back to. Nothing was dialled.');
-
-  const sessionId = rid('call');
-  const now = nowIso();
-  await env.DB.prepare(
-    `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, direction, from_number, to_number, status, started_by, provider, created_at, updated_at)
-     VALUES (?,?,?, 'outbound', ?,?, 'queued', ?, ?, ?,?)`,
-  ).bind(sessionId, accountId, voice.id, voice.phone_number, to, o.user.email, o.viaVapi ? 'vapi' : 'twilio', now, now).run();
-  const r = await startVoiceSession(env, {
-    accountId, voiceAgentId: voice.id, toNumber: to, fromNumber: voice.phone_number,
-    agentId: voice.agent_id, sessionId, origin,
-    /* The call is cut at the plan's minutes left (and fifteen), as the Twilio bridge cuts its own. */
-    maxSeconds: Math.min(15, typeof room.left === 'number' && room.left >= 0 ? Math.max(1, room.left) : 15) * 60,
-  });
-  if (!r.ok) {
-    await env.DB.prepare("UPDATE crm_voice_sessions SET status = 'ended', outcome = 'not placed', ended_at = ?, updated_at = ? WHERE id = ?").bind(now, now, sessionId).run();
-    return fail(r.error ?? 'The call could not be placed.');
-  }
-  await env.DB.prepare("UPDATE crm_voice_sessions SET provider_ref = CASE WHEN provider_ref = '' THEN ? ELSE provider_ref END, status = CASE WHEN status = 'queued' THEN 'ringing' ELSE status END, updated_at = ? WHERE id = ?")
-    .bind(r.ref ?? '', nowIso(), sessionId).run();
-  return json({ success: true, id: sessionId, message: `Calling ${to} from ${voice.phone_number}${o.viaVapi ? ' on Vapi' : ''}. Answer it to hear your agent.` });
+  const ask = { accountId: o.accountId, voice: o.voice, to: o.to, origin: o.origin, viaVapi: o.viaVapi };
+  const c = await checkCall(env, ask);
+  if (!c.ok) return fail(c.says, c.status, c.extra);
+  const r = await dialCall(env, { ...ask, by: o.user.email, left: c.left });
+  if (!r.ok) return fail(r.error);
+  return json({ success: true, id: r.sessionId, message: `Calling ${o.to} from ${o.voice.phone_number}${o.viaVapi ? ' on Vapi' : ''}. Answer it to hear your agent.` });
 }
 
 export async function handleVoice(req: Request, env: Env): Promise<Response> {

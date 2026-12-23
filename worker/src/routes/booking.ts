@@ -21,6 +21,7 @@ import { canAccess, nowIso, userFromToken, type Env } from '../lib/db';
 import { newToken, timingSafeEqual } from '../lib/crypto';
 import { calendarBusy, cancelMeetingFor, meetingForBooking, moveMeetingFor } from './calendar';
 import { recordEvent, upsertPerson } from '../lib/engagement';
+import { bookingCallsCancelled, bookingCallsMoved } from '../lib/callQueue';
 import { canSend, deliver, fromAddressOf } from '../lib/deliver';
 import { ownerEmailOf } from '../lib/allowanceStore';
 import { loadMailbox } from './mailbox';
@@ -268,7 +269,7 @@ async function bookingMail(
       return { guest: r.ok };
     }
     /* On unless the owner switched it off — the default the switch shows. */
-    if (auto.confirmEmail !== false) {
+    if (auto.confirmEmail !== false && b.guestEmail) {
       const lead = what === 'cancelled' ? `Your ${esc(title)} on ${esc(when)} is cancelled.`
         : what === 'rescheduled' ? `Your ${esc(title)} has moved to <strong>${esc(when)}</strong>${tz ? ` (${esc(tz)})` : ''}.`
           : `You're booked: <strong>${esc(title)}</strong> on <strong>${esc(when)}</strong>${tz ? ` (${esc(tz)})` : ''}.`;
@@ -288,15 +289,110 @@ async function bookingMail(
     const ownerTo = auto.ownerNotify === false ? null : (addr(auto.ownerEmail) ?? addr(await ownerEmailOf(env, accountId)));
     if (ownerTo) {
       const verb = what === 'cancelled' ? 'cancelled' : what === 'rescheduled' ? 'moved' : 'booked';
-      const html = `<p>${esc(b.guestName)} (${esc(b.guestEmail)}) ${verb} <strong>${esc(title)}</strong> — ${esc(when)}${tz ? ` (${esc(tz)})` : ''}.</p>`
+      const html = `<p>${esc(b.guestName)}${b.guestEmail ? ` (${esc(b.guestEmail)})` : ''} ${verb} <strong>${esc(title)}</strong> — ${esc(when)}${tz ? ` (${esc(tz)})` : ''}.</p>`
         + (b.notes ? `<p>Notes: ${esc(b.notes)}</p>` : '');
-      await deliver(mb, { fromName: mb.from.name || title, fromEmail, to: ownerTo, subject: `${b.guestName} ${verb}: ${title}, ${when}`, html, replyTo: b.guestEmail });
+      await deliver(mb, { fromName: mb.from.name || title, fromEmail, to: ownerTo, subject: `${b.guestName} ${verb}: ${title}, ${when}`, html, replyTo: b.guestEmail || undefined });
     }
     return { guest };
   } catch {
     return { guest: false };
   }
 }
+/** What a page offers and by which rules, for a caller that is not the page itself (a booking made on a phone call). Null = no page published. */
+export async function bookingPageOf(env: Env, accountId: string): Promise<{ pub: Record<string, unknown>; rules: SlotRules } | null> {
+  const pub = await publicOf(env, accountId);
+  return pub ? { pub, rules: rulesOf(pub) } : null;
+}
+export { busyOn as bookingBusyOn };
+
+export interface NewBooking {
+  accountId: string; pageId?: string; pub: Record<string, unknown>; rules: SlotRules;
+  slotDate: string; slotTime: string; eventTypeId?: string;
+  guestName: string;
+  /** '' for a booking made by phone by somebody who gave no address: no confirmation email goes out, the caller confirms another way. */
+  guestEmail: string;
+  guestPhone: string; notes: string; timezone: string; origin: string; source?: string;
+}
+
+/**
+ * Write a booking down and do what follows from it: the video meeting, the
+ * person, the emails. One place, for the public page and for a booking made
+ * on a phone call. The time has already been checked (`slotProblem`) by
+ * whoever calls; this checks nothing.
+ */
+export async function createBooking(env: Env, b: NewBooking): Promise<{ id: string; key: string; meetingUrl: string; emailed: boolean; startsAt: string; personId: string }> {
+  const { accountId, pub, rules, slotDate, slotTime, guestName, guestEmail, guestPhone, notes, timezone, origin } = b;
+  const pageId = b.pageId ?? '';
+  const eventTypeId = b.eventTypeId ?? '';
+  const id = `bk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const manageKey = newToken();
+  const data = {
+    guestName, guestEmail,
+    guestPhone,
+    notes,
+    /* The guest's zone, as their browser named it — what the page showed
+       them. The slot itself is the owner's wall clock (`ownerTimezone`);
+       `startsAt` is the instant both name, kept so nobody has to redo the
+       conversion with whatever the rules are by then. */
+    timezone,
+    ownerTimezone: rules.timezone,
+    startsAt: new Date(wallToUtc(slotDate, slotTime, rules.timezone) ?? 0).toISOString(),
+    duration: rules.duration,
+    eventTypeId,
+    /* The meeting's name as the page showed it — the Google event, the
+       owner's list and the diary are titled with it. Without it the event
+       was titled with the type's internal id ("et-1793…"), and the owner's
+       list leaned on a copy the owner's own browser kept, which never
+       followed a move or a cancel. */
+    eventTypeName: eventTypeNameOf(pub, eventTypeId),
+    /* Where it was booked — a reseller's own domain, say — so a reminder the
+       cron sends later links back to the same address, not to ours. */
+    origin,
+    /* Which page it was booked on: its title, zone and place word the emails and a later move. */
+    ...(pageId ? { pageId } : {}),
+  };
+
+  await env.DB.prepare(
+    'INSERT INTO crm_bookings (id, account_id, manage_key, slot_date, slot_time, status, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, accountId, manageKey, slotDate, slotTime, 'confirmed', JSON.stringify(data), nowIso()).run();
+
+  /*
+   * The video meeting, and the guest as a person in the CRM.
+   *
+   * After the booking row, never before it, and neither may fail the booking.
+   * A confirmed appointment with no Meet link is a real outcome the owner can
+   * fix in a click; a booking refused because Google was slow is a customer
+   * who believes they have no appointment at all — and they are the one who
+   * will not try again.
+   */
+  let meetingUrl = '';
+  let personId = '';
+  try {
+    const meeting = await meetingForBooking(env, accountId, {
+      id, slotDate, slotTime, data: JSON.stringify(data),
+    });
+    if (meeting.ok) meetingUrl = meeting.url ?? '';
+  } catch { /* see above: the booking stands either way */ }
+
+  try {
+    const person = await upsertPerson(env, accountId, {
+      email: guestEmail, name: guestName, phone: data.guestPhone,
+      source: 'booking', sourceRef: id,
+    });
+    await recordEvent(env, accountId, {
+      kind: 'appointment.booked', personId: person.id, refId: id,
+      summary: `${guestName} booked ${slotDate} at ${slotTime}`,
+      detail: { meetingUrl },
+    });
+  } catch { /* the booking is the thing that had to be saved */ }
+
+  const mail = await bookingMail(env, accountId, origin, 'booked', {
+    id, key: manageKey, slotDate, slotTime, guestName, guestEmail, notes: data.notes, meetingUrl, guestTz: data.timezone, pageId,
+  });
+
+  return { id, key: manageKey, meetingUrl, emailed: mail.guest, startsAt: data.startsAt, personId };
+}
+
 const DATE_OK = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_OK = /^\d{2}:\d{2}$/;
 
@@ -730,75 +826,15 @@ export async function handleBooking(req: Request, env: Env): Promise<Response> {
     const problem = slotProblem(slotDate, slotTime, rules, await busyOn(env, accountId, slotDate, rules.duration, '', rules.timezone), Date.now());
     if (problem) return fail(problem);
 
-    const id = `bk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const manageKey = newToken();
-    const data = {
-      guestName, guestEmail,
-      guestPhone: headerSafe(d.guestPhone, 40),
-      notes: String(d.notes ?? '').slice(0, 2000),
-      /* The guest's zone, as their browser named it — what the page showed
-         them. The slot itself is the owner's wall clock (`ownerTimezone`);
-         `startsAt` is the instant both name, kept so nobody has to redo the
-         conversion with whatever the rules are by then. */
-      timezone: isZone(d.timezone) ? d.timezone : '',
-      ownerTimezone: rules.timezone,
-      startsAt: new Date(wallToUtc(slotDate, slotTime, rules.timezone) ?? 0).toISOString(),
-      duration: rules.duration,
-      eventTypeId,
-      /* The meeting's name as the page showed it — the Google event, the
-         owner's list and the diary are titled with it. Without it the event
-         was titled with the type's internal id ("et-1793…"), and the owner's
-         list leaned on a copy the owner's own browser kept, which never
-         followed a move or a cancel. */
-      eventTypeName: eventTypeNameOf(pub, eventTypeId),
-      /* Where it was booked — a reseller's own domain, say — so a reminder the
-         cron sends later links back to the same address, not to ours. */
-      origin: new URL(req.url).origin,
-      /* Which page it was booked on: its title, zone and place word the emails and a later move. */
-      ...(pageId ? { pageId } : {}),
-    };
-
-    await env.DB.prepare(
-      'INSERT INTO crm_bookings (id, account_id, manage_key, slot_date, slot_time, status, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(id, accountId, manageKey, slotDate, slotTime, 'confirmed', JSON.stringify(data), nowIso()).run();
-
-    /*
-     * The video meeting, and the guest as a person in the CRM.
-     *
-     * After the booking row, never before it, and neither may fail the booking.
-     * A confirmed appointment with no Meet link is a real outcome the owner can
-     * fix in a click; a booking refused because Google was slow is a customer
-     * who believes they have no appointment at all — and they are the one who
-     * will not try again.
-     */
-    let meetingUrl = '';
-    try {
-      const meeting = await meetingForBooking(env, accountId, {
-        id, slotDate, slotTime, data: JSON.stringify(data),
-      });
-      if (meeting.ok) meetingUrl = meeting.url ?? '';
-    } catch { /* see above: the booking stands either way */ }
-
-    try {
-      const person = await upsertPerson(env, accountId, {
-        email: guestEmail, name: guestName, phone: data.guestPhone,
-        source: 'booking', sourceRef: id,
-      });
-      await recordEvent(env, accountId, {
-        kind: 'appointment.booked', personId: person.id, refId: id,
-        summary: `${guestName} booked ${slotDate} at ${slotTime}`,
-        detail: { meetingUrl },
-      });
-    } catch { /* the booking is the thing that had to be saved */ }
-
-    const mail = await bookingMail(env, accountId, new URL(req.url).origin, 'booked', {
-      id, key: manageKey, slotDate, slotTime, guestName, guestEmail, notes: data.notes, meetingUrl, guestTz: data.timezone, pageId,
+    const b = await createBooking(env, {
+      accountId, pageId, pub, rules, slotDate, slotTime, eventTypeId, guestName, guestEmail,
+      guestPhone: headerSafe(d.guestPhone, 40), notes: String(d.notes ?? '').slice(0, 2000),
+      timezone: isZone(d.timezone) ? d.timezone : '', origin: new URL(req.url).origin,
     });
-
     /* Returned so the confirmation screen can show it rather than promising a
        link that may not exist. Empty means no calendar is connected, which the
        booking page says plainly instead of leaving a blank. */
-    return json({ success: true, id, key: manageKey, meetingUrl, emailed: mail.guest, startsAt: data.startsAt, ownerTimezone: rules.timezone });
+    return json({ success: true, id: b.id, key: b.key, meetingUrl: b.meetingUrl, emailed: b.emailed, startsAt: b.startsAt, ownerTimezone: rules.timezone });
   }
 
   /* ── Guest: manage their own booking, proven by the key in their link ── */
@@ -836,6 +872,7 @@ export async function handleBooking(req: Request, env: Env): Promise<Response> {
     if (action === 'cancel') {
       await env.DB.prepare("UPDATE crm_bookings SET status = 'cancelled' WHERE id = ?").bind(id).run();
       if (row.status !== 'cancelled') await cancelMeetingFor(env, row.account_id, id);
+      await bookingCallsCancelled(env, row.account_id, id);
       const mail = guestData.guestEmail && row.status !== 'cancelled'
         ? await bookingMail(env, row.account_id, new URL(req.url).origin, 'cancelled', mailFor(row.slot_date, row.slot_time))
         : { guest: false };
@@ -859,6 +896,8 @@ export async function handleBooking(req: Request, env: Env): Promise<Response> {
        about the new one. */
     await env.DB.prepare("UPDATE crm_bookings SET slot_date = ?, slot_time = ?, status = 'confirmed', reminded_at = NULL WHERE id = ?")
       .bind(newDate, newTime, id).run();
+    /* The calls that belong to it (lib/callQueue.ts): the owner's alert and the connecting call move too. */
+    await bookingCallsMoved(env, row.account_id, id, Date.parse(moved.startsAt));
     /* The Google event follows (same Meet room); one is made if the calendar
        was connected after the booking. */
     const meetingUrl = await moveMeetingFor(env, row.account_id, { id, slotDate: newDate, slotTime: newTime, data: JSON.stringify(moved) });
@@ -911,6 +950,7 @@ export async function handleBooking(req: Request, env: Env): Promise<Response> {
       .bind(id, accountId).first<{ manage_key: string; slot_date: string; slot_time: string; status: string; data: string }>();
     if (!before) return fail('Booking not found.');
     await env.DB.prepare('UPDATE crm_bookings SET status = ? WHERE id = ? AND account_id = ?').bind(status, id, accountId).run();
+    if (status !== 'confirmed') await bookingCallsCancelled(env, accountId, id);
     /*
      * The owner cancelling an upcoming booking tells the guest and takes the
      * event out of Google — the trash on Bookings promised "the guest is

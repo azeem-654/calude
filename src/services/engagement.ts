@@ -230,6 +230,8 @@ export const voiceStatus = () => call('voice_status');
 
 /* AI phone calls on the workspace's own Twilio (worker/src/routes/voiceCalls.ts).
    The Twilio credentials never come back here — only what they can see. */
+/** The customer journey: calls that book, connect and quote (worker/src/routes/callJourney.ts). */
+export const journeyCall = (action: string, extra: Record<string, unknown> = {}) => call(action, extra, 'call-journey');
 export const phoneStatus = () => call('status', {}, 'voice');
 export const phoneNumbers = () => call('numbers', {}, 'voice');
 export const phoneConnectNumber = (voiceAgentId: string, sid: string) => call('connect_number', { id: voiceAgentId, sid }, 'voice');

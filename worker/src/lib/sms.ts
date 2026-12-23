@@ -13,6 +13,7 @@
  * replied STOP, so the app would count a send that never happened and report a
  * reply rate against an audience that got nothing.
  */
+import { twilioApi } from './voiceTwilio';
 import { decryptSecret } from './crypto';
 import { installSecret, nowIso, type Env } from './db';
 
@@ -145,7 +146,7 @@ export async function sendSms(
   const origin = (env.APP_ORIGIN ?? '').trim().replace(/\/$/, '');
   if (accountId && /^https:\/\//.test(origin)) form.set('StatusCallback', `${origin}/api/sms-status-webhook.php?a=${encodeURIComponent(accountId)}`);
   try {
-    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${creds.accountSid}/Messages.json`, {
+    const r = await fetch(`${twilioApi()}/Accounts/${creds.accountSid}/Messages.json`, {
       method: 'POST',
       headers: {
         Authorization: 'Basic ' + btoa(`${creds.accountSid}:${creds.authToken}`),

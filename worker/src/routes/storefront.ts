@@ -30,6 +30,7 @@
  * builder. What a small business actually needs first is this: record the
  * order, send the buyer a link, know when it is paid without asking.
  */
+import { advancePaid } from '../lib/serviceQuotes';
 import { addr, body, fail, json } from '../lib/http';
 import { canAccess, installSecret, nowIso, userFromToken, type Env } from '../lib/db';
 import { decryptSecret, encryptSecret } from '../lib/crypto';
@@ -91,6 +92,13 @@ async function loadKey(env: Env, row: Row | null): Promise<string> {
   } catch {
     return '';
   }
+}
+
+/** Whether this workspace's key takes real money or test payments; '' when none is connected. */
+export async function storefrontMode(env: Env, accountId: string): Promise<'live' | 'test' | ''> {
+  const row = await loadRow(env, accountId);
+  const key = await loadKey(env, row);
+  return key ? providerFor(row?.provider || DEFAULT_PROVIDER)?.modeOf(key) ?? '' : '';
 }
 
 /** Whether this workspace can be paid through — read by other modules. */
@@ -171,6 +179,8 @@ async function companyFor(env: Env, accountId: string): Promise<string> {
  */
 export async function createPayLink(
   env: Env, accountId: string, orderId: string, origin: string,
+  /** Where the payer goes afterwards, when they came from a page of their own (a quotation). */
+  back?: { paid: string; cancelled: string },
 ): Promise<{ ok: boolean; url: string; sessionId: string; error: string; steps: string[]; expiresNote: string }> {
   const no = (error: string, steps: string[] = []) =>
     ({ ok: false, url: '', sessionId: '', error, steps, expiresNote: '' });
@@ -223,8 +233,8 @@ export async function createPayLink(
        destination — unlike the subscription checkout, where the only correct
        answer is this deployment. Falling back to our own origin means a
        customer who has not set them still gets a working checkout. */
-    successUrl: row?.success_url || `${origin}/sell?paid=1`,
-    cancelUrl: row?.cancel_url || `${origin}/sell?paid=0`,
+    successUrl: back?.paid || row?.success_url || `${origin}/sell?paid=1`,
+    cancelUrl: back?.cancelled || row?.cancel_url || `${origin}/sell?paid=0`,
     needsShipping: await needsShipping(env, accountId, lines),
   }, contextFor(env, accountId, row, await companyFor(env, accountId)));
 
@@ -493,6 +503,9 @@ export async function handleStorefrontWebhook(req: Request, env: Env): Promise<R
      * processor replaying the event cannot spend the code a second time.
      */
     if (moved.meta.changes) {
+      /* A quotation's advance (lib/serviceQuotes.ts): marked paid here, on the one delivery that moved the order. */
+      const paidOrder = await env.DB.prepare(`SELECT id FROM crm_orders WHERE ${where.sql} AND channel != 'shop'`).bind(...where.args).first<{ id: string }>();
+      if (paidOrder) await advancePaid(env, accountId, paidOrder.id);
       const used = await env.DB.prepare(
         `SELECT discount_code AS code FROM crm_orders WHERE ${where.sql} AND discount_code != ''`,
       ).bind(...where.args).first<{ code: string }>();

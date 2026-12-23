@@ -161,6 +161,9 @@ export interface Env {
   GOOGLE_PLACES_BASE?: string;
   /** Where Vapi is reached (lib/voiceVapi.ts). Unset = https://api.vapi.ai; tests point it at a stand-in. */
   VAPI_BASE?: string;
+  /** Where Twilio and Stripe are reached. Unset = the real ones; test/callJourney.e2e.mjs points them at stand-ins. */
+  TWILIO_BASE?: string;
+  STRIPE_BASE?: string;
   /** SerpApi's address (lib/serpReviews.ts) — a test points it at a mock. */
   SERPAPI_BASE?: string;
   /** How many SerpApi searches the install may spend a calendar month (its free plan is 250). */

@@ -13,7 +13,10 @@
 import type { SmsCredentials } from './sms';
 import { E164 } from './sms';
 
-const API = 'https://api.twilio.com/2010-04-01';
+/* A test points this at a stand-in (index.ts adopts it from TWILIO_BASE); unset in production. */
+let API = 'https://api.twilio.com/2010-04-01';
+export const adoptTwilioBase = (base: string | undefined): void => { if (base) API = `${base.replace(/\/+$/, '')}/2010-04-01`; };
+export const twilioApi = (): string => API;
 const auth = (c: SmsCredentials) => 'Basic ' + btoa(`${c.accountSid}:${c.authToken}`);
 
 export interface VoiceNumber {
@@ -104,6 +107,16 @@ export async function redirectCall(creds: SmsCredentials, callSid: string, twiml
   } catch (e) {
     return { ok: false, error: `Could not reach Twilio: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/** Say something to everybody in a conference: Twilio fetches `url` for the TwiML and plays it. */
+export async function announce(creds: SmsCredentials, conferenceSid: string, url: string): Promise<boolean> {
+  if (!/^CF[0-9a-f]{32}$/i.test(conferenceSid)) return false;
+  const r = await fetch(`${API}/Accounts/${creds.accountSid}/Conferences/${conferenceSid}.json`, {
+    method: 'POST', headers: { Authorization: auth(creds), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ AnnounceUrl: url, AnnounceMethod: 'POST' }),
+  }).catch(() => null);
+  return !!r?.ok;
 }
 
 /* ── WhatsApp calls over SIP (routes/whatsappCalls.ts) ─────────────────────

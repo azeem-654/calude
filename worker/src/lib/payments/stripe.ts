@@ -13,7 +13,9 @@
  */
 import type { PaymentEvent, PaymentProvider } from './types';
 
-const API = 'https://api.stripe.com/v1';
+/* A test points this at a stand-in (index.ts adopts it from STRIPE_BASE); unset in production. */
+let API = 'https://api.stripe.com/v1';
+export const adoptStripeBase = (base: string | undefined): void => { if (base) API = `${base.replace(/\/+$/, '')}/v1`; };
 
 /* Secret keys, and the restricted keys a cautious customer should prefer. */
 const KEY_OK = /^(sk|rk)_(live|test)_[A-Za-z0-9]{8,}$/;

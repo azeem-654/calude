@@ -158,6 +158,7 @@ const DesignReviews = screen(() => import('./components/Construction/DesignRevie
 const Quotations = screen(() => import('./components/Construction/Quotations'));
 const MarketplaceMonitor = screen(() => import('./components/Marketplace/MarketplaceMonitor'));
 const QuoteView = screen(() => import('./components/Construction/QuoteView'));
+const ServiceQuoteView = screen(() => import('./components/Engagement/ServiceQuoteView'));
 const ProjectTracker = screen(() => import('./components/Construction/ProjectTracker'));
 const SitePortal = screen(() => import('./components/Construction/SitePortal'));
 const MedicalBilling = screen(() => import('./components/Rcm/MedicalBilling'));
@@ -265,7 +266,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
      no account here and are never going to have one. */
   const isReport = location.pathname.startsWith('/p/');
   /* A construction client opening their quotation link: the business's page, signed in or not. */
-  const isQuote = location.pathname.startsWith('/q/');
+  const isQuote = location.pathname.startsWith('/q/') || location.pathname.startsWith('/sq/');
   /* …and their project page once work starts (Release 5). */
   const isSitePortal = location.pathname.startsWith('/c/');
   /* A form's public page. Signed in or not, it is the visitor's page, not the
@@ -325,6 +326,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
     return (
       <Routes>
         <Route path="/q/:token" element={<QuoteView />} />
+        <Route path="/sq/:token" element={<ServiceQuoteView />} />
       </Routes>
     );
   }
@@ -724,7 +726,7 @@ function AppTrees() {
   const isPublicShop = window.location.pathname.startsWith(`${base}/shop`);
   /* The third anonymous visitor: somebody's client reading their own report. */
   const isPublicReport = window.location.pathname.startsWith(`${base}/p/`);
-  const isPublicQuote = window.location.pathname.startsWith(`${base}/q/`);
+  const isPublicQuote = window.location.pathname.startsWith(`${base}/q/`) || window.location.pathname.startsWith(`${base}/sq/`);
   const isPublicSitePortal = window.location.pathname.startsWith(`${base}/c/`);
   /* The fourth: somebody filling in a business's form (Customer Engagement →
      Forms hands out /f/<slug>). */
@@ -813,6 +815,7 @@ function AppTrees() {
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <Routes>
           <Route path="/q/:token" element={<QuoteView />} />
+          <Route path="/sq/:token" element={<ServiceQuoteView />} />
         </Routes>
       </BrowserRouter>
     );

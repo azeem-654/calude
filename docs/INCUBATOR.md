@@ -176,6 +176,19 @@ has heard end to end (greeting, talking over it, transfer, hang-up, the
 transcript in the log, minutes counted once), and the plan minutes approved
 (OWNER-CHECKLIST row 72).
 
+Since 2026-12-24 the same flag also holds back the **Customer journey**
+(Customer Support → Voice → Customer journey,
+`src/components/Engagement/CustomerJourney.tsx`; `docs/claude/platform.md` →
+*The customer journey*): the AI rings a customer who agreed to it, books a
+time, rings the owner two minutes before, joins both on one call, takes notes,
+reads them back and sends a quotation with an advance to pay. The quotation
+page `/sq/<token>` is public and has no flag; nothing makes such a link
+without the screen. **Run a demo** exists only where the testing lock does.
+
+Before that part is released: two full runs with real phones, one of them
+showing that the owner's call goes on after the customer hangs up; a payment
+in Stripe test mode; and the legal points in OWNER-CHECKLIST row 72 answered.
+
 ### `whatsapp` — WhatsApp Business on the official Cloud API (since 2026-12-12)
 
 Settings → Integrations → **WhatsApp Business** (a workspace's own Meta app and

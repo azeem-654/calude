@@ -197,6 +197,23 @@ await settle();
   }
 }
 
+/* ── 2d · Customer journey: set-up, a new customer, the demo — each refusal at a box on screen ── */
+{
+  const open = async name => { await p.goto(`${B}/engagement?tab=voice&view=journey`, { waitUntil: 'networkidle' }); await settle(); await resetDeadEnds(); await p.getByRole('button', { name, exact: true }).click(); };
+  const none = async what => ok(`Customer journey: ${what} is refused at a box on screen`, (await deadEnds()).length === 0 && await p.getByRole('alert').first().isVisible().catch(() => false), JSON.stringify(await deadEnds()));
+  await open('Set-up');
+  if (await p.locator('[data-field="cj.company"]').count()) {
+    const save = p.getByRole('button', { name: 'Save', exact: true });
+    await save.click(); await settle(); await none('no company');
+    await p.locator('[data-field="cj.company"]').fill('Test Co'); await p.locator('[data-field="cj.ownerPhone"]').fill('0300'); await save.click(); await settle(); await none('a short phone');
+    await open('Add customer');
+    const add = p.getByRole('button', { name: 'Add customer', exact: true }).last();
+    await add.click(); await settle(); await none('no name');
+    await p.locator('[data-field="cj.name"]').fill('Lee'); await p.locator('[data-field="cj.phone"]').fill('+15551234567'); await add.click(); await settle(); await none('no time zone');
+    await p.locator('[data-field="cj.timezone"]').selectOption('America/New_York'); await p.locator('[data-field="cj.consent"]').check(); await add.click(); await settle(); await none('consent without its words');
+  } else ok('Customer journey: held back on this build, and says so', /being tested/.test(await p.locator('body').innerText()));
+}
+
 /* ── 2b · Sign-ups & trials: the booking link and a message's button ──
    Both refuse anything that is not https by naming their box; both boxes must
    be on screen when they do. */

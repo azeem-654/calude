@@ -252,6 +252,28 @@ on the testing site for now (`phone-calls` in `docs/INCUBATOR.md`). Set-up and
 costs are item 18 below; the engineering is in `docs/claude/platform.md`,
 *Telephony*.
 
+**The customer journey (since 2026-12-24, testing only).** To run the demo:
+
+1. Twilio: a paid account with credit, a US number with Voice, and Voice →
+   Geographic permissions → Pakistan on. Account SID and auth token in Settings →
+   Email & SMS. On 24 December 2026 the saved pair was still refused by Twilio.
+2. Voice → Phone calls: give a voice agent the number, then *Call me to test*.
+3. Voice → Customer journey → Set-up: company, your phone, your time zone, the voice agent.
+4. Settings → Getting paid: a Stripe **test** key and its webhook. A demo is
+   refused with a live key. Without one the quotation has no pay button.
+5. *Run a demo*: your phone and a second one whose holder agreed. Calls go out
+   only between 08:00 and 21:00 on each phone's own clock.
+
+**Ask a lawyer before real US customers are called:** the wording and form of
+written consent for AI-voice marketing calls (TCPA and the FCC's 2024 ruling),
+and how long to keep the proof; state rules that are stricter, including
+calling hours, holidays and registration as a telephone seller; the federal
+and state do-not-call lists, which the app does not check; whether spoken
+agreement to note-taking is enough in all-party-consent states; whether a
+quotation accepted by name and tick is a contract there, and what must be on
+it (licence number, right to cancel, limits on advance payments for home
+improvement); and Google's rules on asking for reviews.
+
 ---
 
 ## The wildcard route swallowed testing — 2026-09-18
