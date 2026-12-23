@@ -118,8 +118,18 @@ export function assistantBody(o: {
 }): Record<string, unknown> {
   const [provider, ...rest] = o.model.split('/');
   const canTransfer = /^\+[1-9]\d{7,14}$/.test(o.voice.transfer_to ?? '');
-  const system = callPrompt({ voice: o.voice, agent: o.agent, articles: o.articles, direction: 'inbound', open: true, canTransfer })
-    .replace('call end_call', 'end the call').replace('call transfer_to_person', 'transfer the call');
+  /* Vapi speaks firstMessage word for word and then listens, so a notice left
+     to the prompt came after the caller had already spoken, or never. What a
+     caller must hear first (that this is an AI, and that the call is written
+     down) is therefore in the opening line itself, and the prompt is not asked
+     to say the notice a second time. */
+  const greeting = (o.voice.greeting ?? '').trim();
+  const notice = (o.voice.consent_text ?? '').trim();
+  const saysAi = /\bAI\b|artificial intelligence|اے آئی|مصنوعی ذہانت/i.test(`${greeting} ${notice}`);
+  const opening = greeting ? [greeting.slice(0, 500), saysAi ? '' : 'I am an AI assistant.', notice.slice(0, 400)].filter(Boolean).join(' ') : '';
+  const system = callPrompt({ voice: opening ? { ...o.voice, consent_text: '' } : o.voice, agent: o.agent, articles: o.articles, direction: 'inbound', open: true, canTransfer })
+    .replace('call end_call', 'end the call').replace('call transfer_to_person', 'transfer the call')
+    + (opening ? '' : '\n\nIn your very first sentence, say that you are an AI assistant.');
   const tools: Record<string, unknown>[] = [
     { type: 'endCall' },
     {
@@ -133,7 +143,7 @@ export function assistantBody(o: {
   if (canTransfer) tools.push({ type: 'transferCall', destinations: [{ type: 'number', number: o.voice.transfer_to, message: 'Putting you through now.' }] });
   return {
     name: `${o.voice.name}`.slice(0, 40),
-    ...(o.voice.greeting ? { firstMessage: o.voice.greeting.slice(0, 500) } : { firstMessageMode: 'assistant-speaks-first-with-model-generated-message' }),
+    ...(opening ? { firstMessage: opening } : { firstMessageMode: 'assistant-speaks-first-with-model-generated-message' }),
     model: { provider, model: rest.join('/'), messages: [{ role: 'system', content: system }], tools },
     transcriber: { provider: 'gladia', languageBehaviour: 'automatic multiple languages' },
     maxDurationSeconds: MAX_CALL_S,

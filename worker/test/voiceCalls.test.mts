@@ -133,6 +133,11 @@ ok('two requests a week', !mayAskAgain(null, ['2026-12-12T02:00:00Z', '2026-12-1
   const b = assistantBody({ voice, agent: null, articles: [], model: 'openai/some-model', origin: 'https://app.x', secret: 's3cret', accountId: 'acct1' }) as Record<string, any>;
   ok('Vapi assistant: recording off, our webhook with the secret, the owner\'s model', b.artifactPlan.recordingEnabled === false && b.server.url === 'https://app.x/api/vapi-webhook.php' && b.server.headers['X-Vapi-Secret'] === 's3cret' && b.model.provider === 'openai' && b.model.model === 'some-model');
   ok('Vapi assistant: no transfer tool without an E.164 transfer number; a model-made greeting when none is set', !b.model.tools.some((t: any) => t.type === 'transferCall') && b.firstMessageMode === 'assistant-speaks-first-with-model-generated-message');
+  const say = (v: Record<string, unknown>) => assistantBody({ voice: { ...voice, ...v }, agent: null, articles: [], model: 'openai/some-model', origin: 'https://app.x', secret: 's', accountId: 'a' }) as Record<string, any>;
+  const both = say({ greeting: 'Hello, Acme Roofing.', consent_text: 'This call is written down.' });
+  ok('Vapi assistant: the opening line itself says AI and the notice, once', both.firstMessage === 'Hello, Acme Roofing. I am an AI assistant. This call is written down.' && !both.model.messages[0].content.includes('Straight after the greeting'), both.firstMessage);
+  ok('Vapi assistant: a greeting that already says AI is not made to say it twice', say({ greeting: 'Hello, this is the AI assistant at Acme.' }).firstMessage === 'Hello, this is the AI assistant at Acme.');
+  ok('Vapi assistant: with no greeting written, the model is told to say it is an AI first', /very first sentence, say that you are an AI/.test(b.model.messages[0].content));
   ok('Vapi assistant: the prompt speaks of its own tools, not the Twilio bridge\'s', !/end_call|transfer_to_person/.test(b.model.messages[0].content));
 }
 ok('Vapi outcomes in the call log\'s words', vapiOutcome('customer-ended-call') === 'completed' && vapiOutcome('assistant-forwarded-call') === 'transferred' && vapiOutcome('exceeded-max-duration') === 'time limit' && vapiOutcome('customer-busy') === 'busy' && vapiOutcome('pipeline-error-openai-llm-failed') === 'failed');

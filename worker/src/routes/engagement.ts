@@ -592,7 +592,18 @@ export async function handleEngagement(req: Request, env: Env): Promise<Response
        Ownership of the number is proven where it is connected (voice.php
        connect_number) and again on every call by Twilio's signature. */
     if (what === 'voice_agent') {
-      if (values.provider !== '' && values.provider !== 'twilio') values.provider = '';
+      /* Vapi and its number are set and left only by voice.php
+         (vapi_free_number, vapi_import_number, vapi_use_twilio). The form does
+         not know them, so a plain Save wrote provider = '' and the number went
+         dead the moment its agent was edited or made live (2026-12-24). */
+      const stored = existing
+        ? await env.DB.prepare('SELECT provider, phone_number, vapi_phone_number_id FROM crm_voice_agents WHERE id = ? AND account_id = ?')
+          .bind(id, accountId).first<{ provider: string; phone_number: string; vapi_phone_number_id: string }>()
+        : null;
+      if (stored?.provider === 'vapi' && stored.vapi_phone_number_id) {
+        values.provider = 'vapi';
+        values.phone_number = stored.phone_number;
+      } else if (values.provider !== '' && values.provider !== 'twilio') values.provider = '';
       const num = String(values.phone_number ?? '').replace(/[\s()-]/g, '');
       if (num && !/^\+[1-9]\d{6,14}$/.test(num)) return fail('Enter the number in international format, e.g. +15551234567.', 200, { field: 'phoneNumber' });
       values.phone_number = num;

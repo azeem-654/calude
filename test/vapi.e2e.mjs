@@ -117,7 +117,7 @@ const made = seen.findLast(x => x.method === 'POST' && x.url === '/assistant')?.
 ok('prepared on Vapi; the assistant id is kept', r.success && d1(`SELECT vapi_assistant_id FROM crm_voice_agents WHERE id = 'va-a'`)[0].vapi_assistant_id === 'asst_1', r);
 ok('recording is OFF', made.artifactPlan?.recordingEnabled === false, made.artifactPlan);
 ok('the owner\'s model, split as Vapi wants it', made.model?.provider === 'google' && made.model?.model === 'some-model', made.model);
-ok('the agent\'s own prompt (the phone rules, Urdu or English) and greeting', /Speak the caller's language/.test(made.model?.messages?.[0]?.content ?? '') && made.firstMessage === 'Assalam-o-Alaikum, Al Test Steel.');
+ok('the agent\'s own prompt (the phone rules, Urdu or English) and greeting', /Speak the caller's language/.test(made.model?.messages?.[0]?.content ?? '') && made.firstMessage === 'Assalam-o-Alaikum, Al Test Steel. I am an AI assistant.');
 ok('tools: hang up, take a message, and transfer to the agent\'s number', ['endCall', 'function', 'transferCall'].every(t => made.model?.tools?.some(x => x.type === t)) && made.model.tools.find(x => x.type === 'transferCall').destinations[0].number === '+924211112222', made.model?.tools);
 ok('Urdu-capable transcription (Gladia, several languages)', made.transcriber?.provider === 'gladia' && made.transcriber.languageBehaviour === 'automatic multiple languages');
 const SECRET = made.server?.headers?.['X-Vapi-Secret'] ?? '';
@@ -154,7 +154,10 @@ h = await hook({ type: 'assistant-request', call: { id: 'call_in', phoneNumberId
 ok('a wrong secret: refused', h.status === 401);
 h = await hook({ type: 'assistant-request', call: { id: 'call_in', phoneNumberId: 'pn_1', customer: { number: '+15551230000' } } });
 ok('a draft agent does not answer — but the caller hears a polite goodbye, never silence', !h.data.assistantId && /Nobody can take your call/.test(h.data.assistant?.firstMessage ?? ''), h.data);
-d1(`UPDATE crm_voice_agents SET status = 'live' WHERE id = 'va-a'`);
+/* Made live the way the owner does it: the form's Save, which sends no provider. */
+const sv = await fetch(`${B}/api/engagement.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: A.token, accountId: A.acct, action: 'save_voice_agent', record: { id: 'va-a', name: 'Ayesha', greeting: 'Assalam-o-Alaikum, Al Test Steel.', transferTo: '+924211112222', phoneNumber: '', status: 'live' } }) }).then(x => x.json());
+const kept = d1(`SELECT provider, phone_number, status FROM crm_voice_agents WHERE id = 'va-a'`)[0];
+ok('saving the form keeps the agent on Vapi with its number', sv.success && kept.status === 'live' && kept.provider === 'vapi' && kept.phone_number === '+14155550100', { sv, kept });
 h = await hook({ type: 'assistant-request', call: { id: 'call_in', phoneNumberId: 'pn_1', customer: { number: '+15551230000' } } });
 const sessIn = d1(`SELECT * FROM crm_voice_sessions WHERE provider_ref = 'call_in'`)[0];
 ok('live: Vapi is told which assistant answers, and the call is logged', h.data.assistantId === 'asst_1' && sessIn?.direction === 'inbound' && sessIn.from_number === '+15551230000' && sessIn.provider === 'vapi', { d: h.data, sessIn });
