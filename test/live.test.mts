@@ -44,6 +44,11 @@ const intake = await import('../src/services/protron/intake.ts');
   ok('L2 none on a key without live models', live.liveModels([{ name: 'models/x', supportedGenerationMethods: ['generateContent'] }]).length === 0);
 }
 
+{
+  const c = live.callModels(['gemini-2.5-flash-native-audio-latest', 'gemini-live-2.5-flash-preview', 'gemini-9.1-flash-live-translate', 'gemini-3.1-flash-live-preview', 'gemini-3.8-live'], new Set(['gemini-3.8-live']));
+  ok('L2 a phone call tries the newest first, a translator late, and one that just failed last', c[0] === 'gemini-3.1-flash-live-preview' && c.indexOf('gemini-9.1-flash-live-translate') === 3 && c[4] === 'gemini-3.8-live', JSON.stringify(c));
+}
+
 /* L3 */
 {
   ok('L3 location is its own question, and places are never invented', /WHERE their potential customers are located — always its own question/.test(live.LIVE_SYSTEM) && /never invent a town/.test(live.LIVE_SYSTEM));

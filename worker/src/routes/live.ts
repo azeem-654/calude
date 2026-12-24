@@ -150,6 +150,19 @@ export function liveModels(models: { name?: string; supportedGenerationMethods?:
   return [...names.filter(n => /native-audio/i.test(n)), ...names.filter(n => !/native-audio/i.test(n))];
 }
 
+/**
+ * The order for a telephone call, which stands or falls on its tools: the
+ * newest generation first (the first native-audio models close the line as they
+ * call one), those made for something else last, and after them any that
+ * failed a call lately. Pure: `npm run test:live`.
+ */
+export function callModels(names: string[], troubled: ReadonlySet<string> = new Set()): string[] {
+  const version = (n: string) => Number(/(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
+  const odd = (n: string) => (/translat|thinking|robot|music|transcri/i.test(n) ? 1 : 0);
+  const rank = (n: string) => (troubled.has(n) ? 2 : 0) + odd(n);
+  return [...names].sort((a, b) => rank(a) - rank(b) || version(b) - version(a) || names.indexOf(a) - names.indexOf(b));
+}
+
 export async function modelsFor(key: string): Promise<string[]> {
   const hit = liveNames.get(key);
   if (hit && Date.now() - hit.at < 6 * 3_600_000) return hit.names;

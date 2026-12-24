@@ -416,6 +416,8 @@ async function webPhones() {
   const fu = s.jobs('quote_followup'); say('three follow-ups wait: 1, 3 and 7 days', fu.length === 3 && fu.every(x => x.status === 'waiting') && [1, 3, 7].every((n, i) => Math.abs(Date.parse(fu[i].due_at) - Date.now() - n * 864e5) < 120_000), fu.map(x => x.due_at));
   r = await s.j('job_now', { id, jobId: fu[0].id }); say('a waiting call can be made now', r.success, r);
   ai = await cust.answer(); say('it asks about the quotation, and cannot change it', /sent you a quotation/.test(ai.system) && ai.tools.includes('quote_answer') && !ai.tools.includes('update_quotation'), ai.tools);
+  ai.hears('Yes, it reached me.'); await sleep(200); ai.ws.close(1008, 'Operation is not implemented'); ai = await cust.ai();
+  say('the AI’s line drops mid-call: another takes over, knowing what was said, and nobody is hung up on', /already under way/.test(ai.turns[0]) && /it reached me/.test(ai.turns[0]) && !cust.got.some(m => m.t === 'ended' && m.sid === cust.sid), ai.turns);
   r = await ai.tool('quote_answer', { words: 'What roof do you use?', wants_owner: true }); say('their question goes to the owner', r.ok && !!one("SELECT 1 AS n FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%What roof%'", s.acct), r);
   await cust.hangUp();
   const pub = b => api('service-quote.php', { t: q.link_token, ...b }, {});
