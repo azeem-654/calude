@@ -364,6 +364,17 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   };
   twilio.addEventListener('close', () => { void finish('completed'); });
 
+  /* Who can speak, asked for while the call's own rows are read: every second
+     here is silence for somebody who has just said hello. */
+  const able = (async () => {
+    const [keys, bad] = await Promise.all([liveKeys(env, accountId), troubled(env)]);
+    const lists = await Promise.all(keys.slice(0, 4).map(async key => callModels(await modelsFor(key), bad).slice(0, 4).map(model => ({ key, model }))));
+    return lists.flat();
+  })().catch(() => []);
+  /* On a web phone the steps of the wait are marked, so a rehearsal shows where it went. */
+  const began = Date.now();
+  const step = (what: string) => { if (web) try { twilio.send(JSON.stringify({ event: 'mark', streamSid: String(start.streamSid ?? ''), mark: { name: `t ${what} ${Date.now() - began}ms` } })); } catch { /* closed */ } };
+
   const { voice, agent } = await readAgents(env, accountId, row.voice_agent_id);
   if (!voice) return hangWith(SORRY, 'agent missing');
 
@@ -394,7 +405,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   const choices: { key: string; model: string }[] = [];
   const spent = new Set<string>();
   const openOne = async (): Promise<{ ws: WebSocket; key: string; model: string } | null> => {
-    if (!choices.length) for (const key of (await liveKeys(env, accountId)).slice(0, 4)) for (const model of callModels(await modelsFor(key), await troubled(env)).slice(0, 4)) choices.push({ key, model });
+    if (!choices.length) choices.push(...await able);
     return new Promise(resolve => {
       let i = 0, open = 0, done = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -425,7 +436,9 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
       next();
     });
   };
+  step('rows read');
   let speaking = isClosed() ? null : await openOne();
+  step(speaking ? `ready ${speaking.model}` : 'no AI');
   upstream = speaking?.ws ?? null;
   if (speaking) wait(recordAiUse({ provider: 'gemini', key: speaking.key, model: speaking.model, module: 'voice-call', accountId, ok: true, status: 200 }));
   if (!upstream) {

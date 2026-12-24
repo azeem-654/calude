@@ -141,8 +141,10 @@ const at = (s: string) => Date.parse(s);
   const voice = { id: 'v', name: 'Front desk', agent_id: '', phone_number: '', greeting: 'Hi there', objectives: '[]', transfer_to: '', record_calls: 0, consent_text: '', status: 'live' };
   const p = { voice, agent: null, articles: [], direction: 'outbound' as const, open: true, canTransfer: false };
   ok('an ordinary agent still may not offer a time', /Never offer or confirm an appointment time/.test(callPrompt(p)));
+  const free = callPrompt({ ...p, agent: { ...(p.agent ?? {}), instructions: 'TAKE A MESSAGE' } as never, booking: bookingBlock({ ...f, free: ['today at 4 PM'] }, true) });
+  ok('a booking call is told today’s free time and nothing of the receptionist’s', /free today: today at 4 PM/.test(free) && !free.includes('TAKE A MESSAGE'), free);
   const b = callPrompt({ ...p, booking: bookingBlock(f, true) });
-  ok('one that books offers only real times', !/Never offer or confirm/.test(b) && /Offer only times check_slots returned/.test(b) && /AI assistant at Blue Ridge Electric/.test(b));
+  ok('one that books offers only real times', !/Never offer or confirm/.test(b) && /Offer only free times you were given above or check_slots returned/.test(b) && /AI assistant at Blue Ridge Electric/.test(b));
   const names = (callTools(true, SCRIPT_FNS.customer_intro)[0] as { functionDeclarations: { name: string }[] }).functionDeclarations.map(x => x.name);
   ok('no tool is declared twice', new Set(names).size === names.length && names.includes('transfer_to_person'));
 }

@@ -111,7 +111,7 @@ export async function scriptFor(c: LiveCall): Promise<CallScript | null> {
     if (!c.journey?.demo && (!c.settings.booking || !(await bookingPageOf(c.env, c.accountId)))) return null;
     return { block: bookingBlock(facts(c), false), tools: [{ functionDeclarations: BOOKING_FNS }], opening: '' };
   }
-  if (kind === 'customer_intro' || kind === 'customer_again') return { block: bookingBlock(facts(c), true, kind === 'customer_again'), tools: toolsFor(kind), opening: openingFor(kind) };
+  if (kind === 'customer_intro' || kind === 'customer_again') return { block: bookingBlock({ ...facts(c), free: await freeToday(c) }, true, kind === 'customer_again'), tools: toolsFor(kind), opening: openingFor(kind) };
   let extra = '';
   if (kind === 'noanswer') {
     const last = await c.env.DB.prepare("SELECT last_error FROM crm_call_jobs WHERE account_id = ? AND journey_id = ? AND purpose = 'customer_connect' ORDER BY updated_at DESC LIMIT 1")
@@ -206,6 +206,12 @@ async function checkSlots(c: LiveCall, asked: string): Promise<Record<string, un
   const step = Math.max(1, Math.floor(slots.length / 6));
   const times = slots.filter((_, i) => i % step === 0).slice(0, 6).map(x => ({ time: x.visitorTime, say: sayWhen(x.utc, tz, now) }));
   return { ok: true, date, time_zone: sayZone(tz), times, all_times: slots.map(x => x.visitorTime).slice(0, 40), says: 'Offer two of these. any time in all_times is also free.' };
+}
+
+/** Today's free times said aloud, for the instructions; book_slot still checks the one they choose. */
+async function freeToday(c: LiveCall): Promise<string[]> {
+  const r = await checkSlots(c, 'today').catch(() => null) as { times?: { say: string }[] } | null;
+  return (r?.times ?? []).slice(0, 3).map(t => t.say);
 }
 
 async function bookSlot(c: LiveCall, a: Record<string, unknown>): Promise<Record<string, unknown>> {

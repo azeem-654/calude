@@ -105,6 +105,8 @@ export interface ScriptFacts {
   now: string;
   /** Extra facts one purpose needs (the quotation's work, the arrival time). */
   extra?: string;
+  /** The times free today, said aloud, read before the call: a time can be offered without a tool. */
+  free?: string[];
 }
 
 const RULES = [
@@ -126,7 +128,7 @@ export function bookingBlock(f: ScriptFacts, outbound: boolean, again = false): 
   return [
     'THIS CALL',
     outbound
-      ? `You are calling ${f.customer || 'a customer'}${f.need ? ` about: ${f.need}` : ''}. Open with: “Hello${f.customer ? ` ${f.customer}` : ''}, this is the AI assistant at ${s.company || 'the company'}.” Say why you are calling in one sentence, and that they can ask you to stop calling at any time. Then ask if now is a good time.`
+      ? `You are calling ${f.customer || 'a customer'}${f.need ? ` about: ${f.need}` : ''}. Open with: “Hello${f.customer ? ` ${f.customer}` : ''}, this is the AI assistant at ${s.company || 'the company'}.” Say why you are calling in one sentence, and that they can ask you to stop calling at any time. The last thing you say in this first turn is: “Is now a good time?”`
       : `Somebody has phoned the business${f.customer ? `: it is ${f.customer}` : ''}. Say you are the AI assistant${s.company ? ` at ${s.company}` : ''}.`,
     again ? `They are a past customer${f.need ? `: the work was ${f.need}` : ''}. You are calling for two things, one after the other. First ask: “Do you have any new work we can help with?” Then, whatever they answer: “Do you know anyone else who needs this kind of work?” For a name, call save_referral with their words, and thank them. Do not ask for the other person’s number: ask them to pass on yours. Offer nothing in return. Only if they have new work, go on to book.` : '',
     s.services ? `What the business does: ${s.services}` : '',
@@ -134,9 +136,9 @@ export function bookingBlock(f: ScriptFacts, outbound: boolean, again = false): 
     s.prices ? `Prices you may say, exactly as written and no others: ${s.prices}` : 'You have no prices. Say the owner gives the price on the call.',
     `It is ${f.now} for them.`,
     '',
-    `${again ? 'For new work, your' : 'Your'} aim is a phone call between them and ${f.owner}. To book it: call check_slots for the day they want, offer two of the times it returned, and when they choose, repeat the day, the time and the time zone and ask if that is right. Then say you will phone them at that time with ${f.owner} on the line, and ask if they agree to that call. Ask whether you may text them a confirmation. Then call book_slot.`,
-    outbound ? '- You rang them: never ask how you can help, whose message it is, or anything you were told above. Once they have said what they need, go straight to a time.' : '',
-    '- Only times check_slots returned exist. If none is free, offer another day.',
+    `${again ? 'For new work, your' : 'Your'} aim is a phone call between them and ${f.owner}. To book it: ${f.free?.length ? `free today: ${f.free.join('; ')}. Offer ${f.free.length > 1 ? 'one or two of those' : 'that time'} yourself, as soon as they have said what they need (“Can ${f.owner} call you ${f.free[0]}?”). Only if it does not suit them, call check_slots for the day they want` : 'call check_slots for the day they want, offer two of the times it returned'}, and when they choose, repeat the day, the time and the time zone and ask if that is right. Then say you will phone them at that time with ${f.owner} on the line, and ask if they agree to that call. Ask whether you may text them a confirmation. Then call book_slot.`,
+    outbound ? '- You rang them: never ask how you can help, whose message it is, for their name, address or the best time to reach them, or anything you were told above. Once they have said what they need, offer a time.' : '',
+    '- Only the free times written here and those check_slots returned exist. If none is free, offer another day.',
     outbound ? stop : '',
     outbound ? machine : '',
   ].filter(Boolean).join('\n');
