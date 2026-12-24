@@ -140,6 +140,16 @@ export async function dialCall(env: Env, a: CallAsk & { by: string; left: number
     maxSeconds: Math.min(15, a.left >= 0 ? Math.max(1, a.left) : 15) * 60,
   });
   if (!r.ok) {
+    /* A web phone whose page is closed is tried every few seconds until it is
+       back. Nothing rang, so it is not a call: a hundred of these buried the
+       real ones in the log. The job keeps why it is waiting. */
+    if (a.web && a.jobId && /web phone is (not switched on|on another call)/.test(r.error ?? '')) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE crm_call_jobs SET session_id = '' WHERE id = ? AND session_id = ?").bind(a.jobId, sessionId),
+        env.DB.prepare('DELETE FROM crm_voice_sessions WHERE id = ? AND account_id = ?').bind(sessionId, a.accountId),
+      ]);
+      return { ok: false, sessionId: '', error: r.error ?? '' };
+    }
     await env.DB.prepare("UPDATE crm_voice_sessions SET status = 'ended', outcome = 'not placed', ended_at = ?, updated_at = ? WHERE id = ?").bind(now, now, sessionId).run();
     return { ok: false, sessionId, error: r.error ?? 'The call could not be placed.' };
   }

@@ -397,6 +397,7 @@ async function webPhones() {
   say('the page opens without the testing password', pg.status === 200 && /Switch on this phone/.test(html) && /nonce-/.test(pg.headers.get('content-security-policy')), pg.status);
   say('a wrong link opens nothing', (await http1(`${B}/api/web-phone.php?t=${'0'.repeat(32)}`, { headers: {} })).status === 404);
   r = await s.j('call_now', { id }); say('a phone that is off cannot be rung, and it says so', !r.success && /not switched on/.test(r.error), r);
+  say('a try that rang nobody is not in the call log', all('SELECT id FROM crm_voice_sessions WHERE account_id = ?', s.acct).length === 0, all('SELECT status, outcome FROM crm_voice_sessions WHERE account_id = ?', s.acct));
   const cust = await new Page(s, d.phones.customer.link).on(), own = await new Page(s, d.phones.owner.link).on();
   d = await s.j('get', { id }); say('the screen sees both switched on', d.phones.owner.on && d.phones.customer.on, d.phones);
 
