@@ -1,0 +1,20 @@
+/* The Talk live disc (TalkDisc.tsx). */
+.talk-disc {
+  border-radius: 50%; display: grid; place-items: center; flex: none; color: #8f8dbd;
+  background:
+    radial-gradient(circle at 24% 26%, rgba(255, 206, 247, .95), transparent 46%),
+    radial-gradient(circle at 74% 80%, rgba(252, 196, 250, .95), transparent 48%),
+    linear-gradient(150deg, #fff, #e6ebfb 60%, #f7f0ff);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .95), inset 3px 4px 7px rgba(190, 180, 225, .35), 0 10px 26px rgba(236, 150, 240, .38), 0 0 0 6px rgba(255, 255, 255, .07);
+  transition: box-shadow .25s, transform .2s;
+}
+.talk-disc svg { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .9)); }
+.talk-disc[data-on="1"] { color: #7a5fd0; box-shadow: inset 0 0 0 2px #fff, inset 3px 4px 7px rgba(190, 180, 225, .35), 0 10px 30px rgba(236, 130, 240, .6), 0 0 0 6px rgba(244, 170, 245, .28); }
+.talk-disc[data-muted="1"] { color: #a33b52; }
+button:hover > .talk-disc { transform: scale(1.04); }
+button:disabled > .talk-disc { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .talk-disc[data-on="1"] { animation: talk-disc-on 2s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .talk-disc, button:hover > .talk-disc { transition: none; transform: none; } }
+@keyframes talk-disc-on { 50% { box-shadow: inset 0 0 0 2px #fff, inset 3px 4px 7px rgba(190, 180, 225, .35), 0 10px 34px rgba(236, 130, 240, .7), 0 0 0 11px rgba(244, 170, 245, .16); } }

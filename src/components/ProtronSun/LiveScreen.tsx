@@ -25,10 +25,12 @@ import { SCREEN_H, SCREEN_W, screensOf } from './scene/liveSize';
 const WORD: Record<Status, string> = { good: 'On track', watch: 'Watch', bad: 'Needs work' };
 const BADGE: Record<LiveTab['kind'], string> = { app: 'In Protected Central', site: 'Live website', preview: 'Summary', chrome: 'In your Chrome' };
 /**
- * The width the real page is laid out at before it is scaled into its pane: the app's narrowest
- * desktop layout, so every module keeps its desktop screen while its text stays large enough to read.
+ * The width the real page is laid out at before it is scaled into its pane: an ordinary
+ * desktop's, so a module shows the whole of its screen, menus and side panels included.
  */
-export const EMBED_W = 1100;
+export const EMBED_W = 1440;
+/** The narrowest desktop layout: a full-size page is only ever scaled down below this. */
+const FULL_MIN_W = 1100;
 
 /** What a screen renderer gets: the work, Protron's state on it, and helpers that show typing and the lit field. */
 export interface ScreenCtx {
@@ -287,7 +289,7 @@ function Embedded({ src, title, onFrame, pointer }: { src: string; title: string
 
 /**
  * One screen at its real size, filling `.ps-full` over the map: the page is laid out at the room's
- * own width (at least EMBED_W, scaled down only when the room is narrower; on a phone the page's
+ * own width (at least FULL_MIN_W, scaled down only when the room is narrower; on a phone the page's
  * own phone layout), so its text is the app's own size. Pages that are not framed (a summary, a site in Chrome) show as on the map.
  */
 export function FullScreen({ ctx, renderScreen }: { ctx: ScreenCtx; renderScreen?: (ctx: ScreenCtx) => ReactNode | undefined }) {
@@ -304,7 +306,7 @@ export function FullScreen({ ctx, renderScreen }: { ctx: ScreenCtx; renderScreen
   const { tab } = ctx;
   const framed = !own && (tab.kind === 'app' || tab.kind === 'site') && !!tab.src;
   /* a phone-sized room gets the page's own phone layout at 1:1; anything wider at least the desktop layout */
-  const lw = size.w < 700 ? size.w : Math.max(size.w, EMBED_W), k = size.w ? size.w / lw : 1;
+  const lw = size.w < 700 ? size.w : Math.max(size.w, FULL_MIN_W), k = size.w ? size.w / lw : 1;
   return (
     <div ref={box} className="ps-full-body">
       {framed && size.w > 0

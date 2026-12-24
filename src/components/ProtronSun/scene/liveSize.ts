@@ -3,10 +3,11 @@ import { serviceById } from '../services';
 
 /**
  * One screen of a live view, in world units (the DOM is laid out at this CSS size, then scaled).
- * With the embedded page laid out at EMBED_W (LiveScreen.tsx) a screen shows it at 80%, so at
- * working size its text reads like the app's own; at 780 over 1440 it was half size.
+ * Twice as wide as it is tall, as a desktop window is (owner, 2026-12-24: "make it look more
+ * wider"; it was 880 × 640). The embedded page is laid out at EMBED_W (LiveScreen.tsx) and shown
+ * at 97%, so at working size its text reads like the app's own.
  */
-export const SCREEN_W = 880, SCREEN_H = 640, SCREEN_GAP = 28, LIVE_HEAD = 58, LIVE_FOOT = 46, MAX_SCREENS = 3;
+export const SCREEN_W = 1400, SCREEN_H = 700, SCREEN_GAP = 28, LIVE_HEAD = 58, LIVE_FOOT = 46, MAX_SCREENS = 3;
 
 /** The screens an item opens: its own list, else its module page, else the summary card. */
 export function screensOf(item: WorkItem, serviceId: string): LiveTab[] {

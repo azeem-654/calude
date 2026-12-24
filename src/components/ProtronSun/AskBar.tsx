@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Glyph } from './DetailPanel';
+import TalkDisc from '../shared/TalkDisc';
 
 export interface AskBarProps {
   talking: boolean;
@@ -9,7 +10,7 @@ export interface AskBarProps {
   onTalk: (on: boolean) => void;
 }
 
-/** The bottom bar: typed requests, and the big Talk live button (the main way in). */
+/** The bar floating over the foot of the map: typed requests, and Talk live (the main way in). */
 export default function AskBar({ talking, talkUnavailable, onSend, onTalk }: AskBarProps) {
   const [text, setText] = useState('');
   const submit = (e: FormEvent) => {
@@ -33,8 +34,8 @@ export default function AskBar({ talking, talkUnavailable, onSend, onTalk }: Ask
         title={talkUnavailable}
         aria-pressed={talking}
       >
-        <Glyph name="mic" size={20} />
-        <span>{talking ? 'Stop' : 'Talk live'}</span>
+        <TalkDisc size={60} on={talking} />
+        <small>{talking ? 'End talk' : 'Talk live'}</small>
       </button>
     </div>
   );

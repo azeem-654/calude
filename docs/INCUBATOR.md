@@ -44,6 +44,12 @@ record a voice message (the microphone button — recorded, transcribed, sent).
 Before release: a live session that opens first time on Chrome, Safari and a
 phone; a drop recovering on its own; no "could not connect" with a working key.
 
+Rebuilt 2026-12-24 (`docs/claude/protron.md`, "Talk live's line"): a one-time
+ticket, a Durable Object on testing (`LIVE_LINES`, not bound on live), and a
+record of every attempt in `crm_live_attempts`. Checked against a stand-in for
+Google only; **a real talk from the owner's own browser is still to be seen**.
+On release, bind `LIVE_LINES` for live too, or live talks run in the Worker.
+
 ### `protron-hands` — Protron working the screen (since 2026-11-14)
 
 Protron's coral pointer, `press_button`, `fill_form`, `draft_social_post`
@@ -265,7 +271,9 @@ types AI-proposed changes into the real forms without saving, and points at
 the button that is the customer's. Each window has **Take control** /
 **Hand to Protron**. It needs `protron-hands` (testing only) and spends the AI
 allowance through `/api/ai.php` like any Protron turn — one pass per screen
-each time a window is handed to it.
+each time a window is handed to it. Since 2026-12-24 the map is the whole
+window with the menus over it, business workspaces can be moved and stay put,
+and one workspace's open screens stand in a column in its own order.
 
 ### `marketplace-monitor` — the Marketplace monitor (since 2026-12-21)
 

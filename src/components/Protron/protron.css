@@ -735,3 +735,37 @@ html[data-theme="dark"] .pt-rail[data-noinvert] img { filter: none; }
 .pt-hero { flex-wrap: wrap; }
 .pt-hero-copy { flex: 1 1 160px; }
 .pt-hero .pt-btn { flex: 1 1 auto; justify-content: center; }
+
+/* ── Pulled to any size by its edges and corners (owner, 2026-12-24) ── */
+.pt-pull { display: none; }
+@media (min-width: 761px) {
+  .pt-pull { display: block; position: absolute; z-index: 5; touch-action: none; }
+  .pt-pull[data-way="n"], .pt-pull[data-way="s"] { left: 18px; right: 18px; height: 7px; cursor: ns-resize; }
+  .pt-pull[data-way="e"], .pt-pull[data-way="w"] { top: 18px; bottom: 18px; width: 7px; cursor: ew-resize; }
+  .pt-pull[data-way="n"] { top: 0; } .pt-pull[data-way="s"] { bottom: 0; } .pt-pull[data-way="e"] { right: 0; } .pt-pull[data-way="w"] { left: 0; }
+  .pt-pull[data-way="ne"], .pt-pull[data-way="nw"], .pt-pull[data-way="se"], .pt-pull[data-way="sw"] { width: 20px; height: 20px; }
+  .pt-pull[data-way="ne"] { top: 0; right: 0; cursor: nesw-resize; } .pt-pull[data-way="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
+  .pt-pull[data-way="nw"] { top: 0; left: 0; cursor: nwse-resize; } .pt-pull[data-way="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
+  /* the corner people look for */
+  .pt-pull[data-way="se"]::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 9px; height: 9px; border-right: 2px solid rgba(139, 92, 246, .7); border-bottom: 2px solid rgba(139, 92, 246, .7); border-radius: 0 0 5px 0; }
+  .pt-panel[data-dock="1"] .pt-pull { display: none; }
+}
+
+/* ── Live talk, in its window: light words on deep violet glass, whatever is
+   behind. The stage was a light tint, and over a light page its white words,
+   or over the dark map the panel's dark ones, could not be read (the owner's
+   picture, 2026-12-24). */
+@media (min-width: 761px) {
+  .pt-panel[data-talk="1"] { background: linear-gradient(165deg, rgba(38, 30, 84, .93), rgba(18, 14, 46, .96)); border-color: rgba(214, 200, 255, .28); }
+}
+.pt-panel[data-talk="1"] .pt-head-bar { background: rgba(255, 255, 255, .06); border-bottom-color: rgba(255, 255, 255, .1); }
+.pt-panel[data-talk="1"] .pt-head-bar b { color: #f4f1ff; }
+.pt-panel[data-talk="1"] .pt-status { color: #c3bbe6; }
+.pt-panel[data-talk="1"] .pt-icon { color: #d6cff2; }
+.pt-panel[data-talk="1"] .pt-icon:hover, .pt-panel[data-talk="1"] .pt-icon[aria-pressed="true"] { background: rgba(255, 255, 255, .12); color: #fff; }
+.pt-panel[data-talk="1"] .pt-talk-stage { background: radial-gradient(90% 55% at 50% 12%, rgba(236, 150, 240, .16), transparent 70%); }
+.pt-panel[data-talk="1"] .pt-talk-state { color: #e4def8; }
+.pt-panel[data-talk="1"] .pt-talk-stage .pt-foot-note { color: #b9b1dc; }
+.pt-panel .pt-talk-orb-disc { width: 112px; height: 112px; background: none; margin: 14px 0 6px; box-shadow: 0 0 0 calc(6px + var(--pt-lvl) * 20px) rgba(244, 170, 245, calc(.1 + var(--pt-lvl) * .26)); }
+.pt-panel .pt-talk-stage[data-live="1"] .pt-talk-caption { max-width: 46ch; width: fit-content; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: rgba(255, 255, 255, .1); color: #f6f3ff; text-align: left; text-shadow: none; }
+.pt-panel .pt-talk-stage[data-live="1"] .pt-talk-caption[data-who="you"] { border-radius: 18px 18px 6px 18px; background: rgba(139, 92, 246, .4); font-style: normal; }

@@ -85,31 +85,6 @@
 .ps-talk{min-height:56px;padding:0 24px;border-radius:999px;border:0;display:flex;align-items:center;gap:10px;font:600 16px Sora,Inter,sans-serif;color:#2a1100;background:linear-gradient(180deg,#ffd08a,#f2812c);box-shadow:0 0 0 6px rgba(255,154,60,.13),0 10px 30px rgba(242,129,44,.25)}
 .ps-talk.ps-on{color:#032019;background:linear-gradient(180deg,#8bf4e2,#36c3ab);box-shadow:0 0 0 6px rgba(79,227,200,.16),0 10px 30px rgba(54,195,171,.25)}
 .ps-talk:disabled{opacity:.5;cursor:not-allowed}
-@media(max-width:980px){
-  .ps-root{height:auto;min-height:100%}
-  .ps-main{grid-template-columns:minmax(0,1fr)}
-  .ps-stage{height:70vh;min-height:440px}
-  .ps-side{border-left:0;border-top:1px solid var(--ps-line)}
-  .ps-legend,.ps-sample{display:none}
-  .ps-ask{position:sticky;bottom:0}
-  .ps-talk span{display:none}
-  .ps-talk{padding:0 18px}
-}
-
-/* The same narrow layout by the room the dashboard actually has: in the app,
-   Protron's docked panel and the icon rail take ~420px, so a 1024px window left
-   the map ~220px beside the side panel (ProtronSunPage.tsx makes the container). */
-@container ps-page (max-width:980px){
-  .ps-root{height:auto;min-height:100%}
-  .ps-main{grid-template-columns:minmax(0,1fr)}
-  .ps-stage{height:70vh;min-height:440px}
-  .ps-side{border-left:0;border-top:1px solid var(--ps-line)}
-  .ps-legend,.ps-sample{display:none}
-  .ps-ask{position:sticky;bottom:0}
-  .ps-talk span{display:none}
-  .ps-talk{padding:0 18px}
-}
-
 /* ── live screen (positioned and scaled by the scene) ─────────────────── */
 .ps-live-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ps-live-host{position:absolute;left:0;top:0;transform-origin:0 0;z-index:2;will-change:transform;pointer-events:auto}
@@ -295,47 +270,8 @@ html[data-theme="dark"] .ps-root :is(img, video, iframe, canvas) { filter: none;
 .ps-full-body{position:relative;overflow:hidden;min-height:0}
 .ps-full-body iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#0d0b0a}
 .ps-full-own{height:100%;overflow:auto;padding:16px}
-/* narrow: the map on top, the drawer in the page below it (in the app at 1024, Protron's panel leaves ~600px) */
-@container ps-page (max-width:900px){
-  .ps-root{height:auto;min-height:100%}
-  .ps-main{display:grid}
-  .ps-stage{position:relative;inset:auto;height:68vh;min-height:440px}
-  .ps-side{position:static;width:auto;border-radius:0;border:0;border-top:1px solid var(--ps-line);box-shadow:none;top:auto;right:auto;bottom:auto}
-  .ps-panel-open .ps-zoom{right:14px}
-  .ps-tool-home span,.ps-panel-btn span{display:none}
-  .ps-tool,.ps-tools button.ps-tool{padding:0 11px}
-  .ps-find input{width:120px}
-  .ps-caption{width:calc(100% - 140px)}
-  .ps-crumb{max-width:100%}
-  .ps-top{flex-wrap:wrap}
-}
-@media(max-width:900px){
-  .ps-main{display:grid}
-  .ps-stage{position:relative;inset:auto;height:68vh;min-height:440px}
-  .ps-side{position:static;width:auto;border-radius:0;border:0;border-top:1px solid var(--ps-line);box-shadow:none}
-  .ps-tool-home span,.ps-panel-btn span{display:none}
-  .ps-find input{width:120px}
-  .ps-caption{width:calc(100% - 140px)}
-}
-@media(max-width:560px){
-  .ps-caption{display:none}
-  .ps-find input{width:96px}
-  .ps-full-title{display:none}
-}
-@container ps-page (max-width:900px){ .ps-keybox .ps-legend{display:grid} }
-@media(max-width:900px){ .ps-keybox .ps-legend{display:grid} }
-/* the drawer open: the caption centres on the map that is left, clear of the zoom buttons */
-.ps-panel-open .ps-caption{left:calc((100% - min(384px,40%) - 24px) / 2);width:min(560px,calc(100% - min(384px,40%) - 210px))}
-@container ps-page (max-width:900px){ .ps-panel-open .ps-caption{left:50%;width:calc(100% - 140px)} }
-@media(max-width:900px){ .ps-panel-open .ps-caption{left:50%;width:calc(100% - 140px)} }
 /* full size covers the drawer too (the stage's perspective makes it a stacking context of its own) */
 .ps-main>.ps-full{z-index:30}
-/* narrow: the end buttons stay on the first row; the crumb wraps inside the left group */
-@container ps-page (max-width:900px){ .ps-top{flex-wrap:nowrap} .ps-tools:not(.ps-tools-end){flex:1 1 auto} }
-@media(max-width:900px){ .ps-top{flex-wrap:nowrap} .ps-tools:not(.ps-tools-end){flex:1 1 auto} }
-/* narrow: full size is one screen tall at the top of the dashboard (the page below it scrolls) */
-@container ps-page (max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
-@media(max-width:900px){ .ps-main>.ps-full{bottom:auto;height:calc(100dvh - 140px);min-height:420px;scroll-margin-top:64px} }
 
 /* ── Protron at work in the windows (paneAgent.ts) ── */
 .ps-auto-dot{width:9px;height:9px;border-radius:50%;background:#6c8580;flex:none}
@@ -349,3 +285,74 @@ html[data-theme="dark"] .ps-root :is(img, video, iframe, canvas) { filter: none;
 .ps-pane-shield.ps-pane-protron .ps-btn{min-height:34px;padding:0 14px;font-size:12.5px;background:rgba(10,8,6,.9);border-color:rgba(255,154,60,.55);color:#ffd9c4}
 .ps-pane-ptr{z-index:4}
 .ps-pane-ptr span{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+
+/* ════ Layout v3 (owner, 2026-12-24): the map is the whole window ════
+   Fixed behind the app's top menu (z 100) and icon rail (z 90), which float over it. --ps-top is
+   where the page would have started (menu and any banner), --ps-foot a phone's tab bar; both are
+   measured in ProtronSunPage.tsx. The map's own controls start clear of them. */
+.ps-sky{position:fixed;inset:0;z-index:0;overflow:hidden;container:ps-page/inline-size;--ps-left:84px}
+html[data-ps-sky]{overflow:hidden}
+/* what is in the page around the map (a trial notice, a banner) stands over it; :where() so an element's own position wins */
+:where(html[data-ps-sky] .app-shell > *:not(.app-main), html[data-ps-sky] .app-main *:has(> .ps-sky) > *){position:relative;z-index:1}
+.ps-root{grid-template-rows:minmax(0,1fr)}
+.ps-main{position:absolute;inset:0}
+.ps-top{top:0;left:var(--ps-left);padding-top:calc(var(--ps-top,0px) + 10px)}
+.ps-side{top:calc(var(--ps-top,0px) + 62px);bottom:calc(var(--ps-foot,0px) + 14px)}
+.ps-sample{top:calc(var(--ps-top,0px) + 62px)}
+.ps-full{top:var(--ps-top,0px);left:calc(var(--ps-left) - 12px);bottom:var(--ps-foot,0px);border-radius:18px 0 0 0;overflow:hidden}
+.ps-zoom{bottom:calc(var(--ps-foot,0px) + 84px)}
+.ps-keybox{left:var(--ps-left);bottom:calc(var(--ps-foot,0px) + 24px)}
+
+/* the ask bar: one slim pill and the glass disc, floating */
+.ps-ask-wrap{position:absolute;left:0;right:0;bottom:0;z-index:12;display:flex;justify-content:center;padding:0 16px calc(var(--ps-foot,0px) + 18px);pointer-events:none}
+.ps-panel-open .ps-ask-wrap{right:calc(min(384px,40%) + 12px)}
+.ps-ask{pointer-events:auto;width:min(640px,calc(100% - 380px));padding:0;border:0;background:none;gap:16px}
+.ps-panel-open .ps-ask{width:min(640px,calc(100% - 250px))}
+.ps-ask form{min-height:48px;padding:3px 4px 3px 20px;background:rgba(9,24,25,.94);border:1px solid rgba(170,240,225,.2);box-shadow:0 14px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
+.ps-ask input{font-size:15px;min-height:40px}
+.ps-send{width:40px;height:40px;border-radius:50%}
+.ps-talk,.ps-talk.ps-on{min-height:0;padding:0;border-radius:18px;background:none;box-shadow:none;display:grid;justify-items:center;gap:6px;flex:none;color:#d9d3ee}
+.ps-talk small{font:500 11px/1 Inter,sans-serif;letter-spacing:.02em}
+
+/* the caption is a quiet pill above the bar; gone while a screen is open, which it would cover */
+.ps-caption{bottom:calc(var(--ps-foot,0px) + 116px)}
+.ps-panel-open .ps-caption{left:calc((100% - min(384px,40%) - 12px) / 2);width:min(560px,calc(100% - min(384px,40%) - 210px))}
+.ps-said{max-width:100%;margin:0;padding:6px 14px;border-radius:999px;background:rgba(6,18,18,.78);border:1px solid var(--ps-line);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none}
+.ps-caption-dim{opacity:0;visibility:hidden}
+.ps-caption-off{display:none}
+
+/* moving a workspace: four arrows round the one picked (Scene.placeMove sets the box) */
+.ps-move{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
+.ps-move button{position:absolute;pointer-events:auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(79,227,200,.55);background:rgba(8,24,25,.94);color:#c9fbf1;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.ps-move button:hover{background:rgba(22,60,56,.98)}
+.ps-move .ps-mv-up{left:calc(50% - 19px);top:-48px}.ps-move .ps-mv-down{left:calc(50% - 19px);bottom:-48px}
+.ps-move .ps-mv-left{top:calc(50% - 19px);left:-48px}.ps-move .ps-mv-right{top:calc(50% - 19px);right:-48px}
+.ps-move .ps-mv-home{left:calc(50% + 28px);bottom:-45px;width:auto;height:32px;padding:0 12px;border-radius:999px;font-size:12.5px;white-space:nowrap}
+
+/* a laptop: the bar sits between the Key button and the app's "Report a bug" pill, which has the right corner */
+@container ps-page (max-width:1240px){
+  .ps-ask-wrap{padding-left:152px;padding-right:264px}
+  .ps-panel-open .ps-ask-wrap{padding-right:16px}
+  .ps-ask,.ps-panel-open .ps-ask{width:min(640px,100%)}
+}
+/* narrow: the same map; the drawer is a sheet from the foot, the bar takes the width */
+@container ps-page (max-width:900px){
+  .ps-tool-home span,.ps-panel-btn span{display:none}
+  .ps-tool,.ps-tools button.ps-tool{padding:0 11px}
+  .ps-find input{width:120px}
+  .ps-crumb{max-width:100%}
+  .ps-tools:not(.ps-tools-end){flex:1 1 auto}
+  .ps-side{left:12px;width:auto;top:auto;height:min(46%,440px);z-index:14}
+  .ps-panel-open .ps-ask-wrap{right:0}
+  .ps-panel-open .ps-zoom,.ps-zoom{right:14px;bottom:calc(var(--ps-foot,0px) + 116px)}
+  .ps-keybox{bottom:calc(var(--ps-foot,0px) + 116px)}
+  .ps-ask-wrap{padding-left:var(--ps-left)}
+  .ps-caption,.ps-panel-open .ps-caption{display:none}
+}
+@container ps-page (max-width:760px){
+  .ps-ask-wrap{padding-left:12px;padding-right:12px}
+  .ps-keybox,.ps-top{left:12px}
+  .ps-full{left:0;border-radius:0}
+  .ps-find input{width:96px}
+  .ps-full-title{display:none}
+}

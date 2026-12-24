@@ -158,10 +158,9 @@ Results: `docs/audit/2026-12-14-protron-chrome-results.md` (branch `local/result
   to this browser's extension; Disconnect clears the green "Connected" note;
   a pairing the extension refused shows its words.
 - **Live voice in the app (J)**: a refused upgrade is a bare close 1006. The
-  page now asks `GET /api/live.php?…&check=1` (same checks, Sec-Fetch-Site
-  standing in for Origin) and shows the named reason — or that every check
-  passed, which points at something between browser and server. The real
-  cause on testing is still to be read from that message.
+  probe added here (`check=1`) passed every check and still could not say why.
+  Replaced on 2026-12-24 by a one-time ticket and a record of each attempt:
+  `protron.md`, "Talk live's line".
 
 ### Extension build & test
 

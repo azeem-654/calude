@@ -1038,41 +1038,38 @@ console.log('\nProblem fixes — /api/problem-fix.php: the owner decides, a sess
   check('No session, no reports', !none.ok && none.status === 401);
 }
 
-console.log('\nLive voice — /api/live.php is a same-site WebSocket for the session\'s own workspace');
+console.log('\nLive voice — /api/live.php opens on a one-time ticket for the session\'s own workspace');
 {
   const { request } = await import('node:http');
   /* A raw upgrade: Node's fetch will not send Upgrade, and the status is all that is checked. */
-  const upgrade = (q, headers) => new Promise(done => {
+  const upgrade = (q, headers = {}) => new Promise(done => {
     const r = request(`${BASE}/api/live.php${q}`, { headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', ...headers } });
     r.on('upgrade', (res, socket) => { socket.destroy(); done(res.statusCode); });
     r.on('response', res => { res.resume(); done(res.statusCode); });
     r.on('error', () => done(0));
     r.end();
   });
+  const live = (body, headers = {}) => fetch(`${BASE}/api/live.php`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close', ...headers }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
   d1rows('DELETE FROM crm_signup_attempts');
   const A = await signUp('la');
   const B = await signUp('lb');
-  const origin = new URL(BASE).origin;
-  const cookie = t => ({ Cookie: `pc_session=${t}` });
-  check('No session, no live voice', await upgrade(`?accountId=${A.acct}`, { Origin: origin }) === 401);
-  check('A page on another site cannot borrow the cookie', await upgrade(`?accountId=${A.acct}`, { Origin: 'https://evil.example', ...cookie(A.token) }) === 403);
-  check('…nor can a request with no Origin', await upgrade(`?accountId=${A.acct}`, cookie(A.token)) === 403);
-  check("B cannot open a live session in A's workspace", await upgrade(`?accountId=${A.acct}`, { Origin: origin, ...cookie(B.token) }) === 403);
-  check('A opens one in its own workspace', await upgrade(`?accountId=${A.acct}`, { Origin: origin, ...cookie(A.token) }) === 101);
-  const plain = await fetch(`${BASE}/api/live.php?accountId=${A.acct}`, { headers: { Connection: 'close' } });
+  check('No session, no ticket', (await live({ action: 'ticket', accountId: A.acct })).status === 401);
+  check("B gets no ticket for A's workspace", (await live({ action: 'ticket', token: B.token, accountId: A.acct })).status === 403);
+  check('A page on another site cannot borrow the cookie for one', (await live({ action: 'ticket', token: 'cookie', accountId: A.acct }, { Origin: 'https://evil.example', Cookie: `pc_session=${A.token}` })).status === 401);
+  check('…this site\'s own page can, on the cookie', !!(await live({ action: 'ticket', token: 'cookie', accountId: A.acct }, { Origin: new URL(BASE).origin, Cookie: `pc_session=${A.token}` })).ticket);
+  check('A session cookie alone opens no socket', await upgrade(`?accountId=${A.acct}`, { Origin: new URL(BASE).origin, Cookie: `pc_session=${A.token}` }) === 401);
+  check('A made-up ticket opens nothing', await upgrade(`?ticket=${'0'.repeat(32)}`) === 403);
+  const t = await live({ action: 'ticket', token: A.token, accountId: A.acct });
+  check('A gets a ticket for its own workspace, and it opens a socket', /^[0-9a-f]{32}$/.test(t.ticket ?? '') && await upgrade(`?ticket=${t.ticket}`) === 101, JSON.stringify(t));
+  check('…once', await upgrade(`?ticket=${t.ticket}`) === 403);
+  check('…and the ticket itself is not in the database', !d1rows('SELECT id FROM crm_live_attempts').some(r => r.id === t.ticket));
+  const old = await live({ action: 'ticket', token: A.token, accountId: A.acct });
+  d1rows("UPDATE crm_live_attempts SET created_at = '2020-01-01T00:00:00.000Z' WHERE opened_at = ''");
+  check('A ticket a minute old opens nothing', await upgrade(`?ticket=${old.ticket}`) === 403);
+  await live({ action: 'trouble', token: B.token, accountId: B.acct, ticket: t.ticket, said: 'forged' });
+  check("B cannot write on A's attempt", !d1rows('SELECT page_said FROM crm_live_attempts').some(r => r.page_said === 'forged'));
+  const plain = await fetch(`${BASE}/api/live.php`, { headers: { Connection: 'close' } });
   check('Without an upgrade it answers 426', plain.status === 426, String(plain.status));
-  /* ?check=1 (2026-12-14): after a refused upgrade the page asks why. It names the check that failed, and nothing more. */
-  const probe = (q, headers) => new Promise(done => {
-    const r = request(`${BASE}/api/live.php${q}&check=1`, { headers });
-    r.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { try { done(JSON.parse(b)); } catch { done({}); } }); });
-    r.on('error', () => done({}));
-    r.end();
-  });
-  const same = { 'Sec-Fetch-Site': 'same-origin' };
-  check('The live probe: no session is named as such', (await probe(`?accountId=${A.acct}`, same)).code === 'unauthorised');
-  check('…a page on another site is told only that it must come from this site', (await probe(`?accountId=${A.acct}`, { 'Sec-Fetch-Site': 'cross-site', ...cookie(A.token) })).code === 'origin');
-  check("…B probing A's workspace is told it is not B's", (await probe(`?accountId=${A.acct}`, { ...same, ...cookie(B.token) })).code === 'workspace');
-  check('…A in its own workspace: every check passes', (await probe(`?accountId=${A.acct}`, { ...same, ...cookie(A.token) })).success === true);
 }
 
 console.log('\nPublished websites and funnels — /s/<slug> (H3/H4)');

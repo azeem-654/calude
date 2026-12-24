@@ -55,7 +55,7 @@ import { MulawDown, MulawUp, b64ToBytes, bytesToB64, pcm16ToBytes } from '../lib
 import { check as allowanceCheck, record as allowanceRecord, refusalBody, roomFor } from '../lib/allowanceStore';
 import { aiBudget, aiRefund } from '../lib/ai';
 import { recordAiUse } from '../lib/aiUsage';
-import { callModels, modelsFor, whyNoModels, openLiveUpstream } from './live';
+import { callModels, modelsFor, noteTrouble, troubled, whyNoModels, openLiveUpstream } from './live';
 import { withinHours, type AgentConfig } from '../lib/agentBrain';
 import { recordEvent, rid, upsertPerson } from '../lib/engagement';
 import { checkCall, dialCall, liveKeys } from '../lib/callGate';
@@ -285,20 +285,8 @@ export async function bridge(twilio: WebSocket, env: Env, wait: (p: Promise<unkn
   twilio.addEventListener('close', () => { closed = true; clearTimeout(noStart); });
 }
 
-/* Which live models dropped a call or never got ready, and when: tried last for
-   a few hours, so the next caller does not find out again. */
+/* The list Google last gave, for when it cannot be asked again. */
 const LAST_MODELS = 'live_models_last';
-const TROUBLE = 'live_trouble', TROUBLE_MS = 6 * 3_600_000;
-async function troubled(env: Env): Promise<Set<string>> {
-  try {
-    const v = JSON.parse(await metaGet(env.DB, TROUBLE) ?? '{}') as Record<string, number>;
-    return new Set(Object.keys(v).filter(m => Date.now() - v[m] < TROUBLE_MS));
-  } catch { return new Set(); }
-}
-async function noteTrouble(env: Env, model: string): Promise<void> {
-  const was = await troubled(env);
-  await metaPut(env.DB, TROUBLE, JSON.stringify(Object.fromEntries([...was, model].slice(-20).map(m => [m, Date.now()])))).catch(() => {});
-}
 
 async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: () => boolean, shut: (why: string) => void, wait: (p: Promise<unknown>) => void): Promise<void> {
   const token = String(start.customParameters?.t ?? '');

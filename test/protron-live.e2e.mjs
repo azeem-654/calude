@@ -41,6 +41,13 @@ async function floatProtron(p) {
   }
 }
 
+/* A phone has no launcher (mobile.css): there Protron is opened by the app's own buttons, through this event. */
+async function openProtron(p, talk = false) {
+  if ((p.viewportSize()?.width ?? 0) <= 760) { await p.evaluate(t => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: t ? { talk: true } : {} })), talk); return; }
+  const b = talk ? p.getByRole('button', { name: 'Talk to Protron' }).first() : p.getByRole('button', { name: /Open Protron/ });
+  await b.click();
+}
+
 async function signedIn(width) {
   const ctx = await b.newContext({ viewport: { width, height: width === 390 ? 844 : 860 } });
   await ctx.addInitScript(([t, a, e]) => {
@@ -111,7 +118,7 @@ for (const width of [1280, 390]) {
   }
 
   /* Talk from the helmet. */
-  await p.getByRole('button', { name: 'Talk to Protron' }).first().click();
+  await openProtron(p, true);
   await panelOf(p).waitFor();
   await p.waitForTimeout(800);
   const talking = await panelOf(p).getAttribute('data-talk');
@@ -144,10 +151,10 @@ for (const width of [1280, 390]) {
 /* Another browser, the same person: the conversation is there. */
 {
   const { ctx, p, errs } = await signedIn(1280);
-  await p.goto(`${B}/`, { waitUntil: 'networkidle' });
+  await p.goto(`${B}/reports`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
   await floatProtron(p);
-  await p.getByRole('button', { name: /Open Protron/ }).click();
+  await openProtron(p);
   await panelOf(p).waitFor();
   await p.waitForTimeout(2500);
   const txt = await panelOf(p).innerText();

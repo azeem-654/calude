@@ -24,6 +24,7 @@ import { handleVoice, handleVoiceStatus, handleVoiceStream, handleVoiceWebhook }
 import { handleCallJourney, handleCallMeeting, handleServiceQuote } from './routes/callJourney';
 import { handleWebPhone } from './routes/webPhone';
 export { CallLine } from './lib/webPhone';
+export { LiveLine } from './lib/liveLine';
 import { runCallQueue } from './lib/callQueue';
 import { adoptTwilioBase } from './lib/voiceTwilio';
 import { adoptStripeBase } from './lib/payments/stripe';

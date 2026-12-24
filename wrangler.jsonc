@@ -218,8 +218,12 @@
       /* Web phones (worker/src/lib/webPhone.ts): the customer journey's calls
          carried to two web pages, for rehearsing without a phone company.
          Testing only: live has no binding, so it offers none. */
-      "durable_objects": { "bindings": [{ "name": "CALL_LINES", "class_name": "CallLine" }] },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLine"] }],
+      "durable_objects": { "bindings": [
+        { "name": "CALL_LINES", "class_name": "CallLine" },
+        // LiveLine (worker/src/lib/liveLine.ts): holds Talk live's socket, as CallLine holds a web phone's.
+        { "name": "LIVE_LINES", "class_name": "LiveLine" }
+      ] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLine"] }, { "tag": "v2", "new_sqlite_classes": ["LiveLine"] }],
 
       // Its own bucket and engine, never the live ones (scripts/video-bindings.mjs).
       "r2_buckets": [{ "binding": "VIDEO", "bucket_name": "crmpro-staging-video" }],

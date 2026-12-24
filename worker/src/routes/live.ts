@@ -2,7 +2,9 @@
  * Real-time speech-to-speech: the New business workspace wizard's interview,
  * and (since 2026-11-12) Protron's Talk mode on every screen.
  *
- * GET /api/live.php?accountId=…[&mode=assist]  (WebSocket upgrade)
+ * POST /api/live.php {action:'ticket', accountId, mode}  one-time ticket
+ * GET  /api/live.php?ticket=…                         (WebSocket upgrade)
+ * POST /api/live.php {action:'trouble', ticket, said}   what the page saw fail
  *
  * Two sets of instructions, both server-side: `intake` (the default) is the
  * wizard's short interview; `assist` is Protron the business manager, live
@@ -36,20 +38,29 @@
  * One AI request on the plan (aiBudget) when the session starts and one more
  * for every further two minutes it stays open; a refusal ends the session
  * with the reason. At most ten minutes a session. The model is chosen from
- * the key's own list (`bidiGenerateContent` in its methods, native audio
- * first) — never a hard-coded id. OpenRouter keys have no live audio: with
+ * the key's own list (`bidiGenerateContent` in its methods, newest first,
+ * `callModels`) — never a hard-coded id. OpenRouter keys have no live audio: with
  * only those, the socket says `no_live` and the page falls back to the
  * turn-by-turn voice it already had.
  *
  * ── Who may open one ──
  *
- * The session cookie (a WebSocket cannot carry the JSON token), the request's
- * Origin must be this site (cross-site WebSocket hijacking), and the
- * workspace is checked with `canAccess`.
+ * Whoever holds a ticket: 128 random bits, one use, one minute, for one
+ * workspace. The page asks for it with an ordinary signed-in request, where
+ * the session, the workspace (`canAccess`) and the testing site's lock are
+ * checked and a refusal comes back in words. The socket itself then needs no
+ * cookie and no Origin check: a foreign page cannot get a ticket.
+ *
+ * Until 2026-12-24 the socket carried the session cookie and was checked as
+ * it opened. A refused upgrade reaches the page as a bare close 1006, so when
+ * Talk live stopped working there was nothing to say why, and the probe added
+ * for it answered "every check passes". The web phone's socket, opened by a
+ * one-time link from the same browser on the same site, worked. Now both open
+ * the same way, and every attempt leaves a row (crm_live_attempts) saying how
+ * far it got.
  */
 import { fail, json } from '../lib/http';
-import { canAccess, userFromToken, type Env } from '../lib/db';
-import { cookieToken, sameOrigin } from '../lib/session';
+import { canAccess, metaGet, metaPut, nowIso, userFromToken, type Env } from '../lib/db';
 import { aiBase, aiBudget, aiRefund, googleHeaders, loadAiKey } from '../lib/ai';
 import { poolKeysFor } from '../lib/aiPool';
 import { isOpenRouterKey } from '../lib/openrouter';
@@ -140,7 +151,7 @@ export type LiveMode = 'intake' | 'assist';
 /* key → bidi-capable models (6 h per isolate). */
 const liveNames = new Map<string, { at: number; names: string[] }>();
 
-/** Models the key can hold a live session on: native audio first, newest first. */
+/** Models the key can hold a live session on. `callModels` decides the order they are tried in. */
 export function liveModels(models: { name?: string; supportedGenerationMethods?: string[] }[]): string[] {
   const names = models
     .filter(m => (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
@@ -151,16 +162,33 @@ export function liveModels(models: { name?: string; supportedGenerationMethods?:
 }
 
 /**
- * The order for a telephone call, which stands or falls on its tools: the
- * newest generation first (the first native-audio models close the line as they
- * call one), those made for something else last, and after them any that
- * failed a call lately. Pure: `npm run test:live`.
+ * The order to try them in, for a phone call and for Talk live, which both
+ * stand or fall on their tools: the newest generation first (the first
+ * native-audio models close the line as they call one), those made for
+ * something else last, and after them any that failed lately. `gemini-live-N`
+ * is Google's newer line of names and comes before `gemini-<version>-live`.
+ * Pure: `npm run test:live`.
  */
 export function callModels(names: string[], troubled: ReadonlySet<string> = new Set()): string[] {
-  const version = (n: string) => Number(/(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
-  const odd = (n: string) => (/translat|thinking|robot|music|transcri/i.test(n) ? 1 : 0);
+  const version = (n: string) => { /* not gemini-live-2.5-flash-preview, an old name written the same way round */ const own = /^gemini-live-(\d+(?:\.\d+)?)(?!.*flash)/.exec(n); return own ? 100 + Number(own[1]) : Number(/(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0); };
+  /* `duplex` answers only on Google's other live interface: here it would refuse. */
+  const odd = (n: string) => (/translat|thinking|robot|music|transcri|duplex/i.test(n) ? 1 : 0);
   const rank = (n: string) => (troubled.has(n) ? 2 : 0) + odd(n);
   return [...names].sort((a, b) => rank(a) - rank(b) || version(b) - version(a) || names.indexOf(a) - names.indexOf(b));
+}
+
+/* Which live models dropped a talk or never got ready, and when: tried last for
+   a few hours, so the next person does not find out again. Shared with calls. */
+const TROUBLE = 'live_trouble', TROUBLE_MS = 6 * 3_600_000;
+export async function troubled(env: Env): Promise<Set<string>> {
+  try {
+    const v = JSON.parse(await metaGet(env.DB, TROUBLE) ?? '{}') as Record<string, number>;
+    return new Set(Object.keys(v).filter(m => Date.now() - v[m] < TROUBLE_MS));
+  } catch { return new Set(); }
+}
+export async function noteTrouble(env: Env, model: string): Promise<void> {
+  const was = await troubled(env);
+  await metaPut(env.DB, TROUBLE, JSON.stringify(Object.fromEntries([...was, model].slice(-20).map(m => [m, Date.now()])))).catch(() => {});
 }
 
 /** Why the last list could not be read, in a word: said on a rehearsal's own page, never with a key or Google's text. */
@@ -216,7 +244,7 @@ async function openOnce(key: string, model: string, system: string, tools: unkno
     res = await fetch(`${base}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(key)}`, {
       headers: { Upgrade: 'websocket' },
     });
-  } catch (e) { return { error: String(e).slice(0, 200), keyFault: false }; }
+  } catch (e) { return { error: String(e).replace(/key=[^&\s"']+/g, 'key=…').slice(0, 200), keyFault: false }; }   // the address, and the key in it, can be in the words
   const ws = res.webSocket;
   if (!ws) return { error: `HTTP ${res.status}`, keyFault: res.status === 401 || res.status === 403 || res.status === 429 };
   ws.accept();
@@ -270,61 +298,144 @@ export function allowedFromClient(raw: string): string | null {
   return null;
 }
 
-/**
- * Why an upgrade would be refused, or null. One list of checks for the
- * upgrade itself and for `?check=1`.
- *
- * The probe exists because a refused WebSocket upgrade reaches the page as a
- * bare close 1006 with no status and no words (local test J, 2026-12-14:
- * "could not connect", every time, nothing to say which check). After such a
- * close, the page asks the same address with a plain same-origin GET and
- * `check=1`, and shows the named reason. A GET carries no Origin, so for the
- * probe the browser's own Sec-Fetch-Site stands in; the answer is only which
- * check failed — nothing a foreign page could use.
- */
-async function liveRefusal(req: Request, env: Env, probe: boolean): Promise<{ status: number; error: string; code: string } | { user: NonNullable<Awaited<ReturnType<typeof userFromToken>>>; accountId: string; mode: LiveMode }> {
-  /* A browser always sends Origin on a WebSocket; a foreign page must not borrow the cookie. */
-  const fromHere = probe ? (req.headers.get('Sec-Fetch-Site') === 'same-origin' || (!!req.headers.get('Origin') && sameOrigin(req))) : (!!req.headers.get('Origin') && sameOrigin(req));
-  if (!fromHere) return { status: 403, error: 'This connection must come from this site.', code: 'origin' };
-  const user = await userFromToken(env.DB, cookieToken(req));
-  if (!user) return { status: 401, error: 'Sign in again — this needs a current session.', code: 'unauthorised' };
-  const params = new URL(req.url).searchParams;
-  const accountId = (params.get('accountId') ?? '').trim();
-  /* Only the name of a mode crosses from the page; its instructions never do. */
-  const mode: LiveMode = params.get('mode') === 'assist' ? 'assist' : 'intake';
-  if (!accountId || !(await canAccess(env.DB, user, accountId))) return { status: 403, error: 'That workspace is not yours.', code: 'workspace' };
-  return { user, accountId, mode };
-}
+/* ── The ticket ── */
 
-export async function handleLive(req: Request, env: Env): Promise<Response> {
-  const upgrade = (req.headers.get('Upgrade') ?? '').toLowerCase() === 'websocket';
-  const probe = !upgrade && req.method === 'GET' && new URL(req.url).searchParams.get('check') === '1';
-  if (!upgrade && !probe) {
+const TICKET_MS = 60_000;
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map(x => x.toString(16).padStart(2, '0')).join('');
+const idOf = async (ticket: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticket)));
+export const isTicket = (t: string): boolean => /^[0-9a-f]{32}$/.test(t);
+
+export async function handleLive(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (req.method === 'POST') return askedByPage(req, env, ctx);
+  const ticket = new URL(req.url).searchParams.get('ticket') ?? '';
+  if ((req.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
     return fail('This address takes a live voice connection.', 426, { code: 'upgrade_required' });
   }
-  const r = await liveRefusal(req, env, probe);
-  if ('error' in r) {
-    console.log(`[live] ${probe ? 'probe' : 'upgrade'} refused: ${r.code}`);
-    return probe ? fail(r.error, 200, { code: r.code }) : fail(r.error, r.status, { code: r.code });
+  if (!isTicket(ticket)) return fail('This live voice connection needs a ticket. Reload the page and press Talk live again.', 401, { code: 'ticket' });
+  /* One use: the row that is stamped is the one that opens. */
+  const row = await env.DB.prepare(
+    "UPDATE crm_live_attempts SET opened_at = ? WHERE id = ? AND opened_at = '' AND created_at > ? RETURNING id, account_id, mode, via",
+  ).bind(nowIso(), await idOf(ticket), new Date(Date.now() - TICKET_MS).toISOString()).first<{ id: string; account_id: string; mode: string; via: string }>();
+  if (!row) return fail('That ticket has been used or is too old. Press Talk live again.', 403, { code: 'ticket' });
+  const mode: LiveMode = row.mode === 'assist' ? 'assist' : 'intake';
+  if (row.via === 'line' && env.LIVE_LINES) {
+    /* Western Europe, as the web phones ask: a country Google serves its AI to (lib/webLine.ts). */
+    const line = env.LIVE_LINES.get(env.LIVE_LINES.idFromName(row.id), { locationHint: 'weur' });
+    return (line as unknown as { fetch(u: string, i: RequestInit): Promise<Response> }).fetch('https://line/', {
+      headers: { Upgrade: 'websocket', 'X-Live-Id': row.id, 'X-Live-Account': row.account_id, 'X-Live-Mode': mode },
+    });
   }
-  if (probe) return json({ success: true, message: 'Every check for a live voice connection passes.' });
-  const { accountId, mode } = r;
+  return serveLive(env, { id: row.id, accountId: row.account_id, mode }, p => ctx.waitUntil(p));
+}
 
+async function askedByPage(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const d = await req.json().catch(() => ({})) as { action?: string; token?: string; accountId?: string; mode?: string; direct?: boolean; ticket?: string; said?: string };
+  const user = await userFromToken(env.DB, d.token);
+  if (!user) return fail('Sign in again — this needs a current session.', 401, { code: 'unauthorised' });
+  const accountId = String(d.accountId ?? '').trim();
+  if (!accountId || !(await canAccess(env.DB, user, accountId))) return fail('That workspace is not yours.', 403, { code: 'workspace' });
+
+  if (d.action === 'trouble') {
+    /* What the page saw, kept beside how far the server saw it get. The page's words are stored as text and shown to nobody but the owner. */
+    const ticket = String(d.ticket ?? '');
+    if (isTicket(ticket)) {
+      await env.DB.prepare('UPDATE crm_live_attempts SET page_said = ? WHERE id = ? AND account_id = ?')
+        .bind(String(d.said ?? '').slice(0, 200), await idOf(ticket), accountId).run();
+    }
+    return json({ success: true });
+  }
+  if (d.action !== 'ticket') return fail('Unknown action.');
+
+  const ticket = hex(crypto.getRandomValues(new Uint8Array(16)));
+  /* `direct`: the page's second try, past the line, in case the line is what failed. Only the name of a mode crosses from the page; its instructions never do. */
+  const via = env.LIVE_LINES && d.direct !== true ? 'line' : 'worker';
+  await env.DB.prepare('INSERT INTO crm_live_attempts (id, account_id, mode, via, created_at) VALUES (?,?,?,?,?)')
+    .bind(await idOf(ticket), accountId, d.mode === 'assist' ? 'assist' : 'intake', via, nowIso()).run();
+  ctx.waitUntil(env.DB.prepare('DELETE FROM crm_live_attempts WHERE created_at < ?').bind(new Date(Date.now() - 30 * 86_400_000).toISOString()).run().catch(() => undefined));
+  return json({ success: true, ticket, via });
+}
+
+/* ── The session ── */
+
+export interface LiveOpen { id: string; accountId: string; mode: LiveMode }
+
+/** Answers the upgrade and runs the talk behind it: in the Worker, or in a LiveLine (lib/liveLine.ts). */
+export function serveLive(env: Env, o: LiveOpen, wait: (p: Promise<unknown>) => void): Response {
   const pair = new WebSocketPair();
   const [client, server] = [pair[0], pair[1]];
   server.accept();
-  void run(server, env, accountId, mode);
+  wait(run(server, env, o, wait).catch(e => {
+    console.log(`[live] ${String(e)}`);
+    try { say(server, { error: 'Live voice stopped because of a fault on our side. Press Talk live again.', code: 'fault' }); server.close(1011, 'fault'); } catch { /* closed */ }
+    return stamp(env, o.id, 'ended_at', `fault: ${String(e)}`);
+  }));
   return new Response(null, { status: 101, webSocket: client });
+}
+
+/** How far an attempt got. Never throws: a record that cannot be written must not end a talk. */
+async function stamp(env: Env, id: string, col: 'ready_at' | 'ended_at', word: string): Promise<void> {
+  await env.DB.prepare(`UPDATE crm_live_attempts SET ${col} = ?, ${col === 'ready_at' ? 'model' : 'why'} = ? WHERE id = ? AND ${col} = ''`)
+    .bind(nowIso(), word.slice(0, 200), id).run().catch(() => undefined);
 }
 
 function say(ws: WebSocket, body: Record<string, unknown>) {
   try { ws.send(JSON.stringify({ pc: body })); } catch { /* closed */ }
 }
 
-async function run(browser: WebSocket, env: Env, accountId: string, mode: LiveMode): Promise<void> {
-  const end = (code: string, message: string) => {
+interface Choice { key: string; model: string }
+
+/**
+ * The first of `choices` that gets ready. Started one after another, a second
+ * and a half apart: a model that never answers costs that long, not its own
+ * twelve-second timeout. A limit is that model's on that key; a refused key
+ * is passed over from then on.
+ */
+export async function firstReady(choices: Choice[], open: (c: Choice) => Promise<{ ws: WebSocket } | { error: string; keyFault: boolean }>, on: { gone: () => boolean; failed: (c: Choice, error: string, limit: boolean) => void }, gapMs = 1_500): Promise<{ ws: WebSocket; choice: Choice } | null> {
+  return new Promise(resolve => {
+    const spent = new Set<string>();
+    let i = 0, opening = 0, done = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const next = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (done) return;
+      while (i < choices.length && spent.has(choices[i].key)) i++;
+      if (on.gone() || i >= choices.length) { if (!opening) { done = true; resolve(null); } return; }
+      const c = choices[i++];
+      opening++;
+      timer = setTimeout(next, gapMs);
+      void open(c).catch(e => ({ error: String(e), keyFault: false })).then(r => {
+        opening--;
+        if ('ws' in r) {
+          if (done) { try { r.ws.close(1000, 'not needed'); } catch { /* gone */ } return; }
+          done = true;
+          if (timer) clearTimeout(timer);
+          resolve({ ws: r.ws, choice: c });
+          return;
+        }
+        const limit = /quota|exhaust|429|rate limit/i.test(r.error);
+        if (r.keyFault && !limit) spent.add(c.key);
+        on.failed(c, r.error, limit);
+        next();
+      });
+    };
+    next();
+  });
+}
+
+async function run(browser: WebSocket, env: Env, o: LiveOpen, wait: (p: Promise<unknown>) => void): Promise<void> {
+  const { accountId, mode } = o;
+  let over: () => void = () => undefined;
+  /* Settles when the talk is over: the object holding the line stays for as long as somebody is on it. */
+  const finished = new Promise<void>(done => { over = done; });
+  /* The first reason is the reason: closing one side makes the other close too. */
+  let written = false;
+  const ended = (why: string) => { if (!written) { written = true; wait(stamp(env, o.id, 'ended_at', why)); } };
+  const end = (code: string, message: string, why = code) => {
+    ended(why);
     say(browser, { error: message, code });
     try { browser.close(1000, code); } catch { /* closed */ }
+    over();
   };
 
   /* The page's first frames (audio, the opening turn) arrive while the
@@ -338,7 +449,14 @@ async function run(browser: WebSocket, env: Env, accountId: string, mode: LiveMo
     if (upstream) { try { upstream.send(ok); } catch { /* closing */ } }
     else if (queued.length < 200) queued.push(ok);
   });
-  browser.addEventListener('close', () => { closed = true; try { upstream?.close(1000, 'browser left'); } catch { /* gone */ } });
+  browser.addEventListener('close', () => {
+    ended(upstream ? 'page left' : 'page left before Google was ready');
+    closed = true;
+    try { upstream?.close(1000, 'browser left'); } catch { /* gone */ }
+    /* A close has to be answered. Left unanswered, the page reads a talk it ended itself as cut off (1006) and the runtime reports this Worker as hung. */
+    try { browser.close(1000, 'bye'); } catch { /* already closed both ways */ }
+    over();
+  });
 
   const refused = await aiBudget(env, accountId);
   if (refused) return end('ai_budget', refused);
@@ -346,34 +464,36 @@ async function run(browser: WebSocket, env: Env, accountId: string, mode: LiveMo
   const keys = first ? poolKeysFor(first).filter(k => !isOpenRouterKey(k)) : [];
   if (!keys.length) {
     if (first) await aiRefund(env, accountId);
-    return end('no_live', first ? 'Live voice needs a Google AI key, and this install only has OpenRouter. Type your answers instead.' : 'The AI is not available on this install right now.');
+    return end('no_live', first ? 'Live voice needs a Google AI key, and this install only has OpenRouter. Type your answers instead.' : 'The AI is not available on this install right now.', first ? 'only an OpenRouter key' : 'no AI key');
   }
 
+  const bad = await troubled(env);
+  const lists = await Promise.all(keys.slice(0, 4).map(async key => callModels(await modelsFor(key), bad).slice(0, 4).map(model => ({ key, model }))));
   let lastError = '';
-  for (const key of keys.slice(0, 4)) {
-    const models = await modelsFor(key);
-    for (const model of models.slice(0, 3)) {
-      if (closed) return;
-      const r = await openUpstream(key, model, mode);
-      if ('ws' in r) {
-        upstream = r.ws;
-        await recordAiUse({ provider: 'gemini', key, model, module: 'protron-live', accountId, ok: true, status: 200 });
-        break;
-      }
-      lastError = r.error;
-      await recordAiUse({ provider: 'gemini', key, model, module: 'protron-live', accountId, ok: false, status: r.keyFault ? 429 : 500 });
-      if (r.keyFault) break;
-    }
-    if (upstream) break;
-  }
-  if (!upstream) {
+  const got = await firstReady(lists.flat(), c => openUpstream(c.key, c.model, mode), {
+    gone: () => closed,
+    failed: (c, error, limit) => {
+      lastError = `${c.model}: ${error}`;
+      console.log(`[live] no session on ${lastError}`);
+      if (!limit) wait(noteTrouble(env, c.model));
+      wait(recordAiUse({ provider: 'gemini', key: c.key, model: c.model, module: 'protron-live', accountId, ok: false, status: limit ? 429 : 500 }));
+    },
+  });
+  if (closed) {
+    try { got?.ws.close(1000, 'browser left'); } catch { /* gone */ }
     await aiRefund(env, accountId);
-    console.log(`[live] no live session: ${lastError}`);
-    return end('no_live', 'Live voice is not available right now. Type your answers instead, or try again in a minute.');
+    return;
   }
-  if (closed) { try { upstream.close(1000, 'browser left'); } catch { /* gone */ } return; }
+  if (!got) {
+    await aiRefund(env, accountId);
+    const why = lastError || `no live model: ${whyNoModels() || 'empty list'}`;
+    return end('no_live', 'Live voice is not available right now. Type your answers instead, or try again in a minute.', why);
+  }
+  const up = got.ws;
+  upstream = up;
+  wait(recordAiUse({ provider: 'gemini', key: got.choice.key, model: got.choice.model, module: 'protron-live', accountId, ok: true, status: 200 }));
+  wait(stamp(env, o.id, 'ready_at', got.choice.model));
 
-  const up = upstream;
   say(browser, { ready: true, maxMs: MAX_SESSION_MS });
   for (const q of queued.splice(0)) { try { up.send(q); } catch { /* closing */ } }
 
@@ -381,11 +501,14 @@ async function run(browser: WebSocket, env: Env, accountId: string, mode: LiveMo
     const t = text(ev.data);
     if (t) { try { browser.send(t); } catch { /* closed */ } }
   });
+  const readyAt = Date.now();
   up.addEventListener('close', ev => {
     if (closed) return;
     clearInterval(meter);
     clearTimeout(cap);
-    end('upstream_closed', ev.code === 1000 ? 'The live conversation ended.' : `The live voice stopped (${ev.reason || ev.code}).`.slice(0, 200));
+    /* Dropped by the model within a minute: tried last for a while, so "reconnecting" finds another. */
+    if (ev.code !== 1000 && Date.now() - readyAt < 60_000) wait(noteTrouble(env, got.choice.model));
+    end('upstream_closed', ev.code === 1000 ? 'The live conversation ended.' : `The live voice stopped (${ev.reason || ev.code}).`.slice(0, 200), `Google closed ${ev.code} ${ev.reason}`);
   });
 
   /* Metered as it goes: one request per further two minutes. */
@@ -405,4 +528,5 @@ async function run(browser: WebSocket, env: Env, accountId: string, mode: LiveMo
     end('time', 'Live conversations last up to ten minutes — press Talk live to carry on.');
   }, MAX_SESSION_MS);
   browser.addEventListener('close', () => { clearInterval(meter); clearTimeout(cap); });
+  await finished;
 }

@@ -6,7 +6,9 @@
  * mode `assist`) — the owner asked for both to be the same bot. The
  * session runs through /api/live.php (worker/src/routes/live.ts), which holds
  * the key, the model and the instructions; this file only moves audio and
- * reports what happened:
+ * reports what happened. The socket opens on a one-time ticket asked for with
+ * an ordinary signed-in request, so a refusal is said in words, and it is
+ * tried twice, by two ways, before the page is told it could not connect:
  *
  *   mic → AudioWorklet (public/live-mic-worklet.js, 16 kHz PCM) → socket
  *   socket → 24 kHz PCM chunks scheduled back to back → speakers
@@ -85,6 +87,7 @@ export class LiveVoice {
   private youText = '';
   private botText = '';
   private stopped = false;
+  private ready = false;
   private h: LiveHandlers;
 
   constructor(h: LiveHandlers) { this.h = h; }
@@ -95,6 +98,7 @@ export class LiveVoice {
    */
   async start(context: string, mode: 'intake' | 'assist' = 'intake'): Promise<void> {
     this.stopped = false;
+    this.ready = false;
     this.h.onState('connecting');
     const accountId = getActiveAccountId();
     if (!accountId) { this.h.onState('error', 'No workspace is active yet.'); return; }
@@ -128,21 +132,65 @@ export class LiveVoice {
     sink.gain.value = 0;
     node.connect(sink).connect(this.micCtx.destination);
 
-    const host = API_BASE ? new URL(API_BASE).host : location.host;
-    const secure = API_BASE ? API_BASE.startsWith('https') : location.protocol === 'https:';
-    const query = `accountId=${encodeURIComponent(accountId)}${mode === 'assist' ? '&mode=assist' : ''}`;
-    const ws = new WebSocket(`${secure ? 'wss' : 'ws'}://${host}/api/live.php?${query}`);
-    this.ws = ws;
-    let ready = false, opened = false;
-
     node.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
-      if (!ready || ws.readyState !== WebSocket.OPEN) return;
+      const ws = this.ws;
+      if (!this.ready || !ws || ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(ev.data.pcm), mimeType: 'audio/pcm;rate=16000' } } }));
       if (!this.playing.size && ev.data.level > 0.06) this.h.onActivity?.('you', ev.data.level);
     };
+    this.meter();
+    await this.connect(accountId, mode, context, false);
+  }
+
+  /** One signed-in request to the live route; the answer's own words, or why there was none. */
+  private async ask(body: Record<string, unknown>): Promise<{ success?: boolean; error?: string; ticket?: string }> {
+    try {
+      const r = await fetch(`${API_BASE}/api/live.php`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: API_BASE ? 'include' : 'same-origin',
+        body: JSON.stringify({ token: 'cookie', ...body }), signal: AbortSignal.timeout(15_000),
+      });
+      if (!(r.headers.get('Content-Type') ?? '').includes('json')) return { error: r.status === 401 ? 'this site\'s lock wants you to sign in again. Reload the page' : `the server answered ${r.status}` };
+      return await r.json() as { success?: boolean; error?: string; ticket?: string };
+    } catch { return { error: 'the server could not be reached. Check your connection' }; }
+  }
+
+  /**
+   * A ticket, then the socket. A socket that never opens says nothing about
+   * why (close 1006), so the server is told what was seen, and the talk is
+   * tried once more past the line that failed (`direct`).
+   */
+  private async connect(accountId: string, mode: 'intake' | 'assist', context: string, direct: boolean): Promise<void> {
+    const failed = (reason: string) => {
+      if (this.stopped) return;
+      this.h.onState('error', `The live voice could not connect: ${reason.replace(/\.$/, '')}. Type your answers instead, or try again.`, 'connect');
+      this.stop(true);
+    };
+    const t = await this.ask({ action: 'ticket', accountId, mode, direct });
+    if (this.stopped) return;
+    if (!t.success || !t.ticket) { failed(t.error ?? 'the server refused it'); return; }
+
+    const host = API_BASE ? new URL(API_BASE).host : location.host;
+    const secure = API_BASE ? API_BASE.startsWith('https') : location.protocol === 'https:';
+    const ws = new WebSocket(`${secure ? 'wss' : 'ws'}://${host}/api/live.php?ticket=${t.ticket}`);
+    this.ws = ws;
+    let opened = false, over = false;
+    const lost = (said: string) => {
+      if (over || this.stopped) return;
+      over = true;
+      clearTimeout(slow);
+      if (this.ws === ws) this.ws = null;
+      try { ws.close(); } catch { /* closed */ }
+      void this.ask({ action: 'trouble', accountId, ticket: t.ticket, said });
+      if (!direct) { void this.connect(accountId, mode, context, true); return; }
+      failed(opened ? 'the voice service did not answer in time' : 'the connection was closed twice before it opened. A VPN, a firewall or a browser extension can do that');
+    };
+    /* Neither open nor ready: a socket can hang without ever closing. */
+    let slow = setTimeout(() => lost('not open after 10 s'), 10_000);
 
     ws.onopen = () => {
       opened = true;
+      clearTimeout(slow);
+      slow = setTimeout(() => lost('open, but not ready after 25 s'), 25_000);
       ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: context }] }], turnComplete: true } }));
     };
     ws.onmessage = async ev => {
@@ -150,8 +198,8 @@ export class LiveVoice {
       let m: LiveMessage;
       try { m = JSON.parse(raw) as LiveMessage; } catch { return; }
       if (m.pc) {
-        if (m.pc.ready) { ready = true; this.h.onState('live'); }
-        if (m.pc.error) { this.h.onState(m.pc.code === 'time' || m.pc.code === 'upstream_closed' ? 'ended' : 'error', String(m.pc.error), String(m.pc.code ?? '')); this.stop(true); }
+        if (m.pc.ready) { clearTimeout(slow); this.ready = true; this.h.onState('live'); }
+        if (m.pc.error) { over = true; clearTimeout(slow); this.h.onState(m.pc.code === 'time' || m.pc.code === 'upstream_closed' ? 'ended' : 'error', String(m.pc.error), String(m.pc.code ?? '')); this.stop(true); }
         return;
       }
       const sc = m.serverContent;
@@ -193,31 +241,13 @@ export class LiveVoice {
       }
       if (m.goAway) this.h.onState('ended', 'The live conversation is ending — press Talk live to carry on.');
     };
-    /* Refused before it opened (close 1006, no words): ask the same address why — routes/live.ts `check=1` runs the upgrade's own checks. */
-    const why = async (): Promise<string> => {
-      try {
-        const r = await fetch(`${API_BASE}/api/live.php?${query}&check=1`, { credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store' });
-        if (r.status === 401 && !(r.headers.get('Content-Type') ?? '').includes('json')) return 'the testing site\'s lock refused it — open the site again and sign in to the lock';
-        const d = await r.json() as { success?: boolean; error?: string };
-        if (!d.success) return String(d.error ?? 'the server refused it').replace(/\.$/, '');
-        return 'every check on our side passes, so something between this browser and our server closed it (a proxy, a firewall or a browser extension)';
-      } catch { return 'the server could not be reached'; }
-    };
-    ws.onerror = () => { if (opened && !ready) this.h.onState('error', 'The live voice could not connect. Type your answers instead, or try again.', 'connect'); };
-    ws.onclose = () => {
-      if (this.stopped) return;
-      if (!opened) {
-        void why().then(reason => {
-          if (this.stopped) return;
-          this.h.onState('error', `The live voice could not connect: ${reason}. Type your answers instead, or try again.`, 'connect');
-          this.stop(true);
-        });
-        return;
-      }
-      this.h.onState(ready ? 'ended' : 'error', ready ? 'The live conversation ended.' : 'The live voice could not connect.');
+    ws.onclose = ev => {
+      if (over || this.stopped) return;
+      if (!this.ready) { lost(`closed ${ev.code} ${opened ? 'before it was ready' : 'before it opened'}`); return; }
+      over = true;
+      this.h.onState('ended', 'The live conversation ended.');
       this.stop(true);
     };
-    this.meter();
   }
 
   /** A typed line while the session is open — sent as the customer's turn. */

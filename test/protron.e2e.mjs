@@ -24,16 +24,26 @@ async function floatProtron(p) {
     await p.waitForTimeout(300);
   }
 }
+
+/* A phone has no launcher (mobile.css): there Protron is opened by the app's own buttons, through this event. */
+async function openProtron(p, talk = false) {
+  if ((p.viewportSize()?.width ?? 0) <= 760) { await p.evaluate(t => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: t ? { talk: true } : {} })), talk); return; }
+  const b = talk ? p.getByRole('button', { name: 'Talk to Protron' }).first() : p.getByRole('button', { name: /Open Protron/ });
+  await b.click();
+}
 if (!/localhost|127\.0\.0\.1/.test(B)) throw new Error('Local only: this clears sign-up limits.');
 const SHOTS = process.env.SHOTS ?? '';
 for (let i = 0; i < 40; i++) { try { const r = await fetch(`${B}/login`); if (r.ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 const tag = Date.now().toString(36);
-const email = `pt${tag}@test.dev`, password = 'Sup3rSecret!23';
-
+const password = 'Sup3rSecret!23';
 execSync('npx wrangler d1 execute crmpro --local --command "DELETE FROM crm_signup_attempts"', { stdio: 'ignore' });
-const reg = await (await fetch(`${B}/api/auth.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'register', email, password, name: 'Tester', businessName: 'Lone Star Roofing' }) })).json();
-console.log('register', reg.success ?? reg.error);
-const token = reg.token, acct = reg.user.accountId;
+/* An account each: a conversation follows its account to every browser, and each width here expects a fresh one. */
+async function account(width) {
+  const email = `pt${tag}${width}@test.dev`;
+  const reg = await (await fetch(`${B}/api/auth.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'register', email, password, name: 'Tester', businessName: 'Lone Star Roofing' }) })).json();
+  console.log('register', reg.success ?? reg.error);
+  return [reg.token, reg.user.accountId, email];
+}
 
 const b = await pw.chromium.launch();
 const out = [];
@@ -45,18 +55,19 @@ for (const width of [390, 1280]) {
       localStorage.setItem('crm_active_account', a);
       localStorage.setItem('crm_subaccounts', JSON.stringify([{ id: a, name: 'Lone Star Roofing', plan: 'agency', status: 'active', price: 0 }]));
     }
-  }, [token, acct, email]);
+  }, await account(width));
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 180)));
-  await p.goto(`${B}/`, { waitUntil: 'networkidle' });
+  /* The classic dashboard: `/` is Protron's sun, where Protron has no launcher (test/protronSun.e2e.mjs). */
+  await p.goto(`${B}/reports`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(1500);
   const overflow = () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await floatProtron(p);
   const orb = p.getByRole('button', { name: /Open Protron/ });
   out.push(`${width}: launcher visible=${await orb.isVisible()} overflow=${await overflow()}`);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/dash-${width}.png` });
-  await orb.click();
+  await openProtron(p);
   const panel = p.getByRole('dialog', { name: /Protron, your AI Live Business Manager/ });
   await panel.waitFor({ timeout: 10000 });
   const txt = await panel.innerText();
@@ -82,7 +93,7 @@ for (const width of [390, 1280]) {
   await p.waitForTimeout(2500);
   const kept = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('pc_protron_chat') && !/_(at|dirty)$/.test(k)).map(k => JSON.parse(localStorage.getItem(k)).length));
   out.push(`${width}: after reload, conversation turns kept=${kept}`);
-  await p.getByRole('button', { name: /Open Protron/ }).click();
+  await openProtron(p);
   const panel2 = p.getByRole('dialog', { name: /Protron, your AI Live Business Manager/ });
   await panel2.waitFor();
   await p.waitForTimeout(600);
@@ -144,7 +155,8 @@ const want = [
 ];
 let failed = 0;
 for (const w of [390, 1280]) for (const re of want) {
-  const hit = out.some(l => l.startsWith(`${w}:`) && re.test(l));
+  /* a phone has no launcher (mobile.css) */
+  const hit = out.some(l => l.startsWith(`${w}:`) && (re.test(l) || (w === 390 && /launcher visible=false overflow=0/.test(l) && re.source.startsWith('launcher'))));
   if (!hit) failed++;
   console.log(`${hit ? 'PASS' : 'FAIL'}  ${w}px ${re}`);
 }

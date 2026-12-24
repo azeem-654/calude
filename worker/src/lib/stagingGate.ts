@@ -102,6 +102,10 @@ export async function stagingGate(req: Request, env: Env, url: URL): Promise<{ s
      rate-limited, and show that one customer's calls or quotation
      (routes/webPhone.ts, routes/callJourney.ts handleServiceQuote). */
   if (url.pathname === '/api/web-phone.php' || url.pathname === '/api/service-quote.php') return { setCookie: null };
+  /* Talk live's socket (routes/live.ts): it opens only on a one-time ticket, and
+     the ticket was given to a signed-in page already past this lock. A refusal
+     here would reach the page as a close with no words. */
+  if (url.pathname === '/api/live.php' && (req.headers.get('Upgrade') ?? '').toLowerCase() === 'websocket' && /^[0-9a-f]{32}$/.test(url.searchParams.get('ticket') ?? '')) return { setCookie: null };
   /* Protron for Chrome (routes/extension.ts): the extension cannot carry the
      lock's cookie, and every call there needs a device token (or, for
      pair_finish — sent with X-PC-Extension: 1 — a one-time code a tester

@@ -145,7 +145,11 @@ export type SceneEvent =
   | { type: 'live'; workspaceId: string; itemId: string }
   | { type: 'liveClosed'; itemId: string }
   /** The live view the customer is working in now (opened, clicked or dragged last): "this" for Protron. */
-  | { type: 'liveFocus'; itemId: string | null };
+  | { type: 'liveFocus'; itemId: string | null }
+  /** The workspace the move arrows are around, and whether it has been moved from its own place. */
+  | { type: 'pick'; workspaceId: string | null; name: string; moved: boolean }
+  /** Workspaces were moved: where each one put by hand now is (scene/Scene.ts Places). */
+  | { type: 'moved'; places: Record<string, { x: number; y: number }> };
 
 /** What Protron (live voice, typed commands, the demo) asks the map to do. */
 export type SunCommand =

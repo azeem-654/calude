@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LiveState, Network, SceneEvent, SunCommand } from './types';
 import { SUN_EVENT } from './types';
-import { CORE_PX, ProtronScene } from './scene/Scene';
+import { CORE_PX, ProtronScene, type Places } from './scene/Scene';
 import { liveSize, screensOf } from './scene/liveSize';
 import LiveScreen, { FullScreen, type ScreenCtx } from './LiveScreen';
 import DetailPanel, { Glyph, type PanelFocus } from './DetailPanel';
@@ -52,17 +52,23 @@ export interface ProtronSunDashboardProps {
   onLiveChange?: (live: { workspaceId: string; itemId: string } | null) => void;
   /** Protron's orb at the centre: the app passes its own moving orb (OrbAvatar), laid out at CORE_PX. */
   coreOrb?: ReactNode;
+  /** Where to keep the places workspaces are moved to, in this browser (one per account). Unset, they last for the visit. */
+  placesKey?: string;
   /** Draws a live screen itself (the preview's stand-ins); undefined uses the real embedded page. */
   renderScreen?: (ctx: ScreenCtx) => ReactNode | undefined;
 }
 
-export default function ProtronSunDashboard({ adapter, talking, caption, activity, card, tools, version = 0, network, onLiveChange, coreOrb, renderScreen }: ProtronSunDashboardProps) {
+export default function ProtronSunDashboard({ adapter, talking, caption, activity, card, tools, version = 0, network, onLiveChange, coreOrb, placesKey, renderScreen }: ProtronSunDashboardProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ProtronScene | null>(null);
   const [net, setNet] = useState<Network | null>(network ?? null);
   const [error, setError] = useState('');
   const layer = useRef<HTMLDivElement>(null);
   const coreEl = useRef<HTMLDivElement>(null);
+  const moveEl = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLDivElement>(null);
+  /* the workspace the move arrows are around */
+  const [pick, setPick] = useState<{ name: string; moved: boolean } | null>(null);
   /* The details drawer floats over the map's right edge. Closed to begin with, so the map has the
      whole stage; it opens when you pick a service, a workspace or a piece of work. */
   const [panel, setPanel] = useState(false);
@@ -120,13 +126,15 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
       /* a piece of work opens its own window with its own numbers: the drawer stays as it was, so the window gets the room */
       else if (e.type === 'selectItem') setFocus({ kind: 'item', workspaceId: e.workspaceId, serviceId: e.serviceId, itemId: e.itemId });
       else if (e.type === 'hover') setHover(e.label);
+      else if (e.type === 'pick') setPick(e.workspaceId ? { name: e.name, moved: e.moved } : null);
+      else if (e.type === 'moved' && placesKey) { try { localStorage.setItem(placesKey, JSON.stringify(e.places)); } catch { /* private window: for this visit only */ } }
     };
     let s: ProtronScene;
-    try { s = new ProtronScene(canvas.current, { onEvent, reducedMotion: calm, liveLayer: layer.current, coreEl: coreEl.current }); }
+    try { s = new ProtronScene(canvas.current, { onEvent, reducedMotion: calm, liveLayer: layer.current, coreEl: coreEl.current, moveEl: moveEl.current, places: savedPlaces(placesKey) }); }
     catch { setError('This browser cannot draw the map. Reports still show everything.'); return; }
     scene.current = s;
     return () => { s.destroy(); scene.current = null; };
-  }, [calm]);
+  }, [calm, placesKey]);
 
   /* the data */
   useEffect(() => {
@@ -171,7 +179,11 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
     /* Escape with nothing focused (after a toolbar press, or the mouse left a
        view): the canvas only hears keys while it has focus. */
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.defaultPrevented) return;
+      /* an arrow key moves the workspace pointed at, whether the map, an arrow button or nothing has the focus */
+      const on = document.activeElement;
+      if (e.key.startsWith('Arrow') && (!on || on === document.body || moveEl.current?.contains(on)) && !fullRef.current) { scene.current?.onKey(e); return; }
+      if (e.key !== 'Escape') return;
       if (fullRef.current) { setFull(null); return; }
       if (document.activeElement === document.body || !document.activeElement) scene.current?.back();
     };
@@ -216,7 +228,7 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
   /*
    * What the floating controls cover, told to the scene so it frames work in the free part of the
    * stage: below the toolbar (a window's top bar must stay draggable), left of the details drawer,
-   * above the caption. The drawer sits in the flow below the map on a narrow screen: no inset then.
+   * above the caption and the ask bar, right of the app's icon rail (the toolbar starts clear of it).
    */
   useEffect(() => {
     const st = stageRef.current;
@@ -227,12 +239,15 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
       const side = sideRef.current;
       const floating = !!side && !side.hidden && getComputedStyle(side).position === 'absolute';
       const right = floating && side ? sr.right - side.getBoundingClientRect().left + 12 : 0;
-      const bottom = capRef.current ? sr.bottom - capRef.current.getBoundingClientRect().top + 8 : 0;
-      scene.current?.setInsets({ top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, Math.min(bottom, 120)) });
+      /* the caption where there is one (a narrow window has none), else the ask bar */
+      const foot = [capRef.current, askRef.current].map(el => el?.getBoundingClientRect()).filter((r): r is DOMRect => !!r && r.height > 0);
+      const bottom = foot.length ? sr.bottom - Math.min(...foot.map(r => r.top)) + 8 : 0;
+      const left = topRef.current ? topRef.current.getBoundingClientRect().left - sr.left - 12 : 0;
+      scene.current?.setInsets({ top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, Math.min(bottom, 180)), left: Math.max(0, left) });
     };
     measure();
     const ro = new ResizeObserver(measure);
-    for (const el of [st, topRef.current, sideRef.current, capRef.current]) if (el) ro.observe(el);
+    for (const el of [st, topRef.current, sideRef.current, capRef.current, askRef.current]) if (el) ro.observe(el);
     return () => ro.disconnect();
   }, [panel, net]);
 
@@ -278,9 +293,17 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
       <div className="ps-main">
         <section ref={stageRef} className="ps-stage" aria-label="Protron and your business workspaces">
           <div className="ps-tilt">
-            <canvas ref={canvas} tabIndex={0} aria-label="Map of your business workspaces around Protron. Drag to move, scroll or pinch to zoom, click a piece of work to open its live screens (several can stay open; drag one by its top bar), Escape to close the one in focus." />
+            <canvas ref={canvas} tabIndex={0} aria-label="Map of your business workspaces around Protron. Drag to move, scroll or pinch to zoom. Drag a workspace, or point at it and use the arrow keys, to move it. Click a piece of work to open its live screens (several can stay open; drag one by its top bar), Escape to close the one in focus." />
             <div ref={coreEl} className="ps-core-host" style={{ width: CORE_PX, height: CORE_PX }} aria-hidden="true">
               {coreOrb ?? <span className="ps-core-plain" />}
+            </div>
+            <div ref={moveEl} className="ps-move" role="group" aria-label={pick ? `Move ${pick.name}` : 'Move'} style={{ display: 'none' }}>
+              {MOVES.map(m => (
+                <button key={m.way} type="button" className={`ps-mv-${m.way}`} onClick={() => scene.current?.nudge(m.dx, m.dy)} aria-label={`Move ${pick?.name ?? 'the workspace'} ${m.way}`} title={`Move ${m.way} (or drag it)`}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m.d} /></svg>
+                </button>
+              ))}
+              {pick?.moved && <button type="button" className="ps-mv-home" onClick={() => scene.current?.putBack()}>Put back</button>}
             </div>
             <div ref={layer} className="ps-live-layer">
               {lives.map(l => {
@@ -346,12 +369,12 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
                 <span><i className="ps-l-svc" />Services, on the ring</span>
                 <span><i className="ps-l-ws" />Business workspaces and their work</span>
                 <span><i className="ps-l-flow" />Data flowing in</span>
-                <p>Drag to move · scroll or pinch to zoom · click a piece of work to see its real screens · Esc to go back</p>
+                <p>Drag the map to look around · drag a workspace to move it · scroll or pinch to zoom · click a piece of work to see its real screens · Esc to go back</p>
               </div>
             )}
           </div>
           {net?.sample && <span className="ps-sample">Sample network</span>}
-          <div ref={capRef} className={`ps-caption${inView ? ' ps-caption-dim' : ''}`} aria-live="polite">
+          <div ref={capRef} className={`ps-caption${inView ? ' ps-caption-dim' : ''}${lives.length ? ' ps-caption-off' : ''}`} aria-live="polite">
             {lastLine?.kind === 'work' && <p className="ps-step"><Glyph name="cycle" size={13} /> {lastLine.text}</p>}
             {caption?.you && <p className="ps-you">{caption.you}</p>}
             <p className="ps-said">{caption?.protron ?? (hover ? hover : live && liveItem ? `${liveItem.name}: tell me what to change, I'll do it while you watch.` : 'Talk to me, or type what you need. I work while we talk.')}</p>
@@ -397,9 +420,23 @@ export default function ProtronSunDashboard({ adapter, talking, caption, activit
           </div>
         )}
       </div>
-      <AskBar talking={talking} talkUnavailable={adapter.talkUnavailable} onSend={adapter.ask} onTalk={adapter.talk} />
+      <div ref={askRef} className="ps-ask-wrap"><AskBar talking={talking} talkUnavailable={adapter.talkUnavailable} onSend={adapter.ask} onTalk={adapter.talk} /></div>
     </div>
   );
+}
+
+const MOVES = [
+  { way: 'up', dx: 0, dy: -1, d: 'M12 19V5M5 12l7-7 7 7' }, { way: 'down', dx: 0, dy: 1, d: 'M12 5v14M5 12l7 7 7-7' },
+  { way: 'left', dx: -1, dy: 0, d: 'M19 12H5M12 5l-7 7 7 7' }, { way: 'right', dx: 1, dy: 0, d: 'M5 12h14M12 5l7 7-7 7' },
+] as const;
+
+/** Where workspaces were put last time, or none. Anything that is not a place is left out. */
+function savedPlaces(key?: string): Places {
+  if (!key) return {};
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '{}') as Record<string, { x?: unknown; y?: unknown }>;
+    return Object.fromEntries(Object.entries(v).filter(([, p]) => Number.isFinite(p?.x) && Number.isFinite(p?.y))) as Places;
+  } catch { return {}; }
 }
 
 /** Sends a command to the map from anywhere in the app (Protron's actions use this). */

@@ -33,7 +33,7 @@ import { cleanJob, jobMayFinish, jobTouch } from '../lib/aiJobs';
 import { AI_BUSY, aiBase, askWorkersAi, forGemma, googleHeaders, isGemma, jsonOnly, loadAiKey, modelsFor, thinkingFor, trialRefusal, withThinkingRoom } from '../lib/ai';
 import { capRefusal, recordAiUse } from '../lib/aiUsage';
 import { moduleOf, taskOf } from '../lib/aiTasks';
-import { hasInstallKeys, withFailover } from '../lib/aiPool';
+import { hasInstallKeys, poolKeysFor, withFailover } from '../lib/aiPool';
 import { isOpenRouterKey, askOpenRouter, fromGeminiRequest, asGeminiResponse } from '../lib/openrouter';
 import { check as allowance, record, refusalBody } from '../lib/allowanceStore';
 
@@ -89,6 +89,20 @@ const FAST_MODULES = new Set(['protron']);
  */
 const FAST_ANSWER_BY_MS = 26_000;
 const FAST_MODEL_MS = 12_000;
+
+/*
+ * Which model on which key said "limit" lately, per isolate. A key's best
+ * model over its day's limit refused every message first, and that refusal
+ * came out of the same 26 s (2026-12-24: 13 of 13 on one key). It is asked
+ * again after ten minutes, and always when nothing else is left to ask.
+ */
+const LIMITED_MS = 10 * 60_000;
+const limited = new Map<string, number>();
+const isLimited = (key: string, model: string) => (limited.get(`${key}|${model}`) ?? 0) > Date.now();
+function noteLimited(key: string, model: string) {
+  if (limited.size > 300) limited.clear();
+  limited.set(`${key}|${model}`, Date.now() + LIMITED_MS);
+}
 
 export async function handleAi(req: Request, env: Env): Promise<Response> {
   const started = Date.now();
@@ -181,7 +195,9 @@ export async function handleAi(req: Request, env: Env): Promise<Response> {
       return { ok: false, status: r.status, error: r.error, value: fail(r.value.error) };
     }
     let lastStatus = -1; let lastError = '';
-    for (const model of await modelsFor(k, task)) {
+    const models = await modelsFor(k, task);
+    const free = models.filter(m => !isLimited(k, m));
+    for (const model of free.length ? free : models) {
       const left = answerBy - (Date.now() - started);
       /* -2: not this key's fault — nothing is rested, and the next key stops here too. */
       if (left < (fast ? 4_000 : 8_000)) return { ok: false, status: -2, error: 'out of time', value: fail(AI_BUSY, 200, { code: 'ai_busy' }) };
@@ -208,6 +224,10 @@ export async function handleAi(req: Request, env: Env): Promise<Response> {
       } catch (e) {
         lastStatus = 0;
         lastError = e instanceof Error ? e.message : String(e);
+        /* Written down: until 2026-12-24 a model that ran out of time left no trace, and "at capacity" could not be explained. */
+        await recordAiUse({ provider: 'gemini', key: k, model, module, accountId, ok: false, status: 0 });
+        /* Somebody is waiting: there is time for one more try, not for this key's whole list. The next key has it. */
+        if (fast && poolKeysFor(key).length > 1) break;
         continue;
       }
       if (res.ok && streaming && res.body) {
@@ -230,7 +250,7 @@ export async function handleAi(req: Request, env: Env): Promise<Response> {
       const prevStatus = lastStatus;
       lastStatus = res.status;
       lastError = await res.text().catch(() => '');
-      if (res.status === 429) await recordAiUse({ provider: 'gemini', key: k, model, module, accountId, ok: false, status: 429 });
+      if (res.status === 429) { noteLimited(k, model); await recordAiUse({ provider: 'gemini', key: k, model, module, accountId, ok: false, status: 429 }); }
       /* The next model on a retired id or a busy one; anything else is the
          request's own fault and another model will say the same. */
       if (gemma && res.status === 400) { lastStatus = prevStatus; continue; }   // Gemma's own limit (lib/ai.ts isGemma); the next model, the earlier status kept

@@ -22,6 +22,8 @@ The main dashboard becomes Protron's sun, on one endless canvas (drag, wheel or 
 - **Protron at work (21 Dec):** see `paneAgent.ts` and `docs/claude/protron.md` ("Protron at work in the sun dashboard's windows"). Toolbar **Protron at work / Protron waiting**; per window **Take control / Hand to Protron**; per screen its own pointer and a status line; **Undo Protron’s typing**; its lines appear under "In the open windows" in the Details drawer.
 - **Marketplace monitor (21 Dec):** `/marketplaces`, see `docs/INCUBATOR.md` (`marketplace-monitor`). On the map each listing filed under a business workspace is an item; its screens are the monitor and the listing itself in the customer's Chrome (another site cannot be framed).
 
+- **Whole window, moving, stacking (24 Dec; replaces what is said above about free spots and the bottom bar):** `.ps-sky` is fixed behind the app's top menu and icon rail; `ProtronSunPage.tsx` measures where the page would have started (`--ps-top`) and the map's controls start there. While it shows, `html[data-ps-sky]` stops the page scrolling. A business workspace is dragged by its frame or name, or moved with the four arrows round the one pointed at, or the arrow keys; it keeps 60 units from its neighbours and stays off the ring, is remembered per account in this browser (`ps-places:<account>`), and has **Put back**. Its open screens stand in one column beside it in the order it lists them (`Scene.stack`), one directly above the next; one the customer dragged stays where it was put. A screen is 1400 × 700, its page laid out at 1440. The canvas draws at the screen's own sharpness up to 2, held to about 8 million pixels.
+
 ## Files (copy into the repo at the same paths)
 
 ```
@@ -95,6 +97,7 @@ Status is the record's own state, never a judgement. Every item sends its real s
 
 ## Checks before reporting
 
+- `npm run test:sun:e2e` (1440, 1024 and 390 wide: the whole-window map, moving, the column of screens, the talk window). `FAKE_LIVE=1` with `GEMINI_BASE` on a stand-in also checks that a talk connects.
 - `npm run typecheck` / build, the existing tests, plus the new action tests.
 - On testing: click a screen of a small window: it zooms to working size, then its buttons, fields and video controls respond. An email campaign, a website (three screens), a Short (player and editor), a blog post and a listing each open their real screens in embed mode with no app chrome inside; several stay open together, each drags by its top bar and zooms with the map; clicking into a screen lets you edit there.
 - On testing: the sun view and workspace view at 1440, 1024 and 390 wide; zoom, pan, pinch; click a service, a workspace, a card, an item; Escape goes back; reduced motion stops rotation and flow.

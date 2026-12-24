@@ -79,6 +79,7 @@ import {
   adoptTurns, clearTurns, IDLE_CHOICES, isDirty, loadTurns, localStamp, markSynced, newId, normalisePrefs, saveTurns,
   type ActionCard, type Prefs, type Step, type Turn,
 } from '../../services/protron/memory';
+import TalkDisc from '../shared/TalkDisc';
 import { onVoiceLevel, speakerFor, stopAllVoices, unlockAudio, VOICE_PROBLEM_EVENT } from '../../services/protron/voice';
 import { describeScreen, EDITING_EVENT, fillField, pressApprovedControl, pressControl, readScreen, restoreFields, waitForField, type ScreenSnapshot } from '../../services/protron/screen';
 import { audit, checkSite, clearRemote, loadRemote, saveRemoteSoon } from '../../services/protron/sync';
@@ -176,23 +177,37 @@ function useBargeIn(active: boolean, onSpeech: () => void): void {
 const PANEL = { w: 372, h: 540, wl: 560, hl: 720 };
 /* Where the floating panel was last dragged to (a per-browser convenience, not account data). */
 const POS_KEY = 'crm_protron_pos';
-function savedPos(large: boolean): { left: number; top: number } | null {
+/* The size it was last pulled to by an edge or corner; Larger and Smaller go back to the two set sizes. */
+const SIZE_KEY = 'crm_protron_size';
+const PULLS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+interface Box { w: number; h: number }
+const MIN: Box = { w: 320, h: 360 };
+const fitBox = (b: Box): Box => ({ w: Math.max(MIN.w, Math.min(window.innerWidth - 16, b.w)), h: Math.max(MIN.h, Math.min(window.innerHeight - 16, b.h)) });
+function savedBox(): Box | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null') as Partial<Box> | null;
+    return b && Number.isFinite(b.w) && Number.isFinite(b.h) ? { w: b.w!, h: b.h! } : null;
+  } catch { return null; }
+}
+function savedPos({ w, h }: Box): { left: number; top: number } | null {
   try {
     const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null') as { left?: number; top?: number } | null;
     if (!p || typeof p.left !== 'number' || typeof p.top !== 'number') return null;
-    const w = Math.min(large ? 760 : 410, window.innerWidth - 32), h = Math.min(large ? 860 : 640, window.innerHeight - 40);
     /* Kept on screen when the window is smaller than when it was saved. */
     return { left: Math.max(8, Math.min(window.innerWidth - w - 8, p.left)), top: Math.max(8, Math.min(window.innerHeight - h - 8, p.top)) };
   } catch { return null; }
 }
 
-function besideAnchor(anchor: { left: number; top: number } | null, large: boolean): { left: number; top: number } {
+function besideAnchor(anchor: { left: number; top: number } | null, { w, h }: Box): { left: number; top: number } {
   const vw = window.innerWidth, vh = window.innerHeight;
-  const w = Math.min(large ? PANEL.wl : PANEL.w, vw - 16), h = Math.min(large ? PANEL.hl : PANEL.h, vh - 16);
-  const a = anchor ?? { left: 16, top: vh - 82 };
-  let left = a.left + 72 + w <= vw - 8 ? a.left + 72 : a.left - w - 12;
-  if (left < 8) left = Math.min(vw - w - 8, Math.max(8, a.left));
-  const top = Math.max(8, Math.min(vh - h - 8, a.top + 64 - h));
+  /* No launcher to stand beside (the sun dashboard): the right side, clear of the menu and of Protron in the middle. */
+  if (!anchor) {
+    const bar = document.querySelector('.ps-top')?.getBoundingClientRect().bottom ?? 130;
+    return { left: Math.max(8, vw - w - 20), top: Math.round(Math.max(8, Math.min(vh - h - 8, bar + 10))) };
+  }
+  let left = anchor.left + 72 + w <= vw - 8 ? anchor.left + 72 : anchor.left - w - 12;
+  if (left < 8) left = Math.min(vw - w - 8, Math.max(8, anchor.left));
+  const top = Math.max(8, Math.min(vh - h - 8, anchor.top + 64 - h));
   return { left: Math.round(left), top: Math.round(top) };
 }
 
@@ -346,18 +361,20 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   /* Placed while rendering when it is opened or its launcher moves (React's
      "adjust state on a prop change"), so it never paints in the old spot. */
   const [placedFor, setPlacedFor] = useState<unknown[]>([]);
+  const [custom, setCustom] = useState<Box | null>(savedBox);
+  const boxNow = useCallback(() => fitBox(custom ?? (size === 'large' ? { w: PANEL.wl, h: PANEL.hl } : { w: PANEL.w, h: PANEL.h })), [custom, size]);
   if (open && (placedFor[0] !== open || placedFor[1] !== anchor || placedFor[2] !== size)) {
     setPlacedFor([open, anchor, size]);
     /* Where the customer last dragged it, if it still fits: beside the launcher it sat over the
        dashboard's figures and banner (Duet, 14 Dec), and once moved it should stay moved. */
-    setPos(savedPos(size === 'large') ?? besideAnchor(anchor, size === 'large'));
+    setPos(savedPos(boxNow()) ?? besideAnchor(anchor, boxNow()));
   }
   if (!open && placedFor[0]) { setPlacedFor([false]); if (talk) setTalk(false); if (speaking) setSpeaking(false); }
   useEffect(() => {
-    const keep = () => setPos(p => (p ? savedPos(size === 'large') ?? besideAnchor(anchor, size === 'large') : p));
+    const keep = () => { setCustom(c => (c ? fitBox(c) : c)); setPos(p => (p ? savedPos(boxNow()) ?? besideAnchor(anchor, boxNow()) : p)); };
     window.addEventListener('resize', keep);
     return () => window.removeEventListener('resize', keep);
-  }, [anchor, size]);
+  }, [anchor, boxNow]);
   /* A box it is about to type into is under the panel: the panel moves to
      whichever side of the box has room, so the typing is seen. */
   useEffect(() => {
@@ -391,6 +408,38 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   const onHeadUp = () => {
     if (drag.current && pos) { try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch { /* storage refused: it simply is not remembered */ } }
     drag.current = null;
+  };
+  /* Pulled by any edge or corner (owner, 2026-12-24): the opposite side stays where it is. */
+  const pull = useRef<{ way: string; x: number; y: number; left: number; top: number; w: number; h: number } | null>(null);
+  const onPullDown = (e: React.PointerEvent<HTMLElement>) => {
+    const p = e.currentTarget.closest('.pt-panel')?.getBoundingClientRect();
+    if (!p || e.button !== 0) return;
+    e.preventDefault();
+    pull.current = { way: e.currentTarget.dataset.way ?? '', x: e.clientX, y: e.clientY, left: p.left, top: p.top, w: p.width, h: p.height };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPullMove = (e: React.PointerEvent<HTMLElement>) => {
+    const o = pull.current;
+    if (!o) return;
+    const dx = e.clientX - o.x, dy = e.clientY - o.y, vw = window.innerWidth, vh = window.innerHeight;
+    const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
+    const w = o.way.includes('e') ? clamp(o.w + dx, MIN.w, vw - 8 - o.left) : o.way.includes('w') ? clamp(o.w - dx, MIN.w, o.left + o.w - 8) : o.w;
+    const h = o.way.includes('s') ? clamp(o.h + dy, MIN.h, vh - 8 - o.top) : o.way.includes('n') ? clamp(o.h - dy, MIN.h, o.top + o.h - 8) : o.h;
+    setCustom({ w, h });
+    setPos({ left: o.way.includes('w') ? o.left + o.w - w : o.left, top: o.way.includes('n') ? o.top + o.h - h : o.top });
+  };
+  const onPullUp = () => {
+    if (!pull.current) return;
+    pull.current = null;
+    try {
+      if (custom) localStorage.setItem(SIZE_KEY, JSON.stringify(custom));
+      if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos));
+    } catch { /* storage refused: it simply is not remembered */ }
+  };
+  const toSetSize = (s: 'normal' | 'large') => {
+    setCustom(null);
+    try { localStorage.removeItem(SIZE_KEY); } catch { /* nothing was kept */ }
+    onSize(s);
   };
 
   /* ── What the actions may touch ── */
@@ -908,7 +957,7 @@ ${facts}` : '',
   const isLive = (a: ActionCard) => a.status === 'running' || a.status === 'waiting';
   const liveTurn = [...turns].reverse().find(t => (t.actions ?? []).some(isLive));
   const liveCard = liveTurn?.actions?.find(isLive);
-  const style = pos && window.innerWidth > 760 && !docked ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto' } : undefined;
+  const style = pos && window.innerWidth > 760 && !docked ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', ...(custom ? { width: custom.w, height: custom.h } : {}) } : undefined;
 
   const card = (t: Turn, a: ActionCard) => (
     <div key={a.id} className="pt-card" data-s={a.status}>
@@ -948,11 +997,14 @@ ${facts}` : '',
       data-size={size}
       data-dock={docked ? '1' : '0'}
       data-talk={talk ? '1' : '0'}
+      /* Its own dark glass in both themes: turned over by the dark one, it was dark words on lilac. */
+      data-noinvert={talk ? '' : undefined}
       data-peek={face === 'working' && !talk ? '1' : '0'}
       hidden={!open}
       style={style}
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
     >
+      {!docked && PULLS.map(w => <span key={w} className="pt-pull" data-way={w} onPointerDown={onPullDown} onPointerMove={onPullMove} onPointerUp={onPullUp} onPointerCancel={onPullUp} aria-hidden="true" />)}
       <header className="pt-head-bar" onPointerDown={onHeadDown} onPointerMove={onHeadMove} onPointerUp={onHeadUp} title={docked ? undefined : 'Drag to move'}>
         <span className="pt-mini" style={{ width: 44, height: 44 }}><ProtronAvatar size={40} state={face} /></span>
         <span className="pt-title">
@@ -975,7 +1027,7 @@ ${facts}` : '',
           ? <button type="button" className="pt-icon pt-wide-only" aria-label="Float Protron in a small window" title="Float in a small window" onClick={() => onLayout?.('floating')}><PictureInPicture2 size={17} /></button>
           : <>
             <button type="button" className="pt-icon pt-wide-only" aria-label={size === 'large' ? 'Make Protron smaller' : 'Make Protron larger'} title={size === 'large' ? 'Smaller' : 'Larger'}
-              onClick={() => onSize(size === 'large' ? 'normal' : 'large')}>
+              onClick={() => toSetSize(size === 'large' ? 'normal' : 'large')}>
               {size === 'large' ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </button>
             {canDock && <button type="button" className="pt-icon pt-wide-only" aria-label="Dock Protron on the right" title="Dock on the right, always open" onClick={() => onLayout?.('docked')}><PanelRight size={17} /></button>}
@@ -1048,8 +1100,8 @@ ${facts}` : '',
         />
       ) : talk && liveTalk ? (
         <div className="pt-talk-stage" data-live="1" aria-live="polite">
-          <div className="pt-talk-orb" ref={ring} data-state={live === 'connecting' ? 'thinking' : speaking ? 'speaking' : working ? 'thinking' : live === 'live' ? 'listening' : 'idle'}>
-            <ProtronAvatar size={112} state={face} />
+          <div className="pt-talk-orb pt-talk-orb-disc" ref={ring} data-state={live === 'connecting' ? 'thinking' : speaking ? 'speaking' : working ? 'thinking' : live === 'live' ? 'listening' : 'idle'}>
+            <TalkDisc size={112} on={live === 'live'} />
           </div>
           <div className="pt-talk-state">
             <span className="pt-live-tag"><i aria-hidden /> Live</span>{' '}

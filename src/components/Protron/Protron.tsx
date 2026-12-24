@@ -110,6 +110,7 @@ const LIVE_TALK = featureReady('protron-live');
 const HANDS = featureReady('protron-hands');
 const ACTS = featureReady('protron-acts');
 const SPEAKS_FIRST = featureReady('protron-speaks-first');
+const SUN = featureReady('protron-sun');
 
 /** Wide enough to dock: a quarter of 1024 px is the panel's 360 px minimum with 660 px left for the app. */
 const DOCK_QUERY = '(min-width: 1024px)';
@@ -139,9 +140,15 @@ export default function Protron() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
   const setPrefs = useCallback((p: Prefs) => { setPrefsState(p); savePrefs(p); }, []);
   const wide = useWide();
-  const docked = wide && prefs.layout === 'docked';
+  /* On the sun dashboard Protron is already the middle of the screen, with a
+     bar to type in and Talk live: a docked panel only squeezed the map (owner,
+     2026-12-24). There it opens as a window over the map, and has no rail. */
+  const onSun = SUN && wide && loc.pathname === '/' && !new URLSearchParams(loc.search).has('embed');
+  /* Opened to talk, or from the map: a window of its own, wherever they go next, until it is closed. */
+  const [floated, setFloated] = useState(false);
+  const docked = wide && prefs.layout === 'docked' && !floated && !onSun;
   /* Docked, it is open from the first screen unless the customer minimised it to the rail. */
-  const [open, setOpen] = useState(() => wideNow() && prefs.layout === 'docked' && !prefs.railed);
+  const [open, setOpen] = useState(() => docked && !prefs.railed);
   const [everOpened, setEverOpened] = useState(open);
   const [size, setSize] = useState<'normal' | 'large'>('normal');
   const [face, setFace] = useState<AvatarState>('idle');
@@ -150,10 +157,15 @@ export default function Protron() {
 
   const prefsNow = useRef(prefs);
   useEffect(() => { prefsNow.current = prefs; }, [prefs]);
+  const now = useRef({ open, onSun });
+  useEffect(() => { now.current = { open, onSun }; }, [open, onSun]);
   const show = useCallback((s?: Omit<Seed, 'n'>) => {
+    /* A panel already open beside the page stays where it is. */
+    const float = now.current.onSun || (!!s?.talk && !now.current.open);
+    if (float) setFloated(true);
     setOpen(true);
     setEverOpened(true);
-    if (prefsNow.current.railed) setPrefs({ ...prefsNow.current, railed: false });
+    if (!float && prefsNow.current.railed) setPrefs({ ...prefsNow.current, railed: false });
     if (s && (s.message || s.intro || s.talk || s.auto)) setSeed(prev => ({ ...s, n: (prev?.n ?? 0) + 1 }));
   }, [setPrefs]);
 
@@ -162,6 +174,9 @@ export default function Protron() {
   useEffect(() => {
     if (docked && !prefs.railed) { setOpen(true); setEverOpened(true); }
   }, [docked, prefs.railed]);
+  /* Arriving on the map with the docked panel open: it steps aside. A window
+     opened to talk stays, and so does one with work in hand elsewhere. */
+  useEffect(() => { if (onSun && !floated) setOpen(false); }, [onSun, floated]);
   useEffect(() => {
     const root = document.documentElement;
     if (docked && session) root.dataset.ptDock = open ? 'panel' : 'rail';
@@ -170,10 +185,13 @@ export default function Protron() {
   }, [docked, open, session]);
   const close = useCallback(() => {
     setOpen(false);
-    if (docked) setPrefs({ ...prefsNow.current, railed: true });
-  }, [docked, setPrefs]);
+    setFloated(false);
+    /* Closing the window opened to talk leaves the rail, not the docked panel springing open in its place. */
+    if (docked || (floated && wide && !onSun && prefsNow.current.layout === 'docked')) setPrefs({ ...prefsNow.current, railed: true });
+  }, [docked, floated, wide, onSun, setPrefs]);
   const setLayout = useCallback((layout: 'docked' | 'floating') => {
     setPrefs({ ...prefsNow.current, layout, railed: false });
+    setFloated(false);
     setOpen(true);
   }, [setPrefs]);
 
@@ -317,9 +335,9 @@ export default function Protron() {
   };
 
   const aside = modalOpen && !open && !docked;
-  const anchor = useMemo(() => (aside ? { left: 0, top: Math.round(window.innerHeight / 2 - 21) } : dockPx ?? null),
+  const anchor = useMemo(() => (aside ? { left: 0, top: Math.round(window.innerHeight / 2 - 21) } : onSun ? null : dockPx ?? null),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- by value, so the panel is not moved on every render
-  [aside, dockPx?.left, dockPx?.top]);
+  [aside, onSun, dockPx?.left, dockPx?.top]);
 
   if (!session) return null;
 
@@ -342,7 +360,7 @@ export default function Protron() {
           <span className="pt-rail-name" aria-hidden>Protron · AI Live Business Manager</span>
         </nav>
       )}
-      {!open && !docked && (
+      {!open && !docked && !onSun && (
         <div className="pt-launch" data-no-shot data-aside={aside ? '1' : '0'} style={launcherStyle}>
           <button
             type="button"
@@ -391,7 +409,7 @@ export default function Protron() {
             seed={seed}
             anchor={anchor}
             docked={docked}
-            canDock={wide}
+            canDock={wide && !onSun}
             onLayout={setLayout}
             onClose={close}
           />

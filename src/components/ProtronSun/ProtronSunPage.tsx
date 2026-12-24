@@ -8,6 +8,7 @@ import { onVoiceLevel } from '../../services/protron/level';
 import { liveSupported } from '../../services/protron/live';
 import { featureReady } from '../../services/features';
 import { getSession } from '../../services/auth';
+import { getActiveAccountId } from '../../services/tenancy';
 import AiBloom from '../shared/AiBloom';
 import { CORE_PX } from './scene/Scene';
 import { SUN_CAPTION, SUN_LIVE, SUN_STEP, type CaptionDetail, type LiveDetail, type StepDetail } from '../../services/protron/sunBridge';
@@ -65,7 +66,7 @@ export default function ProtronSunPage() {
       };
     })(),
     ask: text => openProtron(text),
-    /* Protron.tsx: PROTRON_OPEN with `talk` starts (true) or stops (false) live talk in the panel. */
+    /* Protron.tsx: PROTRON_OPEN with `talk` starts (true) or stops (false) live talk, in a window of its own over the map. */
     talk: on => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: { talk: on } })),
     onLevel: onVoiceLevel,
     open: path => navigate(path),
@@ -73,31 +74,43 @@ export default function ProtronSunPage() {
       : !liveSupported() ? 'This browser cannot hold a live voice session. Type instead.' : undefined,
   }), [demo, navigate]);
 
-  /* Fill the window below whatever sits above the page (top menu, trial bar,
-     banners — their height varies by account and width), so the ask bar is
-     never pushed off the bottom and the page itself never scrolls. */
-  const box = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState(68);
+  const placesKey = `ps-places:${getActiveAccountId() ?? ''}`;
+
+  /*
+   * The map is the whole window, behind the app's menus, which float over it
+   * (owner, 2026-12-24). What sits above the page in the app (top menu, trial
+   * bar, banners: their height varies by account and width) is measured at the
+   * place the page would have started, so the map's own controls start below it.
+   */
+  const mark = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(76);
+  const [foot, setFoot] = useState(0);
   useLayoutEffect(() => {
-    const el = box.current;
+    const el = mark.current;
     if (!el) return;
-    /* …and above the shell's bottom padding (room for the phone's tab bar). */
     const fit = () => {
+      setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+      /* a phone's tab bar covers the foot of the window */
       const main = el.closest('main');
-      const pad = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
-      setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + pad)));
+      setFoot(window.innerWidth <= 760 && main ? Math.round(parseFloat(getComputedStyle(main).paddingBottom) || 0) : 0);
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(document.body);
+    if (el.parentElement) for (const c of Array.from(el.parentElement.children)) if (c !== el) ro.observe(c);
     window.addEventListener('resize', fit);
-    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+    /* protronSun.css: what is in the page around the map stands over it, and the page itself has nothing to scroll */
+    document.documentElement.dataset.psSky = '1';
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); delete document.documentElement.dataset.psSky; };
   }, []);
 
   return (
-    <div ref={box} style={{ height: `calc(100dvh - ${top}px)`, minHeight: 420, containerType: 'inline-size', containerName: 'ps-page' }}>
-      <ProtronSunDashboard adapter={adapter} talking={talking} caption={caption} activity={activity}
-        coreOrb={<AiBloom size={CORE_PX} fast={talking} />} />
-    </div>
+    <>
+      <div ref={mark} style={{ height: 0 }} />
+      <div className="ps-sky" style={{ ['--ps-top' as string]: `${top}px`, ['--ps-foot' as string]: `${foot}px` }}>
+        <ProtronSunDashboard adapter={adapter} talking={talking} caption={caption} activity={activity} placesKey={demo ? undefined : placesKey}
+          coreOrb={<AiBloom size={CORE_PX} fast={talking} />} />
+      </div>
+    </>
   );
 }

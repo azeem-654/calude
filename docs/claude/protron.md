@@ -696,3 +696,47 @@ around the frame. Each window has **Take control** (the run is aborted at
 once) and **Hand to Protron** (a fresh pass); **Undo Protron’s typing** puts
 the boxes back. One pass per screen per hand-over: nothing loops on the
 allowance while nobody looks.
+
+### 2026-12-24 — Talk live's line
+
+**What was wrong.** On testing Talk live had reached Google for the last time
+on 14 Nov (`crm_ai_usage`, module `protron-live`). The socket needed the lock's
+cookie, the session cookie and an Origin check, and ended in the ordinary
+Worker; a refusal of any of them reaches the page as a bare close 1006 with no
+words. **Smart Placement was suspected and is not the cause**: on 24 Dec the
+web phones carried 124 live calls through the same host, placement and
+visitor. Which step failed was never seen, so the line was rebuilt the way the
+web phones' is, and every attempt now says how far it got:
+
+- `POST /api/live.php` `{action:'ticket'}` (signed in, workspace checked) gives
+  a ticket: one use, 60 seconds, only its hash stored. The socket opens on the
+  ticket alone (`?ticket=`); `stagingGate.ts` lets that one upgrade past the
+  testing site's lock, because the ticket was asked for from inside it.
+- `via: 'line'` is a Durable Object (`lib/liveLine.ts`, binding `LIVE_LINES`,
+  testing only), placed in Western Europe like the web phones. `via: 'worker'`
+  is the Worker itself: live, local runs, and the page's second try
+  (`direct: true`) when the first socket does not open.
+- `crm_live_attempts` (migration 0128): made, opened, ready, ended, the model,
+  why it ended, and what the page saw (`action:'trouble'`). Kept 30 days. **Read
+  this table first when somebody says live voice fails.** No row: the ticket was
+  refused. A row never opened: the socket did not arrive.
+- **A close must be answered** (`browser.close()` in the close listener). It was
+  not, so every talk the customer ended read as 1006 in the page and as a hung
+  Worker in the log.
+- **Which model**: `callModels` — newest first (`gemini-live-N`, then the
+  highest version), translate, transcribe, duplex, thinking and robotics last,
+  and one that failed in the last six hours last of all (`live_trouble`, shared
+  with phone calls). It used to start with the three oldest. `firstReady` starts
+  a second try after 1.5 s rather than waiting out a silent model.
+- Typed Protron: a model that said "limit" is skipped on that key for ten
+  minutes, a timeout moves to the next key instead of the next model, and
+  timeouts are written to `crm_ai_usage` (`routes/ai.ts`).
+
+**The window.** Talk live opens a floating window, never the docked panel
+(`floated` in `Protron.tsx`), and it stays one while Protron works on other
+screens, until it is closed. A panel already docked and open stays docked. Any
+edge or corner resizes it (`.pt-pull`; size and place are kept in this
+browser); Larger/Smaller go back to the two set sizes. On the sun dashboard
+Protron never docks and has no rail or launcher: the ask bar is there. While
+talking the panel carries `data-noinvert`; the dark theme used to turn its
+words dark on lilac. The glass microphone is `shared/TalkDisc.tsx`.

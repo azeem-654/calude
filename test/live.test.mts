@@ -129,7 +129,7 @@ const intake = await import('../src/services/protron/intake.ts');
 
 /* L8 — the floating Protron's live talk (2026-11-12): same voice, its own instructions. */
 {
-  ok('L8 assist mode has its own instructions, kept on the server', /business manager/.test(live.ASSIST_SYSTEM) && /look_at_screen/.test(live.ASSIST_SYSTEM) && /are not actions/.test(live.ASSIST_SYSTEM) && /propose_setup_plan/.test(live.ASSIST_SYSTEM));
+  ok('L8 assist mode has its own instructions, kept on the server', /business manager/.test(live.ASSIST_SYSTEM) && /look_at_screen/.test(live.ASSIST_SYSTEM) && /need the customer's OK/.test(live.ASSIST_SYSTEM) && /propose_setup_plan/.test(live.ASSIST_SYSTEM));
   const names = live.ASSIST_TOOLS[0].functionDeclarations.map((f: { name: string }) => f.name);
   ok('L8 assist mode has exactly two tools: look at the screen, ask for an action', names.join(',') === 'look_at_screen,do_action', names.join(','));
   ok('L8 a context turn that leaves the turn open still passes the filter', live.allowedFromClient(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '[app] The screen is now Contacts.' }] }], turnComplete: false } })) !== null);
@@ -164,6 +164,32 @@ const intake = await import('../src/services/protron/intake.ts');
   const yd = intake.draftInstruction(yb);
   ok('L9 the 12-month instruction says so, names its solutions and where the customers are', /12-month business execution plan/.test(yd) && /12-Month Marketing Plan/.test(yd) && /Where our potential customers are: Dallas, TX\./.test(yd), yd);
   ok('L9 a place said in the chat is not asked again', !intake.FALLBACK_QUESTIONS.filter(x => !x.when || x.when(yb)).some(x => x.id === 'where'));
+}
+
+/* L9b — which model answers, and what is tried when one does not (2026-12-24: the three oldest were tried first). */
+{
+  const order = live.callModels(['gemini-2.5-flash-native-audio-latest', 'gemini-live-duplex-1', 'gemini-4-live', 'gemini-4-live-translate', 'gemini-live-1', 'gemini-3.8-live']);
+  ok('L9b newest first: Gemini Live 1, then 4 Live; duplex and translate last', order.slice(0, 4).join() === 'gemini-live-1,gemini-4-live,gemini-3.8-live,gemini-2.5-flash-native-audio-latest' && order.slice(4).sort().join() === 'gemini-4-live-translate,gemini-live-duplex-1', order.join());
+  type C = { key: string; model: string };
+  const race = async (choices: C[], act: (c: C) => Promise<{ ws: WebSocket } | { error: string; keyFault: boolean }>, gone = false) => {
+    const tried: string[] = [], failed: string[] = [];
+    const r = await live.firstReady(choices, c => { tried.push(`${c.key}/${c.model}`); return act(c); }, { gone: () => gone, failed: (c, _e, limit) => { failed.push(`${c.key}/${c.model}${limit ? ' limit' : ''}`); } }, 30);
+    return { won: r ? `${r.choice.key}/${r.choice.model}` : null, tried, failed };
+  };
+  const all = ['a', 'b'].flatMap(key => ['m1', 'm2'].map(model => ({ key, model })));
+  let closed = 0;
+  const yes = { ws: { close: () => { closed++; } } as unknown as WebSocket };
+  const later = <T,>(v: T, ms: number) => new Promise<T>(d => setTimeout(() => d(v), ms));
+  const q = await race(all, async c => (c.key === 'a' ? { error: 'You exceeded your current quota', keyFault: true } : yes));
+  ok('L9b a limit costs that model on that key, not the key', q.won === 'b/m1' && q.tried.join() === 'a/m1,a/m2,b/m1' && q.failed.join() === 'a/m1 limit,a/m2 limit', JSON.stringify(q));
+  const k = await race(all, async c => (c.key === 'a' ? { error: 'API key not valid', keyFault: true } : yes));
+  ok('L9b a refused key is passed over whole', k.won === 'b/m1' && k.tried.join() === 'a/m1,b/m1', JSON.stringify(k));
+  const slow = await race(all, c => (c.model === 'm1' && c.key === 'a' ? later(yes, 200) : later(yes, 5)));
+  await later(0, 250);
+  ok('L9b a silent model does not hold up the next, and the late one is closed', slow.won === 'a/m2' && closed === 1, JSON.stringify({ slow, closed }));
+  const none = await race(all, async () => ({ error: 'no', keyFault: false }));
+  ok('L9b none ready is said, once all four were tried', none.won === null && none.tried.length === 4, JSON.stringify(none));
+  ok('L9b nobody waiting, nothing tried', (await race(all, async () => yes, true)).tried.length === 0);
 }
 
 /* L10 — the audit of 2026-11-14: the chat with the AI coming and going (a

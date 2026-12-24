@@ -43,7 +43,12 @@ const ORB_R = 46, CARD_IN = 150, CARD_W = 250, CARD_H = 64, ROW = 46, GROUP_GAP 
  */
 const CLEAR = 980, BLOCK_GAP = 440;
 /** Room kept around a live view when it opens, from other views and from the blocks. */
-const VIEW_GAP = 150, BLOCK_PAD = 120;
+const VIEW_GAP = 90, BLOCK_PAD = 120;
+/** Between the screens of one workspace, which open in one column (stack). */
+const STACK_GAP = 46;
+/** Pointer travel (px) before a press on a workspace becomes a drag, not a click. */
+const DRAG_PX = 6;
+const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 /** The size Protron's orb element is laid out at (CSS px); the scene scales it. */
 export const CORE_PX = CORE * 2;
 
@@ -56,6 +61,8 @@ interface Block { w: Workspace; s: 1 | -1; ox: number; oy: number; cards: BCard[
 interface LiveView { ws: string; item: string; bx: number; by: number; dx: number; dy: number }
 interface Layout { svc: SunSvc[]; ro: number; maxVol: number; blocks: Block[]; extent: number; box: [number, number, number, number] }
 
+export type Places = Record<string, { x: number; y: number }>;
+
 export interface SceneOptions {
   onEvent: (e: SceneEvent) => void;
   reducedMotion?: boolean;
@@ -66,6 +73,10 @@ export interface SceneOptions {
   liveLayer?: HTMLElement | null;
   /** Protron's orb element (the app's own moving orb): the scene keeps it on the centre, sized by zoom and voice. */
   coreEl?: HTMLElement | null;
+  /** The four move arrows' box: the scene keeps it around the workspace that is picked. */
+  moveEl?: HTMLElement | null;
+  /** Where workspaces were put by hand (the middle of each, world units). The rest take their place on the orbit. */
+  places?: Places;
 }
 
 export class ProtronScene {
@@ -91,6 +102,12 @@ export class ProtronScene {
   private ptr = { x: 0, y: 0, tx: 0, ty: 0, on: false };
   private raf = 0;
   private ro: ResizeObserver;
+  private places: Places;
+  /** The workspace the arrows are around: the last one pointed at, dragged or opened. */
+  private pick = '';
+  /** A workspace being dragged: held from the press, moving once the pointer has gone DRAG_PX. */
+  private held: { id: string; on: boolean; fx: number; fy: number } | null = null;
+  private nameBox = new Map<string, [number, number, number, number]>();
   private pts = new Map<number, { x: number; y: number }>();
   private moved = 0; private pinch = 0;
   private dust: [number, number, number][] = [];
@@ -114,6 +131,7 @@ export class ProtronScene {
     this.c = c;
     this.opts = opts;
     this.calm = !!opts.reducedMotion;
+    this.places = { ...(opts.places ?? {}) };
     let s = 7;
     const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
     for (let i = 0; i < 700; i++) this.dust.push([(r() - 0.5) * 9000, (r() - 0.5) * 9000, r()]);
@@ -264,7 +282,10 @@ export class ProtronScene {
     /* work blocks around the outside, each pushed out until it overlaps nothing */
     const blocks: Block[] = [];
     const n = list.length, perRing = Math.max(6, Math.min(12, n));
+    /* The ones put somewhere by hand first, exactly where they were put, so the rest keep clear of them. */
+    for (const w of list) if (this.places[w.id]) blocks.push(this.blockAt(w, this.places[w.id]));
     list.forEach((w, i) => {
+      if (this.places[w.id]) return;
       const ring = Math.floor(i / perRing), k = i % perRing, inRing = Math.min(perRing, n - ring * perRing);
       const a = -Math.PI / 2 + (k / inRing) * Math.PI * 2 + 0.18 + ring * 0.26;
       const s: 1 | -1 = Math.cos(a) >= 0 ? 1 : -1;
@@ -280,7 +301,10 @@ export class ProtronScene {
         const x0 = ox + Math.min(local.x0, local.x1), x1 = ox + Math.max(local.x0, local.x1), y0 = oy + local.y0, y1 = oy + local.y1;
         return Math.hypot(Math.max(x0, 0, -x1), Math.max(y0, 0, -y1)) < clear;
       };
-      const overlaps = (ox: number, oy: number) => tooNear(ox, oy) || blocks.some(b => !(ox + Math.min(local.x0, local.x1) - BLOCK_GAP > b.x1 || ox + Math.max(local.x0, local.x1) + BLOCK_GAP < b.x0 || oy + local.y0 - BLOCK_GAP > b.y1 || oy + local.y1 + BLOCK_GAP < b.y0));
+      const overlaps = (ox: number, oy: number) => tooNear(ox, oy) || blocks.some(b => {
+        const gap = this.places[b.w.id] ? 60 : BLOCK_GAP; /* as close as one may be put by hand (settle) */
+        return !(ox + Math.min(local.x0, local.x1) - gap > b.x1 || ox + Math.max(local.x0, local.x1) + gap < b.x0 || oy + local.y0 - gap > b.y1 || oy + local.y1 + gap < b.y0);
+      });
       for (let guard = 0; guard < 400 && overlaps(p.ox, p.oy); guard++) { R += 60; p = place(); }
       blocks.push({
         w, s, ox: p.ox, oy: p.oy,
@@ -288,6 +312,12 @@ export class ProtronScene {
         x0: p.ox + Math.min(local.x0, local.x1), x1: p.ox + Math.max(local.x0, local.x1), y0: p.oy + local.y0, y1: p.oy + local.y1,
       });
     });
+    /* the server's order, whoever was placed first */
+    blocks.sort((a, b) => list.indexOf(a.w) - list.indexOf(b.w));
+    return { svc, ro, maxVol, blocks, ...this.bounds(blocks, ro) };
+  }
+
+  private bounds(blocks: Block[], ro: number): { extent: number; box: [number, number, number, number] } {
     let extent = ro + 260;
     /* the network's own box (names sit above the blocks, so a little more room on top) */
     const box: [number, number, number, number] = [-(ro + 260), -(ro + 260), ro + 260, ro + 260];
@@ -295,7 +325,105 @@ export class ProtronScene {
       for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) extent = Math.max(extent, Math.abs(x), Math.abs(y));
       box[0] = Math.min(box[0], b.x0); box[1] = Math.min(box[1], b.y0 - 160); box[2] = Math.max(box[2], b.x1); box[3] = Math.max(box[3], b.y1 + 160);
     }
-    return { svc, ro, maxVol, blocks, extent: extent + 80, box };
+    return { extent: extent + 80, box };
+  }
+
+  /** A block with its middle at `at`, opening away from the sun. `side` keeps it from turning over while it is dragged. */
+  private blockAt(w: Workspace, at: { x: number; y: number }, side?: 1 | -1): Block {
+    const s: 1 | -1 = side ?? (at.x >= 0 ? 1 : -1), l = this.blockLocal(w, s);
+    const ox = at.x - s * (FRAME_OUT - FRAME_IN) / 2, oy = at.y - (l.y0 + l.y1) / 2;
+    return {
+      w, s, ox, oy,
+      cards: l.cards.map(c => ({ ...c, x: c.x + ox, y: c.y + oy, rows: c.rows.map(r => ({ ...r, x: r.x + ox, y: r.y + oy })) })),
+      x0: ox + Math.min(l.x0, l.x1), x1: ox + Math.max(l.x0, l.x1), y0: oy + l.y0, y1: oy + l.y1,
+    };
+  }
+
+  /* ── moving a workspace ───────────────────────────────────────────── */
+
+  /** Moves a block and every screen open from it. Nothing else on the map changes place. */
+  private shift(id: string, dx: number, dy: number, side?: 1 | -1): void {
+    const L = this.L, i = L?.blocks.findIndex(b => b.w.id === id) ?? -1;
+    if (!L || i < 0) return;
+    const b = L.blocks[i], at = { x: (b.x0 + b.x1) / 2 + dx, y: (b.y0 + b.y1) / 2 + dy };
+    L.blocks[i] = this.blockAt(b.w, at, side ?? b.s);
+    for (const v of this.lives) if (v.ws === id) { v.bx += dx; v.by += dy; }
+    this.places[id] = at;
+  }
+
+  /** Let go: turned to face away from the sun, and off the ring and the other workspaces if it was dropped on one. */
+  private settle(id: string): void {
+    const L = this.L, b = this.blockOf(id);
+    if (!L || !b) return;
+    const at = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, d = Math.hypot(at.x, at.y) || 1;
+    const ux = at.x / d || 1, uy = at.y / d;
+    const bad = (q: Block) => {
+      if (Math.hypot(Math.max(q.x0, 0, -q.x1), Math.max(q.y0, 0, -q.y1)) < L.ro + 240) return true;
+      return L.blocks.some(o => o.w.id !== id && !(q.x0 - 60 > o.x1 || q.x1 + 60 < o.x0 || q.y0 - 60 > o.y1 || q.y1 + 60 < o.y0));
+    };
+    let k = 0;
+    while (k < 200 && bad(this.blockAt(b.w, { x: at.x + ux * k * 60, y: at.y + uy * k * 60 }))) k++;
+    this.shift(id, ux * k * 60, uy * k * 60, at.x + ux * k * 60 >= 0 ? 1 : -1);
+    if (this.lives.some(v => v.ws === id)) { const now = this.blockOf(id); if (now) this.stack(now); }
+    /* Only the map's edges are worked out again: laying it all out would make the neighbours jump. */
+    Object.assign(L, this.bounds(L.blocks, L.ro));
+    this.opts.onEvent({ type: 'moved', places: { ...this.places } });
+    this.setPick(id, true);
+  }
+
+  /** One press of an arrow: a step the eye can follow, whatever the zoom. */
+  nudge(dx: number, dy: number, id = this.pick): void {
+    if (!id || !this.blockOf(id)) return;
+    const step = 70 / this.cam.z;
+    this.shift(id, dx * step, dy * step);
+    this.settle(id);
+    /* the map follows one that is walked off its edge */
+    const b = this.blockOf(id), I = this.ins;
+    if (!b) return;
+    const x = this.sx(this.cam, (b.x0 + b.x1) / 2), y = this.sy(this.cam, (b.y0 + b.y1) / 2);
+    this.cam.x += (Math.min(0, x - I.left - 90) + Math.max(0, x - (this.W - I.right - 90))) / this.cam.z;
+    this.cam.y += (Math.min(0, y - I.top - 70) + Math.max(0, y - (this.H - I.bottom - 70))) / this.cam.z;
+  }
+
+  /** Back to its own place on the orbit. */
+  putBack(id = this.pick): void {
+    if (!this.places[id]) return;
+    const b = this.blockOf(id), was = b ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } : null;
+    delete this.places[id];
+    this.L = this.layout();
+    const now = this.blockOf(id);
+    if (was && now) { for (const v of this.lives) if (v.ws === id) { v.bx += (now.x0 + now.x1) / 2 - was.x; v.by += (now.y0 + now.y1) / 2 - was.y; } this.stack(now); }
+    this.opts.onEvent({ type: 'moved', places: { ...this.places } });
+    this.setPick(id, true);
+  }
+
+  private setPick(id: string, again = false): void {
+    if (id === this.pick && !again) return;
+    this.pick = id;
+    const b = id ? this.blockOf(id) : undefined;
+    this.opts.onEvent({ type: 'pick', workspaceId: b ? id : null, name: b?.w.name ?? '', moved: !!this.places[id] });
+  }
+
+  /** Keeps the arrows around the picked workspace and its name; hidden when they would not fit on the stage. */
+  private placeMove(cam: Cam): void {
+    const el = this.opts.moveEl;
+    if (!el) return;
+    const b = this.pick ? this.blockOf(this.pick) : undefined;
+    if (!b || this.lives.some(v => v.ws === this.pick) || this.camT) { setStyle(el, 'display', 'none'); return; }
+    let x0 = this.sx(cam, b.x0), y0 = this.sy(cam, b.y0), x1 = this.sx(cam, b.x1), y1 = this.sy(cam, b.y1);
+    const n = this.nameBox.get(b.w.id);
+    if (n) { x0 = Math.min(x0, n[0]); y0 = Math.min(y0, n[1]); x1 = Math.max(x1, n[2]); y1 = Math.max(y1, n[3]); }
+    /* Off the stage: nothing. Near its edge: the arrows stay inside, so the last press never takes them away. */
+    const I = this.ins, room = 50;
+    const lo = [I.left + room, I.top + room - 10], hi = [this.W - I.right - room, this.H - I.bottom - room + 10];
+    const on = x1 > lo[0] && x0 < hi[0] && y1 > lo[1] && y0 < hi[1];
+    setStyle(el, 'display', on ? 'block' : 'none');
+    if (!on) return;
+    x0 = Math.max(lo[0], Math.min(x0, hi[0] - 60)); x1 = Math.min(hi[0], Math.max(x1, x0 + 60));
+    y0 = Math.max(lo[1], Math.min(y0, hi[1] - 60)); y1 = Math.min(hi[1], Math.max(y1, y0 + 60));
+    setStyle(el, 'transform', `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`);
+    setStyle(el, 'width', `${(x1 - x0).toFixed(1)}px`);
+    setStyle(el, 'height', `${(y1 - y0).toFixed(1)}px`);
   }
 
   /** A block in its own coordinates: orb at (0, 0), cards and rows outward (s). */
@@ -339,17 +467,22 @@ export class ProtronScene {
     return both.z >= 0.42 ? both : this.frameBox(lr.x, lr.y, lr.x + lr.w, lr.y + lr.h, 1, 0.04, 24);
   }
 
-  /** Frames every open view together when they still read at that size; otherwise just `v`. */
+  /** Frames the workspace's open screens together when they can still be told apart; otherwise just `v`. */
   private fitLives(v: LiveView): Cam {
-    if (this.lives.length < 2) return this.fitView1(v);
+    const mine = this.lives.filter(o => o.ws === v.ws);
+    if (mine.length < 2) return this.fitView1(v);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const o of this.lives) {
+    for (const o of mine) {
       const b = this.blockOf(o.ws), r = b ? this.liveRect(b, o) : null;
       if (!r) continue;
       x0 = Math.min(x0, r.x, r.row.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w, r.row.x); y1 = Math.max(y1, r.y + r.h);
     }
-    const all = this.frameBox(x0, y0, x1, y1, 1);
-    return all.z >= 0.32 ? all : this.fitView1(v);
+    const all = this.frameBox(x0, y0, x1, y1, 1, 0.04, 20);
+    if (all.z >= 0.24) return all;
+    /* With the workspace in the picture they would be too small (a neighbour pushed the column out, or a small window): the column alone. */
+    const mineAt = mine.map(o => { const b = this.blockOf(o.ws); return b ? this.liveRect(b, o) : null; }).filter(q => !!q);
+    const col = this.frameBox(Math.min(...mineAt.map(q => q.x)), Math.min(...mineAt.map(q => q.y)), Math.max(...mineAt.map(q => q.x + q.w)), Math.max(...mineAt.map(q => q.y + q.h)), 1, 0.04, 20);
+    return col.z >= 0.14 ? col : this.fitView1(v);
   }
 
   /** The camera that shows a world box whole in the part of the stage the controls leave free. */
@@ -375,31 +508,39 @@ export class ProtronScene {
   }
 
   /**
-   * A free spot for a new live view: beside its block on the outer side, level with its item, if
-   * nothing is there; otherwise the nearest spot (below, above, then further out) that overlaps no
-   * other open view, no work block and not the services ring. Views never open on top of each other.
+   * The workspace's open screens in one column beside it, one directly above
+   * the next, in the order the workspace lists them (owner, 2026-12-24: they
+   * used to take the nearest free spots, far from each other). The column is
+   * level with the workspace, on its outer side, and moves further out only
+   * when a neighbour, its screens or the services ring is in the way. A
+   * screen the customer dragged somewhere stays where they put it.
    */
-  private freeSpot(b: Block, row: BRow, w: number, h: number): { x: number; y: number } {
-    const GAP = VIEW_GAP;
-    const rects: [number, number, number, number][] = [];
-    for (const o of this.lives) { const ob = this.blockOf(o.ws), r = ob ? this.liveRect(ob, o) : null; if (r) rects.push([r.x - GAP, r.y - GAP, r.x + r.w + GAP, r.y + r.h + GAP]); }
-    for (const k of this.L?.blocks ?? []) rects.push([k.x0 - BLOCK_PAD, k.y0 - BLOCK_PAD, k.x1 + BLOCK_PAD, k.y1 + BLOCK_PAD]);
-    const ring = (this.L?.ro ?? 800) + 260;
-    const free = (x: number, y: number) => {
-      if (rects.some(([a, c, d, e]) => !(x + w < a || x > d || y + h < c || y > e))) return false;
-      const nx = Math.max(x, Math.min(0, x + w)), ny = Math.max(y, Math.min(0, y + h));
-      return Math.hypot(nx, ny) > ring;
-    };
-    const x0 = b.s > 0 ? b.x1 + BLOCK_PAD + 30 : b.x0 - BLOCK_PAD - 30 - w;
-    const y0 = Math.max(b.y0 - 60, Math.min(b.y1 + 60 - h, row.y - h / 2));
-    for (let col = 0; col < 8; col++) {
-      const x = x0 + b.s * col * (w + GAP);
-      for (let k = 0; k < 9; k++) {
-        const dy = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (h + GAP);
-        if (free(x, y0 + dy)) return { x, y: y0 + dy };
-      }
+  private stack(b: Block): void {
+    const mine = this.lives.filter(v => v.ws === b.w.id && !v.dx && !v.dy)
+      .map(v => ({ v, f: this.rowOf(b, v.item) })).filter((m): m is { v: LiveView; f: { row: BRow; svc: string } } => !!m.f)
+      .sort((p, q) => p.f.row.y - q.f.row.y)
+      .map(m => ({ v: m.v, ...liveSize(screensOf(m.f.row.item, m.f.svc).length) }));
+    if (!mine.length) return;
+    const h = mine.reduce((t, m) => t + m.h, 0) + STACK_GAP * (mine.length - 1), w = Math.max(...mine.map(m => m.w));
+    const y0 = (b.y0 + b.y1) / 2 - h / 2;
+    const busy: [number, number, number, number][] = [];
+    for (const o of this.lives) {
+      if (mine.some(m => m.v === o)) continue;
+      const ob = this.blockOf(o.ws), r = ob ? this.liveRect(ob, o) : null;
+      if (r) busy.push([r.x - VIEW_GAP, r.y - VIEW_GAP, r.x + r.w + VIEW_GAP, r.y + r.h + VIEW_GAP]);
     }
-    return { x: x0 + b.s * 8 * (w + GAP), y: y0 };
+    for (const k of this.L?.blocks ?? []) if (k !== b) busy.push([k.x0 - BLOCK_PAD, k.y0 - BLOCK_PAD, k.x1 + BLOCK_PAD, k.y1 + BLOCK_PAD]);
+    const ring = (this.L?.ro ?? 800) + 260;
+    const inner = b.s > 0 ? b.x1 + BLOCK_PAD : b.x0 - BLOCK_PAD;
+    const free = (out: number) => {
+      const x = b.s > 0 ? inner + out : inner - out - w;
+      if (busy.some(([a, c, d, e]) => !(x + w < a || x > d || y0 + h < c || y0 > e))) return false;
+      return Math.hypot(Math.max(x, 0, -(x + w)), Math.max(y0, 0, -(y0 + h))) > ring;
+    };
+    let out = 0;
+    while (out < 24_000 && !free(out)) out += 120;
+    let y = y0;
+    for (const m of mine) { m.v.bx = b.s > 0 ? inner + out : inner - out - m.w; m.v.by = y; y += m.h + STACK_GAP; }
   }
 
   private openLive(wsId: string, itemId: string): void {
@@ -412,10 +553,9 @@ export class ProtronScene {
     if (!v) {
       const f = this.rowOf(b, itemId);
       if (!f) return;
-      const { w, h } = liveSize(screensOf(f.row.item, f.svc).length);
-      const p = this.freeSpot(b, f.row, w, h);
-      v = { ws: wsId, item: itemId, bx: p.x, by: p.y, dx: 0, dy: 0 };
+      v = { ws: wsId, item: itemId, bx: 0, by: 0, dx: 0, dy: 0 };
       this.lives.push(v);
+      this.stack(b);
       this.opts.onEvent({ type: 'live', workspaceId: wsId, itemId });
     }
     this.focusLive(itemId);
@@ -434,6 +574,8 @@ export class ProtronScene {
       this.opts.onEvent({ type: 'liveFocus', itemId: this.focusItem });
     }
     const b = this.blockOf(v.ws);
+    /* the column closes up over the gap */
+    if (b) this.stack(b);
     if (fly && b && !this.lives.length) this.fly(this.fitBlock(b));
   }
 
@@ -485,6 +627,7 @@ export class ProtronScene {
     }
     this.placeLive(cam);
     this.placeCore(cam);
+    this.placeMove(cam);
     this.raf = requestAnimationFrame(tt => this.frame(tt));
   }
 
@@ -510,6 +653,8 @@ export class ProtronScene {
       if (!r) { setStyle(el, 'display', 'none'); continue; }
       setStyle(el, 'display', 'block');
       setStyle(el, 'zIndex', String(2 + i));
+      /* A layer of its own only while the map moves: held as one, the browser keeps the picture it first drew and stretches it, so a screen brought closer stayed soft. */
+      setStyle(el, 'willChange', this.camT || this.pts.size ? 'transform' : 'auto');
       setStyle(el, 'transform', `translate(${this.sx(cam, r.x).toFixed(1)}px, ${this.sy(cam, r.y).toFixed(1)}px) scale(${cam.z.toFixed(4)})`);
     }
   }
@@ -549,6 +694,7 @@ export class ProtronScene {
     const cx = X(0), cy = Y(0);
     const far = z < 0.3;
     this.placed = [];
+    this.nameBox.clear();
     /* every block on screen is an obstacle for every other block's name */
     this.blockBoxes = L.blocks.map(b => [X(b.x0), Y(b.y0), X(b.x1), Y(b.y1)] as [number, number, number, number]);
     /* the open windows too: they are page elements over the canvas, so a name drawn under one is hidden */
@@ -732,6 +878,7 @@ export class ProtronScene {
   private drawBlock(b: Block, cam: Cam, T: number, born: number, dim: number, hot: boolean, hotSvc: string): void {
     if (!born) return;
     const c = this.c, z = cam.z, X = (x: number) => this.sx(cam, x), Y = (y: number) => this.sy(cam, y), s = b.s;
+    const far = z < 0.4;
     if (X(b.x1) < -40 || X(b.x0) > this.W + 40 || Y(b.y1) < -40 || Y(b.y0) > this.H + 40) return;
     const prev = c.globalAlpha; c.globalAlpha = prev * dim * (0.3 + 0.7 * born);
     const w = b.w;
@@ -743,6 +890,7 @@ export class ProtronScene {
     g.addColorStop(0, hot ? 'rgba(20,46,44,.72)' : 'rgba(14,34,33,.6)'); g.addColorStop(1, 'rgba(6,18,18,.55)');
     c.fillStyle = g; c.fill();
     c.strokeStyle = hot ? 'rgba(255,207,122,.45)' : 'rgba(140,230,210,.16)'; c.lineWidth = hot ? 1.6 : 1; c.stroke();
+    if (this.pick === w.id && far) { c.strokeStyle = 'rgba(79,227,200,.85)'; c.lineWidth = 1.6; c.setLineDash([7, 5]); rrect(c, fx - 7, fy - 7, fw + 14, fh + 14, 28 * z + 7); c.stroke(); c.setLineDash([]); }
     /* a thin light along the frame's top edge */
     const tl = c.createLinearGradient(fx, fy, fx + fw, fy);
     tl.addColorStop(0, 'rgba(140,230,210,0)'); tl.addColorStop(0.5, 'rgba(140,230,210,.45)'); tl.addColorStop(1, 'rgba(140,230,210,0)');
@@ -822,7 +970,7 @@ export class ProtronScene {
      * is drawn only where it overlaps no other name and no other block; the one you point at or work
      * in always shows. That is what keeps the map legible at any zoom.
      */
-    const ns = Math.max(13, 28 * z), subFs = Math.max(10, 15 * z), far = z < 0.4;
+    const ns = Math.max(13, 28 * z), subFs = Math.max(10, 15 * z);
     const nm = fit(c, w.name, ns, Math.max(150, 520 * z), 700);
     const sub = fit(c, [w.kind, w.health !== null ? `health ${w.health}%` : ''].filter(Boolean).join(' · '), subFs, Math.max(150, 520 * z));
     c.font = `700 ${ns}px ${DISPLAY}`; const tw = c.measureText(nm).width;
@@ -846,6 +994,7 @@ export class ProtronScene {
       text(c, nm, tx, by + 7 + ns * 0.62, ns, '#f6fbfa', { weight: 700, align: al, font: DISPLAY, min: 10 });
       text(c, sub, tx, by + 7 + ns * 1.25 + subFs * 0.6, subFs, '#a9c9c2', { align: al, min: 9 });
       this.placed.push([bxIn, by, bxIn + bw, by + bh]);
+      if (far) this.nameBox.set(w.id, [bxIn, by, bxIn + bw, by + bh]);
       if (far) this.hits.push({ kind: 'ws', id: w.id, ws: w.id, label: w.name, x: bxIn, y: by, w: bw, h: bh });
     }
     this.hits.push({ kind: 'ws', id: w.id, ws: w.id, label: w.name, x: Math.min(fx, fx + fw), y: fy, w: Math.abs(fw), h: Math.max(30, 90 * z) });
@@ -923,9 +1072,9 @@ export class ProtronScene {
 
   private resize(): void {
     const host = this.cv.parentElement ?? this.cv;
-    /* 1.5 is sharp on any screen and draws about half the pixels of 2 */
-    this.dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.W = Math.max(1, host.clientWidth); this.H = Math.max(1, host.clientHeight);
+    /* The screen's own sharpness up to 2, held to about 8 million pixels so a large 4K window still draws in time. */
+    this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(8e6 / (this.W * this.H))));
     this.cv.width = Math.round(this.W * this.dpr); this.cv.height = Math.round(this.H * this.dpr);
     this.cv.style.width = `${this.W}px`; this.cv.style.height = `${this.H}px`;
   }
@@ -942,8 +1091,15 @@ export class ProtronScene {
     return null;
   }
 
+  /** The workspace under a point: its frame, or its name. */
+  private blockUnder(x: number, y: number): Block | undefined {
+    const inBox = (r?: [number, number, number, number]) => !!r && x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+    return [...(this.L?.blocks ?? [])].reverse().find(b => inBox([this.sx(this.cam, b.x0), this.sy(this.cam, b.y0), this.sx(this.cam, b.x1), this.sy(this.cam, b.y1)]) || inBox(this.nameBox.get(b.w.id)));
+  }
+
   private click(x: number, y: number): void {
     const h = this.hitAt(x, y);
+    if (!h) this.setPick('');
     if (!h) { if (this.selService) this.back(); return; }
     switch (h.kind) {
       case 'ws': { const b = this.blockOf(h.id); this.selService = ''; this.closeLive(); if (b) { this.fly(this.fitBlock(b)); this.opts.onEvent({ type: 'selectGroup', workspaceId: b.w.id, serviceId: this.selCard.get(b.w.id) ?? b.cards[0]?.svc ?? '' }); } break; }
@@ -958,6 +1114,9 @@ export class ProtronScene {
     this.cv.setPointerCapture(e.pointerId);
     this.pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     this.moved = 0; this.camT = null;
+    /* Pressed on a workspace: a drag moves it. One that fills the stage is not a thing to move, so there a drag still moves the map. */
+    const b = this.pts.size === 1 && e.button === 0 ? this.blockUnder(e.offsetX, e.offsetY) : undefined;
+    this.held = b && (b.x1 - b.x0) * this.cam.z < this.W * 0.6 ? { id: b.w.id, on: false, fx: e.offsetX, fy: e.offsetY } : null;
     if (this.pts.size === 2) { const [a, b] = [...this.pts.values()]; this.pinch = Math.hypot(a.x - b.x, a.y - b.y); }
   };
   private onMove = (e: PointerEvent) => {
@@ -966,10 +1125,16 @@ export class ProtronScene {
       const h = this.hitAt(e.offsetX, e.offsetY);
       if ((h?.id ?? '') !== (this.hoverHit?.id ?? '')) { this.hoverHit = h; this.opts.onEvent({ type: 'hover', label: h?.label ?? null }); }
       this.cv.style.cursor = h ? 'pointer' : 'grab';
+      const over = this.blockUnder(e.offsetX, e.offsetY);
+      if (over) this.setPick(over.w.id);
       return;
     }
     const cam = this.cam;
-    if (this.pts.size === 1) { cam.x -= (e.offsetX - p.x) / cam.z; cam.y -= (e.offsetY - p.y) / cam.z; this.moved += Math.abs(e.offsetX - p.x) + Math.abs(e.offsetY - p.y); this.cv.style.cursor = 'grabbing'; }
+    const hold = this.pts.size === 1 ? this.held : null;
+    if (hold && !hold.on && Math.hypot(e.offsetX - hold.fx, e.offsetY - hold.fy) >= DRAG_PX) { hold.on = true; this.setPick(hold.id); p.x = hold.fx; p.y = hold.fy; }
+    if (hold) {
+      if (hold.on) { this.shift(hold.id, (e.offsetX - p.x) / cam.z, (e.offsetY - p.y) / cam.z); this.moved = 99; this.cv.style.cursor = 'move'; }
+    } else if (this.pts.size === 1) { cam.x -= (e.offsetX - p.x) / cam.z; cam.y -= (e.offsetY - p.y) / cam.z; this.moved += Math.abs(e.offsetX - p.x) + Math.abs(e.offsetY - p.y); this.cv.style.cursor = 'grabbing'; }
     p.x = e.offsetX; p.y = e.offsetY;
     if (this.pts.size === 2) {
       const [a, b] = [...this.pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -980,16 +1145,27 @@ export class ProtronScene {
   private onUp = (e: PointerEvent) => {
     const was = this.pts.has(e.pointerId);
     this.pts.delete(e.pointerId);
+    const dropped = this.held?.on ? this.held.id : '';
+    this.held = null;
+    if (dropped) this.settle(dropped);
     if (this.pts.size < 2) this.pinch = 0;
     this.cv.style.cursor = 'grab';
     if (was && e.type === 'pointerup' && this.moved < 6) this.click(e.offsetX, e.offsetY);
   };
   private onWheel = (e: WheelEvent) => { e.preventDefault(); this.camT = null; this.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015)); };
-  private onKey = (e: KeyboardEvent) => {
+  /** A key pressed on the map, or on something of the map's that is not the canvas (the arrow buttons). */
+  onKey = (e: KeyboardEvent) => {
     if (e.key === '+' || e.key === '=') this.zoomBy(1.3);
     else if (e.key === '-') this.zoomBy(1 / 1.3);
     else if (e.key === 'Escape') this.back();
     else if (e.key === '0') this.fitView();
+    else if (e.key in ARROWS) {
+      /* With a workspace picked the arrows move it; with none they move the map. */
+      e.preventDefault();
+      const [dx, dy] = ARROWS[e.key];
+      if (this.pick && !this.lives.length) this.nudge(dx, dy);
+      else { this.camT = null; this.cam.x += dx * 90 / this.cam.z; this.cam.y += dy * 90 / this.cam.z; }
+    }
   };
   private onLeave = () => { if (this.hoverHit) { this.hoverHit = null; this.opts.onEvent({ type: 'hover', label: null }); } };
 
@@ -1016,7 +1192,7 @@ export class ProtronScene {
 }
 
 /** Sets a style only when it differs, so a still map causes no style work in the page. */
-function setStyle(el: HTMLElement, k: 'display' | 'zIndex' | 'transform', v: string): void {
+function setStyle(el: HTMLElement, k: 'display' | 'zIndex' | 'transform' | 'width' | 'height' | 'willChange', v: string): void {
   if (el.style[k] !== v) el.style[k] = v;
 }
 
