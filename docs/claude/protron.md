@@ -718,8 +718,11 @@ web phones' is, and every attempt now says how far it got:
   (`direct: true`) when the first socket does not open.
 - `crm_live_attempts` (migration 0128): made, opened, ready, ended, the model,
   why it ended, and what the page saw (`action:'trouble'`). Kept 30 days. **Read
-  this table first when somebody says live voice fails.** No row: the ticket was
-  refused. A row never opened: the socket did not arrive.
+  this table first when somebody says live voice fails.** `via: 'page'`: it never
+  got past the browser (microphone waiting or refused, sound). No row: Talk live
+  was not pressed on this version of the page, or the ticket was refused. A row
+  never opened: the socket did not arrive. The red LIVE tag shows only once
+  Google has answered.
 - **A close must be answered** (`browser.close()` in the close listener). It was
   not, so every talk the customer ended read as 1006 in the page and as a hung
   Worker in the log.

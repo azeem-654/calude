@@ -288,6 +288,8 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   /* The live session, while Talk mode has one open. */
   const liveRef = useRef<LiveVoice | null>(null);
   const [live, setLive] = useState<LiveState>('idle');
+  /* What connecting is waiting for, when it is the customer's turn to do something. */
+  const [liveStep, setLiveStep] = useState('');
   const [liveCaption, setLiveCaption] = useState<{ who: 'you' | 'protron'; text: string } | null>(null);
   const [liveNote, setLiveNote] = useState('');
   /* Talk mode is the live kind (else turn by turn). */
@@ -798,6 +800,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
       onState: (st, message, code) => {
         if (liveRef.current !== lv) return;
         setLive(st);
+        setLiveStep(st === 'connecting' ? message ?? '' : '');
         if (st === 'live') onFace('listening');
         if (st === 'error' || st === 'ended') {
           liveRef.current = null;
@@ -1104,8 +1107,9 @@ ${facts}` : '',
             <TalkDisc size={112} on={live === 'live'} />
           </div>
           <div className="pt-talk-state">
-            <span className="pt-live-tag"><i aria-hidden /> Live</span>{' '}
-            {live === 'connecting' ? 'Connecting…' : live === 'live' ? (speaking ? 'Protron is speaking — talk any time to interrupt' : working ? 'Working on your screen…' : 'Listening — just talk') : live === 'ended' || live === 'idle' ? 'The live conversation has ended' : 'Live voice stopped'}
+            {/* Only while it is: shown from the first press, it said "Live" over a talk still waiting for the microphone. */}
+            {live === 'live' && <><span className="pt-live-tag"><i aria-hidden /> Live</span>{' '}</>}
+            {live === 'connecting' ? liveStep || 'Connecting…' : live === 'live' ? (speaking ? 'Protron is speaking — talk any time to interrupt' : working ? 'Working on your screen…' : 'Listening — just talk') : live === 'ended' || live === 'idle' ? 'The live conversation has ended' : 'Live voice stopped'}
           </div>
           {liveCaption?.text && <p className="pt-talk-caption" data-who={liveCaption.who}>{liveCaption.text}</p>}
           {liveTurn && liveCard && <div className="pt-talk-card">{card(liveTurn, liveCard)}</div>}

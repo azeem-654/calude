@@ -344,6 +344,12 @@ async function askedByPage(req: Request, env: Env, ctx: ExecutionContext): Promi
     }
     return json({ success: true });
   }
+  if (d.action === 'note') {
+    /* The page never got as far as asking for a ticket: the microphone, or the browser's sound. `via` says so. */
+    await env.DB.prepare("INSERT INTO crm_live_attempts (id, account_id, mode, via, page_said, created_at) VALUES (?,?,?,'page',?,?)")
+      .bind(hex(crypto.getRandomValues(new Uint8Array(32))), accountId, d.mode === 'assist' ? 'assist' : 'intake', String(d.said ?? '').slice(0, 200), nowIso()).run();
+    return json({ success: true });
+  }
   if (d.action !== 'ticket') return fail('Unknown action.');
 
   const ticket = hex(crypto.getRandomValues(new Uint8Array(16)));

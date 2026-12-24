@@ -913,6 +913,8 @@ console.log('\nOne SMS number, two workspaces (T-2)');
    token must still be recorded for A. */
 const NUM = '+15550001234', FROM = `+1555${String(Date.now()).slice(-7)}`;
 const sidA = 'AC' + 'a'.repeat(32), sidB = 'AC' + 'b'.repeat(32);
+/* The last run's accounts on this database still hold the number, and would answer for it first. */
+d1rows(`DELETE FROM crm_sms_config WHERE from_number = '${NUM}'`);
 const B2 = await signUp('b2');
 await api('sms-send.php', { action: 'save', token: B2.token, accountId: B2.acct, accountSid: sidB, authToken: 'tok-b', from: NUM });
 const C2 = await signUp('c2');
@@ -936,6 +938,7 @@ check('a START from the number, signed by the owner, lifts its STOP', !lifted.so
 console.log('\nText delivery receipts (S-2)');
 {
   const sid = 'SM' + 'c'.repeat(32), now = new Date().toISOString();
+  d1rows("DELETE FROM crm_delivery_log WHERE id IN ('dl-s2-c', 'dl-s2-b')");   // a run before this one on the same database
   d1rows(`INSERT INTO crm_delivery_log (id, account_id, channel, recipient, status, created_at, provider_ref) VALUES ('dl-s2-c', '${C2.acct}', 'sms', '${FROM}', 'sent', '${now}', '${sid}'), ('dl-s2-b', '${B2.acct}', 'sms', '${FROM}', 'sent', '${now}', '${sid}')`);
   const statusUrl = (a) => `${BASE}/api/sms-status-webhook.php?a=${encodeURIComponent(a)}`;
   const signAt = (u, tok, f) => crypto.createHmac('sha1', tok).update(u + Object.keys(f).sort().map(k => k + f[k]).join('')).digest('base64');
@@ -1068,6 +1071,7 @@ console.log('\nLive voice — /api/live.php opens on a one-time ticket for the s
   check('A ticket a minute old opens nothing', await upgrade(`?ticket=${old.ticket}`) === 403);
   await live({ action: 'trouble', token: B.token, accountId: B.acct, ticket: t.ticket, said: 'forged' });
   check("B cannot write on A's attempt", !d1rows('SELECT page_said FROM crm_live_attempts').some(r => r.page_said === 'forged'));
+  check("B cannot leave a note in A's workspace", (await live({ action: 'note', token: B.token, accountId: A.acct, said: 'forged' })).status === 403 && !d1rows('SELECT page_said FROM crm_live_attempts').some(r => r.page_said === 'forged'));
   const plain = await fetch(`${BASE}/api/live.php`, { headers: { Connection: 'close' } });
   check('Without an upgrade it answers 426', plain.status === 426, String(plain.status));
 }

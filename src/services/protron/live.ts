@@ -102,43 +102,60 @@ export class LiveVoice {
     this.h.onState('connecting');
     const accountId = getActiveAccountId();
     if (!accountId) { this.h.onState('error', 'No workspace is active yet.'); return; }
+    /* Everything up to the ticket happens in the browser alone, so our record
+       showed nothing when it stalled there (owner, 2026-12-24: the window said
+       "Live" and no attempt had reached us). Each step says so, both ways. */
+    const stuck = (said: string, words: string) => {
+      void this.ask({ action: 'note', accountId, mode, said });
+      if (this.stopped) return;
+      this.h.onState('error', words, 'mic');
+      this.stop(true);
+    };
+    const why = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).slice(0, 120);
+    const waiting = setTimeout(() => {
+      if (this.stopped) return;
+      this.h.onState('connecting', 'Waiting for your microphone. Choose Allow at the top of the browser.');
+      void this.ask({ action: 'note', accountId, mode, said: 'still waiting for the microphone after 6 s' });
+    }, 6_000);
     try {
       this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    } catch {
-      this.h.onState('error', 'The microphone is blocked. Allow it in the browser’s address bar, then press Talk live again.', 'mic');
+    } catch (e) {
+      const none = e instanceof Error && e.name === 'NotFoundError';
+      stuck(`microphone refused, ${why(e)}`, none ? 'No microphone was found on this computer. Plug one in, then press Talk live again.' : 'The microphone is blocked. Allow it in the browser’s address bar, then press Talk live again.');
       return;
-    }
+    } finally { clearTimeout(waiting); }
     if (this.stopped) { this.release(); return; }
+    this.h.onState('connecting');
 
-    /* Playback first, inside the press, so the browser lets it make sound. */
-    this.outCtx = new AudioContext({ sampleRate: 24000 });
-    this.analyser = this.outCtx.createAnalyser();
-    this.analyser.fftSize = 512;
-    this.analyser.connect(this.outCtx.destination);
-
-    this.micCtx = new AudioContext();
     try {
+      /* Playback first, inside the press, so the browser lets it make sound. */
+      this.outCtx = new AudioContext({ sampleRate: 24000 });
+      this.analyser = this.outCtx.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.analyser.connect(this.outCtx.destination);
+
+      this.micCtx = new AudioContext();
       await this.micCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}live-mic-worklet.js`);
-    } catch {
-      this.h.onState('error', 'This browser could not start the live microphone.', 'mic');
-      this.release();
+      if (this.stopped) { this.release(); return; }
+      const src = this.micCtx.createMediaStreamSource(this.mic);
+      const node = new AudioWorkletNode(this.micCtx, 'live-mic');
+      src.connect(node);
+      /* Not to the speakers: a silent sink keeps the graph pulling. */
+      const sink = this.micCtx.createGain();
+      sink.gain.value = 0;
+      node.connect(sink).connect(this.micCtx.destination);
+
+      node.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
+        const ws = this.ws;
+        if (!this.ready || !ws || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(ev.data.pcm), mimeType: 'audio/pcm;rate=16000' } } }));
+        if (!this.playing.size && ev.data.level > 0.06) this.h.onActivity?.('you', ev.data.level);
+      };
+      this.meter();
+    } catch (e) {
+      stuck(`sound could not start, ${why(e)}`, 'This browser could not start the live microphone.');
       return;
     }
-    const src = this.micCtx.createMediaStreamSource(this.mic);
-    const node = new AudioWorkletNode(this.micCtx, 'live-mic');
-    src.connect(node);
-    /* Not to the speakers: a silent sink keeps the graph pulling. */
-    const sink = this.micCtx.createGain();
-    sink.gain.value = 0;
-    node.connect(sink).connect(this.micCtx.destination);
-
-    node.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
-      const ws = this.ws;
-      if (!this.ready || !ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(ev.data.pcm), mimeType: 'audio/pcm;rate=16000' } } }));
-      if (!this.playing.size && ev.data.level > 0.06) this.h.onActivity?.('you', ev.data.level);
-    };
-    this.meter();
     await this.connect(accountId, mode, context, false);
   }
 

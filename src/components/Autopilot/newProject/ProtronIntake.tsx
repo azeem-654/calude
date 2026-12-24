@@ -206,6 +206,7 @@ export function useProtronIntake(initialCompany: string, start: IntroStep, mode:
       onState: (s, message) => {
         setLiveState(s);
         if (message) setLiveMsg(message);
+        else if (s === 'connecting' || s === 'live') setLiveMsg('');   // the microphone was allowed
         if (s === 'ended' || s === 'error' || s === 'idle') {
           live.current = null; setPartial(null); setWho({ who: 'none', level: 0 });
           /* No live voice after all: the typed interview takes over where it

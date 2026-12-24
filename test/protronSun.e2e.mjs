@@ -185,6 +185,27 @@ async function cutLine() {
   ok('…and what the page saw is told to the server', asked.some(x => x.action === 'trouble' && /closed 1006 before it opened/.test(x.said)), asked);
   await ctx.close();
 }
+/* Stuck before it ever reaches us: the microphone question left unanswered, then refused. */
+async function noMic(how) {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(([t, a, e, how]) => {
+    localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
+    localStorage.setItem('crm_active_account', a);
+    navigator.mediaDevices.getUserMedia = () => (how === 'waits' ? new Promise(() => {}) : Promise.reject(new DOMException('Permission denied', 'NotAllowedError')));
+  }, [token, acct, email, how]);
+  const p = await ctx.newPage();
+  const asked = [];
+  p.on('request', r => { if (/live\.php/.test(r.url()) && r.method() === 'POST') asked.push(r.postDataJSON()); });
+  await p.goto(`${B}/`, { waitUntil: 'load' });
+  await p.waitForSelector('.ps-tilt canvas');
+  await p.getByRole('button', { name: 'Talk live' }).first().click();
+  const words = how === 'waits' ? /Waiting for your microphone/ : /microphone is blocked/;
+  const said = await p.getByText(words).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  ok(`the microphone ${how}: the window says so, and does not say Live`, said && await p.locator('.pt-live-tag').count() === 0);
+  ok('…and the server is told', asked.some(x => x.action === 'note' && /microphone/.test(x.said)), asked);
+  await ctx.close();
+}
+if (!only) await Promise.all(['waits', 'is refused'].map(h => noMic(h).catch(e => ok(`the microphone ${h} ran to the end`, false, String(e).slice(0, 300)))));
 if (process.env.FAKE_LIVE && !only) await cutLine().catch(e => ok('the cut line ran to the end', false, String(e).slice(0, 300)));
 await Promise.all([[1440, 900], [1024, 768], [390, 844]].filter(([w]) => !only || only.includes(w)).map(([w, h]) => run(w, h).catch(e => ok(`${w}px ran to the end`, false, String(e).slice(0, 400)))));
 await b.close();
