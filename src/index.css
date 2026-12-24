@@ -2112,3 +2112,6 @@ html[data-theme="dark"] [data-noinvert] [data-noinvert] { filter: none; }
   .stg-bar .stg-short { display: inline; }
   .stg-bar .stg-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; }
 }
+
+/* The owner-only "set up your help button" reminder sat on top of the wizard’s Continue button: it waits while a dialog is open. */
+body:has([role="dialog"][aria-modal="true"]) [data-pc-help-placeholder] { display: none !important; }

@@ -135,6 +135,7 @@ export function bookingBlock(f: ScriptFacts, outbound: boolean, again = false): 
     `It is ${f.now} for them.`,
     '',
     `${again ? 'For new work, your' : 'Your'} aim is a phone call between them and ${f.owner}. To book it: call check_slots for the day they want, offer two of the times it returned, and when they choose, repeat the day, the time and the time zone and ask if that is right. Then say you will phone them at that time with ${f.owner} on the line, and ask if they agree to that call. Ask whether you may text them a confirmation. Then call book_slot.`,
+    outbound ? '- You rang them: never ask how you can help, whose message it is, or anything you were told above. Once they have said what they need, go straight to a time.' : '',
     '- Only times check_slots returned exist. If none is free, offer another day.',
     outbound ? stop : '',
     outbound ? machine : '',
