@@ -75,10 +75,12 @@ export function lateness(dueMs: number, nowMs: number): 'early' | 'due' | 'misse
 /**
  * The one time a rehearsal offers: about three minutes away, on a whole
  * minute. Never under two and a half, so the owner's "you have a booking" call
- * has room before the alert.
+ * has room before the alert. A time offered in a conversation needs longer
+ * (`OFFER_ROOM_MS`): choosing it takes a minute or two of the wait.
  */
-export function demoSlot(nowMs: number): number {
-  return Math.ceil((nowMs + 150_000) / 60_000) * 60_000;
+export const OFFER_ROOM_MS = 240_000;
+export function demoSlot(nowMs: number, roomMs = 150_000): number {
+  return Math.ceil((nowMs + roomMs) / 60_000) * 60_000;
 }
 
 /* ── May this call be placed ───────────────────────────────────────────── */

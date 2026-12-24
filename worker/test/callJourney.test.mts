@@ -41,6 +41,7 @@ const at = (s: string) => Date.parse(s);
     const now = at('2026-12-24T06:00:00Z') + s * 1000, d = demoSlot(now) - now;
     ok(`a demo slot is 2.5 to 3.5 minutes away (:${s})`, d >= 150_000 && d <= 210_000 && demoSlot(now) % 60_000 === 0, String(d));
   }
+  ok('one offered in a conversation leaves time to choose it', demoSlot(60_000, 240_000) === 300_000);
   ok('today, tomorrow and a named day', sayWhen(at('2026-12-24T11:00:00Z'), 'Asia/Karachi', at('2026-12-24T06:00:00Z')) === 'today at 4:00 pm'
     && sayWhen(at('2026-12-25T11:00:00Z'), 'Asia/Karachi', at('2026-12-24T06:00:00Z')) === 'tomorrow at 4:00 pm'
     && /^Monday 28 December at 4:00 pm$/.test(sayWhen(at('2026-12-28T11:00:00Z'), 'Asia/Karachi', at('2026-12-24T06:00:00Z'))));

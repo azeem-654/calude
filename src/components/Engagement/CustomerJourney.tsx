@@ -471,7 +471,7 @@ function Demo({ settings, webPhones, onStarted }: { settings: Settings; webPhone
           <label style={{ ...text, display: 'flex', gap: 8 }}><input type="radio" name="cd-line" checked={!web} onChange={() => set({ line: '' })} /> Telephone numbers, through your Twilio account</label>
         </fieldset>
       )}
-      <p style={text}>The real AI, real conversations and a real quotation, marked as a demo. The booking is about 3 minutes away, so your phone rings after about 1. Payment works only with a test key. Calls go out between 8 am and 9 pm on each phone’s own clock.</p>
+      <p style={text}>The real AI, real conversations and a real quotation, marked as a demo. The booking is about 5 minutes away: your phone rings when it is made, and again 2 minutes before it. Payment works only with a test key. Calls go out between 8 am and 9 pm on each phone’s own clock.</p>
       <div style={grid}>
         {!web && <label style={lbl}>Your phone (the owner)<input data-field="cd.ownerPhone" type="tel" style={inp} placeholder="+923001234567" value={f.ownerPhone} onChange={e => set({ ownerPhone: e.target.value })} />{says('cd.ownerPhone')}</label>}
         <label style={lbl}>Your time zone<Zone field="cd.ownerTimezone" value={f.ownerTimezone} onChange={v => set({ ownerTimezone: v })} />{says('cd.ownerTimezone')}</label>

@@ -221,8 +221,8 @@ async function whole() {
   let r = await s.demo({ start: 'call' }); say('a demo starts with the booking call', r.success && !!r.id, r);
   const id = r.id;
   const intro = await s.next(s.cust); const ai = await intro.answer();
-  say('the booking call says it is an AI and may offer only real times', /AI assistant at Company whole Ltd/.test(ai.system) && /Offer only times check_slots/.test(ai.system) && ai.tools.includes('book_slot'), ai.tools);
-  const slots = await ai.tool('check_slots', { date: 'today' }); say('one real time, about three minutes away', slots.ok && slots.times.length === 1, slots);
+  say('the booking call says it is an AI and may offer only real times', /AI assistant at Company whole Ltd/.test(ai.system) && /Offer only free times you were given/.test(ai.system) && ai.tools.includes('book_slot'), ai.tools);
+  const slots = await ai.tool('check_slots', { date: 'today' }); say('one real time, about five minutes away', slots.ok && slots.times.length === 1, slots);
   r = await ai.tool('book_slot', { date: slots.date, time: '03:00', name: 'Sara Khan' }); say('a time that was not offered is refused', r.ok === false && !one('SELECT 1 AS n FROM crm_bookings WHERE account_id = ?', s.acct), r);
   r = await ai.tool('book_slot', { date: slots.date, time: slots.times[0].time, name: 'Sara Khan', notes: 'A new roof', text_ok: true });
   say('the offered time is booked and confirmed by text', r.ok && /text message/.test(r.confirmation) && texts.some(t => t.to === s.cust && /booked for/.test(t.body)), r);

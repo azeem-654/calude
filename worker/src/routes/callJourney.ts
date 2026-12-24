@@ -295,7 +295,7 @@ async function runDemo(env: Env, ctx: ExecutionContext, accountId: string, user:
   const job = await enqueue(env, { accountId, journey: j, purpose: 'customer_intro', to: phone, dueMs: Date.now(), key: `customer_intro:${id}` });
   void ctx;
   const r = await placeJob(env, job);
-  return r.ok ? json({ success: true, id, message: `Calling ${name}. The AI offers a time about three minutes away.` }) : fail(r.says, 200, { id });
+  return r.ok ? json({ success: true, id, message: `Calling ${name}. The AI offers a time about five minutes away.` }) : fail(r.says, 200, { id });
 }
 
 /** Straight to the booking: about three minutes from now, so the alert comes after one. */

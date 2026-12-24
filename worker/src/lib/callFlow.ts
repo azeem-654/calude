@@ -30,7 +30,7 @@ import {
   scheduleBookingCalls, tellOwner, textPerson, type JourneyRow, type MeetingRow, type StreamRow,
 } from './callQueue';
 import {
-  ALERT_BEFORE_MS, ARRIVAL, PURPOSES, clearYes, customerRoomTwiml, demoSlot, isPurpose, notesPrompt, readNotes, sayWhen, sayZone,
+  ALERT_BEFORE_MS, ARRIVAL, OFFER_ROOM_MS, PURPOSES, clearYes, customerRoomTwiml, demoSlot, isPurpose, notesPrompt, readNotes, sayWhen, sayZone,
   type CallSettings, type MeetingNotes, type Purpose,
 } from './callJourney';
 import { BOOKING_FNS, bookingBlock, openingFor, scriptPrompt, toolsFor, type ScriptFacts, type ScriptKind } from './callScripts';
@@ -190,7 +190,7 @@ async function checkSlots(c: LiveCall, asked: string): Promise<Record<string, un
   const page = await bookingPageOf(c.env, c.accountId);
   const tz = isZone(j?.timezone) ? j!.timezone : page?.rules.timezone ?? '';
   if (j?.demo) {
-    const t = demoSlot(now);
+    const t = demoSlot(now, OFFER_ROOM_MS);
     const w = utcToWall(t, isZone(tz) ? tz : 'UTC');
     return { ok: true, date: w.date, time_zone: sayZone(tz), times: [{ time: w.time, say: sayWhen(t, tz, now) }], says: 'This is the only free time. Offer it.' };
   }
