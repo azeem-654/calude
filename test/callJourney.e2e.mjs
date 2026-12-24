@@ -269,6 +269,8 @@ async function whole() {
   const told = all("SELECT * FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%Advance paid%'", s.acct).length;
   say('paid is recorded once though the report came twice', !!paidAt && one('SELECT advance_paid_at FROM crm_service_quotes WHERE id = ?', q.id).advance_paid_at === paidAt && told <= 1, { paidAt, told });
   say('the job is booked', one('SELECT status FROM crm_journeys WHERE id = ?', id).status === 'job booked');
+  const mine = (await api('security.php', { token: O, action: 'export', accountId: s.acct })).export;
+  say('downloading your data includes the calls, notes and quotation, and no page token', mine?.journeys?.length === 1 && mine.meetings?.[0]?.transcript && mine.service_quotes?.length === 1 && mine.voice_sessions?.length > 0 && !JSON.stringify(mine).includes(q.link_token), Object.keys(mine ?? {}));
   /* The same step without a processor: the owner's own word, never without how, and only once. */
   const paid = (how) => s.j('quote_paid', { id, quoteId: q.id, how });
   r = await paid('cash'); say('an advance already paid cannot be marked again', r.success === false, r);

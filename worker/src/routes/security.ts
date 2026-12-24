@@ -220,7 +220,8 @@ export async function handleSecurity(req: Request, env: Env): Promise<Response> 
        credential tables are left out entirely rather than filtered, so a new
        secret column can never slip into an export. */
     const tables = ['crm_projects', 'crm_portfolios', 'crm_project_workflows', 'crm_products', 'crm_orders', 'crm_tickets',
-      'crm_ticket_messages', 'crm_forms', 'crm_form_submissions', 'crm_bookings', 'crm_shops', 'crm_agent_runs'];
+      'crm_ticket_messages', 'crm_forms', 'crm_form_submissions', 'crm_bookings', 'crm_shops', 'crm_agent_runs',
+      'crm_journeys', 'crm_call_jobs', 'crm_call_consents', 'crm_meetings', 'crm_service_quotes', 'crm_voice_sessions'];
     const out: Record<string, unknown> = { exportedAt: nowIso(), workspace: acct };
     const { results: blob } = await env.DB.prepare('SELECT k, v FROM crm_data WHERE account_id = ?').bind(acct).all<{ k: string; v: string }>();
     const data: Record<string, unknown> = {};
@@ -232,7 +233,8 @@ export async function handleSecurity(req: Request, env: Env): Promise<Response> 
     for (const t of tables) {
       try {
         const { results } = await env.DB.prepare(`SELECT * FROM ${t} WHERE account_id = ? LIMIT 20000`).bind(acct).all();
-        out[t.replace(/^crm_/, '')] = results ?? [];
+        /* Some rows carry the token of a customer's page or of a live line: theirs to use, not to publish in a file. */
+        out[t.replace(/^crm_/, '')] = (results ?? []).map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !/token|secret/i.test(k))));
       } catch { /* a table this install does not have */ }
     }
     await recordAuthEvent(env, { email: user.email, kind: 'data_exported', accountId: acct, detail: 'Exported workspace data', ...where });
