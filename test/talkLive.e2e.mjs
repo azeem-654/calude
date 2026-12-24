@@ -95,7 +95,9 @@ const vars = { APP_ORIGIN: B, GEMINI_BASE: `http://127.0.0.1:${MOCK}`, AI_API_KE
 const wr = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--config', cfg, '--local', '--port', String(PORT), '--inspector-port', String(PORT + 500), '--persist-to', persist, '--test-scheduled',
   ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let wlog = ''; wr.stdout.on('data', c => { wlog += c; }); wr.stderr.on('data', c => { wlog += c; });
-const stop = () => { try { process.kill(-wr.pid, 'SIGTERM'); } catch { /* gone */ } fs.rmSync(cfg, { force: true }); };   // only the tree this test started
+let over = false;
+wr.on('exit', () => { if (over) return; console.log('\nThe local wrangler quit (its own fault, not the app\'s, unless the lines below say otherwise). Run this again.\n', wlog.slice(-1500)); fs.rmSync(cfg, { force: true }); process.exit(2); });
+const stop = () => { over = true; try { process.kill(-wr.pid, 'SIGTERM'); } catch { /* gone */ } fs.rmSync(cfg, { force: true }); };   // only the tree this test started
 const crash = e => { console.log('CRASH', e?.stack ?? String(e), '\n--- worker ---\n', wlog.split('\n').filter(l => !/ 20\d /.test(l)).slice(-30).join('\n')); stop(); process.exit(1); };
 process.on('uncaughtException', crash); process.on('unhandledRejection', crash);
 
@@ -120,14 +122,15 @@ const ears = () => {
   navigator.mediaDevices.getUserMedia = async c => { const s = await get(c); window.__ears.mics.push(...s.getTracks()); return s; };
 };
 class Person {
-  static async at(s, { width = 1280, before } = {}) {
+  static async at(s, { width = 1280, height = 820, path: to = '/', before } = {}) {
     const me = new Person(); me.s = s;
     const email = `${s}@talk.test`;
     const reg = await api('auth.php', { action: 'register', email, password: PW, name: 'Sam Lee', businessName: `Shop ${s}` });
     if (!reg.success) throw new Error(`register: ${reg.error}`);
     me.acct = reg.user.accountId;
     await api('replies.php', { token: reg.token, action: 'save_key', accountId: me.acct, apiKey: keyFor(s), provider: 'gemini' });
-    me.ctx = await browser.newContext({ viewport: { width, height: 820 } });
+    /* An address each: the lock takes ten tries from one. */
+    me.ctx = await browser.newContext({ viewport: { width, height }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.9.1.${ip++}` } });
     await me.ctx.addInitScript(ears);
     const p = me.p = await me.ctx.newPage();
     me.errors = []; p.on('pageerror', e => me.errors.push(String(e)));
@@ -141,7 +144,7 @@ class Person {
       localStorage.setItem('crm_active_account', acct);
     }, [email, PW, me.acct]);
     if (before) await before(p);
-    await p.goto(`${B}/`);
+    await p.goto(`${B}${to}`);
     return me;
   }
   async press() { await this.p.getByRole('button', { name: 'Talk live' }).first().click({ timeout: 20_000 }).catch(async e => { await this.shot(`${this.s}-no-button`); throw e; }); }
@@ -149,6 +152,8 @@ class Person {
   says(re, ms = 15_000) { return this.p.getByText(re).first().waitFor({ timeout: ms }).then(() => true, () => false); }
   ears() { return this.p.evaluate(() => ({ ...window.__ears, mics: window.__ears.mics.filter(t => t.readyState === 'live').length })); }
   row() { return rows(this.acct); }
+  /** Nothing in flight: see where the scenarios are closed. */
+  async quiet() { let last = Date.now(); const on = () => { last = Date.now(); }; this.p.on('request', on); this.p.on('requestfinished', on); await until(() => Date.now() - last > 900, 8000); this.p.off('request', on); this.p.off('requestfinished', on); }
   shot(n) { return SHOTS ? this.p.screenshot({ path: path.join(SHOTS, `talk-${n}.png`) }) : null; }
 }
 
@@ -164,6 +169,7 @@ const scenarios = {
     await me.shot('works');
     const r = me.row();
     ok('works: one attempt, on the line, with the model that answered', r.length === 1 && r[0].via === 'line' && r[0].opened_at && r[0].ready_at && r[0].model.includes('live-9'), r);
+    await me.quiet();
     await me.p.reload();
     ok('works: leaving ends it, on the record and at Google', await until(() => me.row()[0].why === 'page left' && of('works').sockets[0].readyState === 3, 10_000), me.row());
     return me;
@@ -235,6 +241,74 @@ const scenarios = {
     ok('goaway: when Google does close, it says so and lets the microphone go', await me.says(/conversation (has )?ended/) && (await until(async () => (await me.ears()).mics === 0, 5000)), await me.ears());
     return me;
   },
+  /* The owner's laptop (2026-12-24): 1340 x 550 inside the browser, building a business workspace while talking. */
+  async laptop() {
+    const me = await Person.at('laptop', { width: 1340, height: 550, path: '/autopilot' }), p = me.p;
+    await p.getByRole('button', { name: /New business workspace|Start your first business workspace/i }).first().click({ timeout: 20_000 });
+    const d = p.getByRole('dialog', { name: 'New business workspace' });
+    await d.waitFor();
+    const manual = d.getByRole('button', { name: /rather describe it myself/ });
+    if (await manual.waitFor({ timeout: 4000 }).then(() => true, () => false)) await manual.click();
+    const beside = await p.evaluate(() => { const [c, n] = ['.np-card', '.np-foot .wz-cta'].map(s => document.querySelector(s).getBoundingClientRect()), d = document.querySelector('.pt-panel[data-dock="1"], .pt-rail').getBoundingClientRect(); return { card: c.right, next: n.right, dock: d.left }; });
+    ok('laptop: before the talk, the wizard stands beside the docked Protron, Next and all', beside.card <= beside.dock && beside.next <= beside.dock, beside);
+    await me.shot('laptop-docked');
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('pc-protron-open', { detail: { talk: true } })));
+    ok('laptop: the talk is a slim bar, and Live', await p.locator('.pt-bar .pt-live-tag').waitFor({ timeout: 20_000 }).then(() => true, () => false));
+    /* Boxes on screen, and which of them the bar is over. */
+    const over = () => p.evaluate(() => {
+      const b = document.querySelector('.pt-panel').getBoundingClientRect(), main = document.querySelector('.np-main').getBoundingClientRect();
+      const hit = [...document.querySelectorAll('.np-foot button, .np-head button')].filter(e => { const x = e.getBoundingClientRect(); return x.width && x.left < b.right && x.right > b.left && x.top < b.bottom && x.bottom > b.top; }).map(e => e.innerText.trim());
+      return { hit, bar: [Math.round(b.width), Math.round(b.height)], intoWork: Math.round(main.bottom - b.top), work: Math.round(main.height), card: Math.round(document.querySelector('.np-card').getBoundingClientRect().height), wide: document.documentElement.scrollWidth <= innerWidth + 1 };
+    });
+    let o = await over();
+    ok('laptop: the bar covers no button, and next to none of the work', !o.hit.length && o.bar[1] <= 76 && o.intoWork <= 14 && o.wide, o);
+    ok('laptop: the work has at least 72% of the window\'s height', o.work >= 0.72 * 550 && o.card <= 550, o);
+    await me.shot('laptop-describe');
+    for (const [w, h] of [[1040, 560], [1280, 600], [1536, 700]]) {
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
+      const x = await over();
+      ok(`laptop: clear of every button at ${w}x${h} too`, !x.hit.length && x.intoWork <= 14 && x.wide, x);
+    }
+    await p.setViewportSize({ width: 1340, height: 550 });
+    await d.locator('textarea').first().fill('Find new customers for my coffee company in Virginia and book tasting appointments with cafes.');
+    await d.locator('.np-foot .wz-cta').click();
+    await p.waitForTimeout(700); await me.shot('laptop-understanding');
+    await until(() => d.locator('.np-foot .wz-cta').isEnabled(), 40_000, 'the understanding');
+    await me.shot('laptop-understood');
+    await d.locator('.np-foot .wz-cta').click();
+    await d.locator('.np-q').first().waitFor({ timeout: 15_000 });
+    await p.waitForTimeout(600);
+    o = await over();
+    ok('laptop: the questions page is clear of it too', !o.hit.length && o.intoWork <= 14, o);
+    ok('laptop: the page under it scrolls with the wheel', await p.evaluate(() => { const m = document.querySelector('.np-main'); return m.scrollHeight <= m.clientHeight; }) || await (async () => { await p.mouse.move(400, 300); await p.mouse.wheel(0, 200); await p.waitForTimeout(300); return p.evaluate(() => document.querySelector('.np-main').scrollTop > 0); })());
+    await me.shot('laptop-questions');
+    /* Moved by hand, and still there after the full window and back. */
+    const at = () => p.locator('.pt-panel').boundingBox();
+    const a = await at();
+    await p.mouse.move(a.x + 120, a.y + 12); await p.mouse.down(); await p.mouse.move(a.x + 20, a.y - 200, { steps: 6 }); await p.mouse.up();
+    const m = await at();
+    ok('laptop: the bar is moved by dragging', Math.abs(m.x - (a.x - 100)) < 4 && Math.abs(m.y - (a.y - 212)) < 4, { a, m });
+    await p.getByRole('button', { name: 'Open the full talk window' }).click();
+    const w = await at();
+    ok('laptop: the full window fits the screen, and the talk goes on', w.y >= 0 && w.y + w.height <= 550 && await p.locator('.pt-live-tag').count() === 1 && me.row().length === 1, w);
+    ok('laptop: its name is not under its buttons', await p.evaluate(() => { const n = document.querySelector('.pt-title b'); const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().right <= document.querySelector('.pt-head-bar .pt-icon').getBoundingClientRect().left; }));
+    await p.waitForTimeout(500); await me.shot('laptop-window');
+    await p.getByRole('button', { name: 'Shrink to a slim bar' }).click();
+    const back = await at();
+    ok('laptop: back to the bar, where it was left', Math.abs(back.x - m.x) < 3 && Math.abs(back.y - m.y) < 3, { m, back });
+    await p.getByRole('button', { name: 'End live talk' }).click();
+    ok('laptop: End ends it', await until(() => me.row()[0].ended_at, 8000));
+    return me;
+  },
+  async laptopmap() {
+    const me = await Person.at('laptopmap', { width: 1340, height: 550 });
+    await me.press();
+    ok('laptopmap: on the map it is a slim bar as well', await me.p.locator('.pt-bar .pt-live-tag').waitFor({ timeout: 20_000 }).then(() => true, () => false));
+    const o = await me.p.evaluate(() => { const [a, b] = ['.pt-bar', '.ps-ask'].map(s => document.querySelector(s).getBoundingClientRect()); return { bar: a.bottom, ask: b.top }; });
+    ok('laptopmap: it stands above the ask bar', o.bar <= o.ask, o);
+    await me.shot('laptop-map');
+    return me;
+  },
   async nomic() {
     const me = await Person.at('nomic', { before: p => p.context().addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); }) });
     await me.press();
@@ -243,12 +317,14 @@ const scenarios = {
   },
 };
 
-const names = Object.keys(scenarios).filter(n => !process.env.ONLY || process.env.ONLY === n);
+const names = Object.keys(scenarios).filter(n => !process.env.ONLY || process.env.ONLY.split(',').includes(n));
 /* Three browsers at a time: enough to be quick, few enough that a wait is never this machine's fault. */
 const queue = [...names];
 await Promise.all([1, 2, 3].map(async () => {
   for (let n = queue.shift(); n; n = queue.shift()) {
-    try { const me = await scenarios[n](); ok(`${n}: no page errors`, !me.errors.length, me.errors.slice(0, 3)); await me.ctx.close(); }
+    try { const me = await scenarios[n](); ok(`${n}: no page errors`, !me.errors.length, me.errors.slice(0, 3));
+      /* Local wrangler quits ("Network connection lost") when a browser leaves mid-request: quiet first, and closed only at the end. */
+      await me.quiet(); await me.p.goto('about:blank'); }
     catch (e) { ok(`${n} ran to the end`, false, String(e).slice(0, 400)); }
   }
 }));

@@ -64,7 +64,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Maximize2, Minimize2, Minus, Mic, Square, Send, Volume2, VolumeX, Settings2, RotateCcw,
   Check, X, Loader, Ban, CircleCheck, CircleAlert, Clock, AudioLines, MessageSquare, Undo2, Circle, Camera,
-  PanelRight, PictureInPicture2,
+  PanelBottom, PanelRight, PictureInPicture2,
 } from 'lucide-react';
 import { spokenAnswer } from '../../services/protron/approval';
 import ReportProblem from './ReportProblem';
@@ -75,7 +75,7 @@ import { useVoiceInput, defaultLocale } from '../Autopilot/voice/useVoiceInput';
 import { actionByName, checkCall, describeActions, needsConfirm, runChecked, type ActionCtx, type Who } from '../../services/protron/actions';
 import { think, thinkAhead, type BrainReply, type TurnContext } from '../../services/protron/brain';
 import { screenContext, startersFor } from '../../services/protron/knowledge';
-import {
+import { SHORT,
   adoptTurns, clearTurns, IDLE_CHOICES, isDirty, loadTurns, localStamp, markSynced, newId, normalisePrefs, saveTurns,
   type ActionCard, type Prefs, type Step, type Turn,
 } from '../../services/protron/memory';
@@ -183,6 +183,14 @@ const PULLS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 interface Box { w: number; h: number }
 const MIN: Box = { w: 320, h: 360 };
 const fitBox = (b: Box): Box => ({ w: Math.max(MIN.w, Math.min(window.innerWidth - 16, b.w)), h: Math.max(MIN.h, Math.min(window.innerHeight - 16, b.h)) });
+/* A laptop's browser window is often 500–650 px tall (owner, 2026-12-24: the talk window covered the
+   wizard whatever side it was moved to). There a live talk is a slim bar at the foot of the screen. */
+const FORM_KEY = 'crm_protron_talk_form', BAR_KEY = 'crm_protron_bar_pos';
+type Spot = { left: number; top: number };
+const read = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) || 'null') as T | null; } catch { return null; } };
+const keepIt = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage refused: it simply is not remembered */ } };
+/** The end of what is being said: a bar has room for two lines, and the newest words are the ones wanted. */
+const tail = (t: string, n = 120): string => (t.length <= n ? t : `…${t.slice(-n).replace(/^\S*\s/, '')}`);
 function savedBox(): Box | null {
   try {
     const b = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null') as Partial<Box> | null;
@@ -231,7 +239,7 @@ function StepList({ steps }: { steps: Step[] }) {
   );
 }
 
-export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, face, onFace, seed, anchor, docked = false, canDock = false, onLayout, onClose }: {
+export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, face, onFace, seed, anchor, docked = false, canDock = false, onLayout, onLive, onClose }: {
   open: boolean;
   who: Who;
   size: 'normal' | 'large';
@@ -248,6 +256,8 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   /** The window is wide enough to dock. */
   canDock?: boolean;
   onLayout?: (l: 'docked' | 'floating') => void;
+  /** A live talk's window is up, or gone: on a short screen the dock steps aside for it. */
+  onLive?: (on: boolean) => void;
   onClose: () => void;
 }) {
   const loc = useLocation();
@@ -364,7 +374,12 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
      "adjust state on a prop change"), so it never paints in the old spot. */
   const [placedFor, setPlacedFor] = useState<unknown[]>([]);
   const [custom, setCustom] = useState<Box | null>(savedBox);
-  const boxNow = useCallback(() => fitBox(custom ?? (size === 'large' ? { w: PANEL.wl, h: PANEL.hl } : { w: PANEL.w, h: PANEL.h })), [custom, size]);
+  const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const short = view.h < SHORT && view.w > 760;
+  const [form, setForm] = useState<'bar' | 'window' | null>(() => read(FORM_KEY));
+  const [barPos, setBarPos] = useState<Spot | null>(() => read(BAR_KEY));
+  const pickForm = (f: 'bar' | 'window') => { setForm(f); keepIt(FORM_KEY, f); };
+  const boxNow = useCallback(() => fitBox(custom ?? (size === 'large' ? { w: PANEL.wl, h: PANEL.hl } : short ? { w: 340, h: Math.round(view.h * 0.72) } : { w: PANEL.w, h: PANEL.h })), [custom, size, short, view.h]);
   if (open && (placedFor[0] !== open || placedFor[1] !== anchor || placedFor[2] !== size)) {
     setPlacedFor([open, anchor, size]);
     /* Where the customer last dragged it, if it still fits: beside the launcher it sat over the
@@ -373,7 +388,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
   }
   if (!open && placedFor[0]) { setPlacedFor([false]); if (talk) setTalk(false); if (speaking) setSpeaking(false); }
   useEffect(() => {
-    const keep = () => { setCustom(c => (c ? fitBox(c) : c)); setPos(p => (p ? savedPos(boxNow()) ?? besideAnchor(anchor, boxNow()) : p)); };
+    const keep = () => { setView({ w: window.innerWidth, h: window.innerHeight }); setCustom(c => (c ? fitBox(c) : c)); setPos(p => (p ? savedPos(boxNow()) ?? besideAnchor(anchor, boxNow()) : p)); };
     window.addEventListener('resize', keep);
     return () => window.removeEventListener('resize', keep);
   }, [anchor, boxNow]);
@@ -385,6 +400,11 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
       const el = document.querySelector<HTMLElement>('.pt-panel');
       if (!r || !el || window.innerWidth <= 760 || el.dataset.dock === '1') return;
       const p = el.getBoundingClientRect();
+      /* The bar goes to the other end of the screen; where it was dragged is kept for next time. */
+      if (el.classList.contains('pt-bar')) {
+        if (p.bottom > r.top && p.top < r.bottom && p.right > r.left && p.left < r.right) setBarPos({ left: Math.round(p.left), top: (r.top + r.bottom) / 2 > window.innerHeight / 2 ? 8 : window.innerHeight - p.height - 8 });
+        return;
+      }
       if (p.right <= r.left || p.left >= r.right || p.bottom <= r.top || p.top >= r.bottom) return;
       const w = p.width, vw = window.innerWidth;
       const left = vw - r.right - 12 >= w ? r.right + 12 : r.left - 12 >= w ? r.left - w - 12 : (r.left + r.right) / 2 > vw / 2 ? 8 : vw - w - 8;
@@ -868,6 +888,8 @@ ${facts}` : '',
   }, [stopLive, hush, onFace, commit, who]);
 
   useEffect(() => { restartLive.current = startLive; }, [startLive]);
+  const talking = open && talk && liveTalk;
+  useEffect(() => { onLive?.(talking); }, [talking, onLive]);
   /* 'live' on, anything else off (ended, error, Stop all land here through setLive). */
   useEffect(() => { emitLive(live === 'live'); }, [live]);
 
@@ -963,7 +985,9 @@ ${facts}` : '',
   const isLive = (a: ActionCard) => a.status === 'running' || a.status === 'waiting';
   const liveTurn = [...turns].reverse().find(t => (t.actions ?? []).some(isLive));
   const liveCard = liveTurn?.actions?.find(isLive);
-  const style = pos && window.innerWidth > 760 && !docked ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', ...(custom ? { width: custom.w, height: custom.h } : {}) } : undefined;
+  const style = pos && window.innerWidth > 760 && !docked ? { left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', ...(custom ? { width: custom.w, height: custom.h } : short && size !== 'large' ? { width: boxNow().w, height: boxNow().h } : {}) } : undefined;
+  /* What they chose, or what the screen has room for. */
+  const bar = open && talk && liveTalk && !report && !docked && view.w > 760 && (form ?? (short ? 'bar' : 'window')) === 'bar';
 
   const card = (t: Turn, a: ActionCard) => (
     <div key={a.id} className="pt-card" data-s={a.status}>
@@ -994,6 +1018,46 @@ ${facts}` : '',
     </div>
   );
 
+  if (bar) {
+    const on = live === 'live' || live === 'connecting';
+    const now = live === 'connecting' ? liveStep || 'Connecting…' : live === 'live' ? (speaking ? 'Speaking — talk any time' : working ? 'Working on your screen…' : 'Listening — just talk') : 'The live conversation has ended';
+    const said = liveNote || liveCaption?.text || '';
+    const down = (e: React.PointerEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement).closest('button, .pt-talk-card')) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+    const move = (e: React.PointerEvent<HTMLElement>) => {
+      if (!drag.current) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      setBarPos({ left: Math.max(8, Math.min(view.w - r.width - 8, e.clientX - drag.current.dx)), top: Math.max(8, Math.min(view.h - r.height - 8, e.clientY - drag.current.dy)) });
+    };
+    const up = () => { if (drag.current && barPos) keepIt(BAR_KEY, barPos); drag.current = null; };
+    return (
+      <section
+        className="pt-panel pt-bar" data-no-shot data-noinvert="" role="dialog" aria-label="Protron, live talk"
+        style={barPos ? { left: Math.max(8, Math.min(barPos.left, view.w - 380)), top: Math.max(8, Math.min(barPos.top, view.h - 68)), bottom: 'auto', transform: 'none' } : undefined}
+        title="Drag to move" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+      >
+        {liveTurn && liveCard && <div className="pt-talk-card">{card(liveTurn, liveCard)}</div>}
+        <div className="pt-bar-row">
+          <span className="pt-talk-orb pt-bar-orb" ref={ring}><TalkDisc size={42} on={live === 'live'} /></span>
+          <span className="pt-bar-text" aria-live="polite">
+            <span className="pt-bar-state">{live === 'live' && <span className="pt-live-tag"><i aria-hidden /> Live</span>} {now}</span>
+            {said && <span className="pt-bar-said" data-who={liveNote ? undefined : liveCaption?.who} title={said}>{tail(said)}</span>}
+          </span>
+          {on
+            ? <button type="button" className="pt-btn pt-btn-end" onClick={stopLive}><Square size={12} /> End<span className="pt-sr"> live talk</span></button>
+            : <button type="button" className="pt-btn pt-btn-primary" onClick={startLive}><AudioLines size={13} /> Talk live again</button>}
+          <button type="button" className="pt-icon" aria-label="Open the full talk window" title="Full window" onClick={() => pickForm('window')}><Maximize2 size={16} /></button>
+          <button type="button" className="pt-icon" aria-label="Back to the chat" title="End the talk and go back to the chat" onClick={endTalk}><MessageSquare size={16} /></button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       className="pt-panel"
@@ -1023,19 +1087,21 @@ ${facts}` : '',
             {talk ? <MessageSquare size={17} /> : <AudioLines size={17} />}
           </button>
         )}
-        <button type="button" className="pt-icon" aria-pressed={prefs.speak} title={prefs.speak ? 'Stop reading replies aloud' : 'Read replies aloud'}
+        {/* A live talk always speaks, and is sized by its edges: those two buttons give the name its room back. */}
+        {talk && liveTalk && !docked && <button type="button" className="pt-icon pt-wide-only" aria-label="Shrink to a slim bar" title="Shrink to a slim bar" onClick={() => pickForm('bar')}><PanelBottom size={17} /></button>}
+        {!(talk && liveTalk) && <button type="button" className="pt-icon" aria-pressed={prefs.speak} title={prefs.speak ? 'Stop reading replies aloud' : 'Read replies aloud'}
           aria-label={prefs.speak ? 'Stop reading replies aloud' : 'Read replies aloud'}
           onClick={() => { unlockAudio(); if (prefs.speak) hush(); onPrefs({ ...prefs, speak: !prefs.speak }); }}>
           {prefs.speak ? <Volume2 size={17} /> : <VolumeX size={17} />}
-        </button>
+        </button>}
         <button type="button" className="pt-icon" aria-expanded={menu} aria-label="Protron settings" title="Settings" onClick={() => setMenu(m => !m)}><Settings2 size={17} /></button>
         {docked
           ? <button type="button" className="pt-icon pt-wide-only" aria-label="Float Protron in a small window" title="Float in a small window" onClick={() => onLayout?.('floating')}><PictureInPicture2 size={17} /></button>
           : <>
-            <button type="button" className="pt-icon pt-wide-only" aria-label={size === 'large' ? 'Make Protron smaller' : 'Make Protron larger'} title={size === 'large' ? 'Smaller' : 'Larger'}
+            {!(talk && liveTalk) && <button type="button" className="pt-icon pt-wide-only" aria-label={size === 'large' ? 'Make Protron smaller' : 'Make Protron larger'} title={size === 'large' ? 'Smaller' : 'Larger'}
               onClick={() => toSetSize(size === 'large' ? 'normal' : 'large')}>
               {size === 'large' ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-            </button>
+            </button>}
             {canDock && <button type="button" className="pt-icon pt-wide-only" aria-label="Dock Protron on the right" title="Dock on the right, always open" onClick={() => onLayout?.('docked')}><PanelRight size={17} /></button>}
           </>}
         <button type="button" className="pt-icon" aria-label="Minimise Protron" title={docked ? 'Minimise to the side rail — the conversation is kept' : 'Minimise — the conversation is kept'} onClick={onClose}><Minus size={18} /></button>

@@ -695,3 +695,22 @@
 @keyframes np-caret { 50% { opacity: 0; } }
 @keyframes np-biz-flash { 0% { background: rgba(139, 92, 246, .28); border-radius: 6px; } 100% { background: transparent; } }
 @media (max-width: 560px) { .np-finish-cta { width: 100%; justify-content: center; } }
+
+/* ── A short window: a laptop with the browser's own bars (owner, 2026-12-24) ──
+   At 550 px tall the title, the header and the footer took half the card and
+   two choices showed at a time. Many sizes here are set on the elements, so
+   the card is drawn smaller as a whole; `vh` is scaled with it, hence the
+   division. Not on phones: there the width is what is short. */
+@media (min-width: 761px) and (max-height: 720px) {
+  .np-card, .np-card[data-chat='1'] { zoom: .86; height: calc(96vh / .86); max-height: calc(96vh / .86); max-width: 1440px; }
+  .np-head { padding: 5px 14px; }
+  .np-foot { padding: 7px 16px 9px; }
+  .np-foot .np-back { padding: 8px 14px; }
+  .np-main { padding: 14px 26px 16px; }
+  .np-main .wz-title { font-size: 26px; }
+  .np-side { padding: 14px 16px; gap: 10px; }
+  .np-side-avatar { zoom: .6; }
+}
+@media (min-width: 1040px) and (max-height: 720px) { .np-body, .np-card[data-chat='1'] .np-body { grid-template-columns: minmax(0, 1fr) 290px; } }
+/* Beside a docked Protron the card is 360 px narrower: its own side notes give way, not the questions. */
+@media (min-width: 1040px) and (max-width: 1439px) { html[data-pt-dock='panel'] .np-body, html[data-pt-dock='panel'] .np-card[data-chat='1'] .np-body { grid-template-columns: minmax(0, 1fr) 230px; } }

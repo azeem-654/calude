@@ -731,6 +731,13 @@ web phones' is, and every attempt now says how far it got:
 - **`npm run test:talklive`** (`test/talkLive.e2e.mjs`): the press to the voice in
   a real browser on a locked copy with the line, against a stand-in Google that
   refuses, stalls, drops, is interrupted or runs out of time.
+- **On a short window** (`SHORT`, 720 px: a laptop with the browser's bars; owner,
+  2026-12-24) a live talk is a slim bar (`.pt-bar`) at the foot of the screen:
+  between Back and Next in the wizard, above the ask bar on the map. The dock
+  lets go of its column until the talk ends. Bar or full window is remembered
+  once chosen (`crm_protron_talk_form`), and so is where the bar was dragged. A plan
+  waiting for an OK opens above the bar's row. The wizard's card is drawn smaller
+  at the same height (`newProject.css`, end).
 - A live talk has one microphone. `useBargeIn` is for turn by turn only: on
   during a live talk it opened a second one and started a recording behind it.
 - **A close must be answered** (`browser.close()` in the close listener). It was

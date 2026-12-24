@@ -769,3 +769,31 @@ html[data-theme="dark"] .pt-rail[data-noinvert] img { filter: none; }
 .pt-panel .pt-talk-orb-disc { width: 112px; height: 112px; background: none; margin: 14px 0 6px; box-shadow: 0 0 0 calc(6px + var(--pt-lvl) * 20px) rgba(244, 170, 245, calc(.1 + var(--pt-lvl) * .26)); }
 .pt-panel .pt-talk-stage[data-live="1"] .pt-talk-caption { max-width: 46ch; width: fit-content; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: rgba(255, 255, 255, .1); color: #f6f3ff; text-align: left; text-shadow: none; }
 .pt-panel .pt-talk-stage[data-live="1"] .pt-talk-caption[data-who="you"] { border-radius: 18px 18px 6px 18px; background: rgba(139, 92, 246, .4); font-style: normal; }
+
+/* ── A live talk as a slim bar (owner, 2026-12-24) ──
+   On a short laptop window any floating box covers the work. This sits in the
+   gap a wizard's footer leaves between Back and Next, and above the sun's ask
+   bar. A plan waiting for an OK opens above the row, never out of sight. */
+.pt-panel.pt-bar {
+  left: 50%; right: auto; top: auto; bottom: 10px; transform: translateX(-50%);
+  width: clamp(360px, calc(100vw - 640px), 560px); height: auto; max-height: calc(100vh - 16px);
+  border-radius: 20px; padding: 6px 8px; cursor: grab; touch-action: none; animation: none; display: flex; flex-direction: column; gap: 6px;
+  background: linear-gradient(165deg, rgba(38, 30, 84, .96), rgba(18, 14, 46, .98)); border: 1px solid rgba(214, 200, 255, .28); color: #f4f1ff;
+}
+.pt-panel.pt-bar[hidden] { display: none; }
+body:has(.ps-ask) .pt-panel.pt-bar { bottom: 104px; }
+/* The wizard's Next says what is missing, up to 330 px of it: the gap's middle is left of the screen's. */
+body:has(.np-card) .pt-panel.pt-bar { left: 42%; width: clamp(330px, calc(100vw - 800px), 520px); }
+.pt-bar-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pt-panel .pt-talk-orb.pt-bar-orb { width: 42px; height: 42px; margin: 0; flex: none; background: none; box-shadow: 0 0 0 calc(2px + var(--pt-lvl, 0) * 7px) rgba(244, 170, 245, calc(.12 + var(--pt-lvl, 0) * .3)); }
+.pt-bar-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pt-bar-state { font-size: 12px; font-weight: 700; color: #d9d2f4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-bar-state .pt-live-tag { font-size: 9.5px; padding: 1px 6px; }
+.pt-bar-said { font-size: 12.5px; line-height: 1.35; color: #f6f3ff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pt-bar-said[data-who="you"] { color: #c7d2fe; }
+.pt-bar .pt-btn { padding: 7px 12px; font-size: 12.5px; flex: none; white-space: nowrap; }
+.pt-bar .pt-icon { width: 30px; height: 30px; flex: none; color: #d6cff2; }
+.pt-bar .pt-icon:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.pt-bar .pt-talk-card { max-height: min(46vh, 340px); overflow-y: auto; cursor: auto; touch-action: auto; }
+.pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 761px) and (max-height: 720px) { .pt-talk-stage .pt-foot-note { display: none; } }

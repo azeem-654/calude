@@ -60,7 +60,7 @@ import { useLocation } from 'react-router-dom';
 import { AudioLines, Mic } from 'lucide-react';
 import { getSession } from '../../services/auth';
 import { TROUBLE_EVENT } from '../../services/fieldGuard';
-import { loadPrefs, savePrefs, type Prefs } from '../../services/protron/memory';
+import { SHORT, loadPrefs, savePrefs, type Prefs } from '../../services/protron/memory';
 import type { Who } from '../../services/protron/actions';
 import { PROTRON_OPEN } from '../../services/protron/open';
 import ProtronAvatar, { type AvatarState } from './ProtronAvatar';
@@ -146,7 +146,15 @@ export default function Protron() {
   const onSun = SUN && wide && loc.pathname === '/' && !new URLSearchParams(loc.search).has('embed');
   /* Opened to talk, or from the map: a window of its own, wherever they go next, until it is closed. */
   const [floated, setFloated] = useState(false);
-  const docked = wide && prefs.layout === 'docked' && !floated && !onSun;
+  /* Talking on a short laptop window: the dock lets go of its column and covers no button of a wizard; it comes back when the talk ends. */
+  const [liveNow, setLiveNow] = useState(false);
+  const [short, setShort] = useState(() => window.innerHeight < SHORT);
+  useEffect(() => {
+    const on = () => setShort(window.innerHeight < SHORT);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const docked = wide && prefs.layout === 'docked' && !floated && !onSun && !(liveNow && short);
   /* Docked, it is open from the first screen unless the customer minimised it to the rail. */
   const [open, setOpen] = useState(() => docked && !prefs.railed);
   const [everOpened, setEverOpened] = useState(open);
@@ -411,6 +419,7 @@ export default function Protron() {
             docked={docked}
             canDock={wide && !onSun}
             onLayout={setLayout}
+            onLive={setLiveNow}
             onClose={close}
           />
         </Suspense>

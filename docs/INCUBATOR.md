@@ -47,7 +47,7 @@ phone; a drop recovering on its own; no "could not connect" with a working key.
 Rebuilt 2026-12-24 (`docs/claude/protron.md`, "Talk live's line"): a one-time
 ticket, a Durable Object on testing (`LIVE_LINES`, not bound on live), and a
 record of every attempt in `crm_live_attempts`. Checked against a stand-in for
-Google only; **a real talk from the owner's own browser is still to be seen**.
+Google and, by the site itself, the real one; the owner talked from their own browser for four minutes on 2026-12-24 ("going very well").
 On release, bind `LIVE_LINES` for live too, or live talks run in the Worker.
 
 ### `protron-hands` — Protron working the screen (since 2026-11-14)

@@ -29,6 +29,7 @@
 .wz-backdrop {
   position: fixed;
   inset: 0;
+  right: var(--pt-dock-w, 0px);   /* a docked Protron stands beside a wizard: it was over the Next button */
   z-index: 400;
   display: flex;
   align-items: center;

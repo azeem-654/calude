@@ -131,6 +131,9 @@ export type Voice = 'warm' | 'natural';
 export const VOICES: Voice[] = ['warm', 'natural'];
 
 const MAX_TURNS = 60;
+/** A window this short is a laptop with the browser's own bars: a live talk is a slim bar there, and the wizard is drawn smaller (newProject.css has the same figure). */
+export const SHORT = 720;
+
 export const DEFAULT_PREFS: Prefs = { proactive: true, speak: false, dock: null, business: { name: '', about: '' }, voice: 'warm', idleSeconds: 10, siteCheck: null, v: 3, layout: 'docked', railed: false, handsFree: false };
 export const IDLE_CHOICES = [0, 10, 30, 120];
 
