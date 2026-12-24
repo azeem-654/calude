@@ -723,6 +723,16 @@ web phones' is, and every attempt now says how far it got:
   was not pressed on this version of the page, or the ticket was refused. A row
   never opened: the socket did not arrive. The red LIVE tag shows only once
   Google has answered.
+- **The testing site tries it itself** (`lib/liveCheck.ts`, minute cron): one
+  short talk with the real Google per `REVISION`, up to three tries if it fails.
+  It speaks, is played its own words back as the microphone, and must be heard
+  and answered. Row `via: 'check'`: `why` is `ok` or the step that failed,
+  `page_said` the measurements. Raise `REVISION` after changing this path.
+- **`npm run test:talklive`** (`test/talkLive.e2e.mjs`): the press to the voice in
+  a real browser on a locked copy with the line, against a stand-in Google that
+  refuses, stalls, drops, is interrupted or runs out of time.
+- A live talk has one microphone. `useBargeIn` is for turn by turn only: on
+  during a live talk it opened a second one and started a recording behind it.
 - **A close must be answered** (`browser.close()` in the close listener). It was
   not, so every talk the customer ended read as 1006 in the page and as a hung
   Worker in the log.

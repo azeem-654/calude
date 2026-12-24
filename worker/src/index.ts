@@ -26,6 +26,7 @@ import { handleWebPhone } from './routes/webPhone';
 export { CallLine } from './lib/webPhone';
 export { LiveLine } from './lib/liveLine';
 import { runCallQueue } from './lib/callQueue';
+import { runLiveCheck } from './lib/liveCheck';
 import { adoptTwilioBase } from './lib/voiceTwilio';
 import { adoptStripeBase } from './lib/payments/stripe';
 import { handleExtension } from './routes/extension';
@@ -645,6 +646,10 @@ export default {
       ctx.waitUntil(runCallQueue(env)
         .then(c => { if (c.placed) console.log(`[cron] calls: ${c.placed} placed`); })
         .catch(e => console.log(`[cron] calls: ${String(e)}`)));
+      /* Testing only, once per revision: Talk live tried against the real Google. */
+      ctx.waitUntil(runLiveCheck(env, ctx)
+        .then(r => { if (r) console.log(`[cron] live voice check: ${r}`); })
+        .catch(e => console.log(`[cron] live voice check: ${String(e)}`)));
       return;
     }
     ctx.waitUntil((async () => {

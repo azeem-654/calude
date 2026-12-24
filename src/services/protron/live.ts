@@ -71,7 +71,6 @@ interface LiveMessage {
   toolCall?: { functionCalls?: { id: string; name: string; args?: Record<string, unknown> }[] };
   /** Calls the model gave up on — the customer spoke while one was running. */
   toolCallCancellation?: { ids?: string[] };
-  goAway?: unknown;
 }
 
 export class LiveVoice {
@@ -135,6 +134,8 @@ export class LiveVoice {
       this.analyser.connect(this.outCtx.destination);
 
       this.micCtx = new AudioContext();
+      /* A slow answer to the microphone question can outlive the press: ask again to be heard. */
+      if (this.outCtx.state === 'suspended') void this.outCtx.resume().catch(() => undefined);
       await this.micCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}live-mic-worklet.js`);
       if (this.stopped) { this.release(); return; }
       const src = this.micCtx.createMediaStreamSource(this.mic);
@@ -256,7 +257,8 @@ export class LiveVoice {
         for (const r of responses) this.cancelled.delete(r.id);
         if (live.length && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ toolResponse: { functionResponses: live } }));
       }
-      if (m.goAway) this.h.onState('ended', 'The live conversation is ending — press Talk live to carry on.');
+      /* `goAway` (Google: time is nearly up) is not the end: the socket's own close
+         is. Treated as one, it said "ended" over a voice and a microphone still on. */
     };
     ws.onclose = ev => {
       if (over || this.stopped) return;

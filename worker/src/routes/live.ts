@@ -305,6 +305,14 @@ const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer
 const idOf = async (ticket: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticket)));
 export const isTicket = (t: string): boolean => /^[0-9a-f]{32}$/.test(t);
 
+/** One use, sixty seconds. The caller has already decided who may have it. */
+export async function newTicket(env: Env, accountId: string, mode: LiveMode, via: 'line' | 'worker'): Promise<string> {
+  const ticket = hex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.prepare('INSERT INTO crm_live_attempts (id, account_id, mode, via, created_at) VALUES (?,?,?,?,?)')
+    .bind(await idOf(ticket), accountId, mode, via, nowIso()).run();
+  return ticket;
+}
+
 export async function handleLive(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (req.method === 'POST') return askedByPage(req, env, ctx);
   const ticket = new URL(req.url).searchParams.get('ticket') ?? '';
@@ -352,11 +360,9 @@ async function askedByPage(req: Request, env: Env, ctx: ExecutionContext): Promi
   }
   if (d.action !== 'ticket') return fail('Unknown action.');
 
-  const ticket = hex(crypto.getRandomValues(new Uint8Array(16)));
   /* `direct`: the page's second try, past the line, in case the line is what failed. Only the name of a mode crosses from the page; its instructions never do. */
   const via = env.LIVE_LINES && d.direct !== true ? 'line' : 'worker';
-  await env.DB.prepare('INSERT INTO crm_live_attempts (id, account_id, mode, via, created_at) VALUES (?,?,?,?,?)')
-    .bind(await idOf(ticket), accountId, d.mode === 'assist' ? 'assist' : 'intake', via, nowIso()).run();
+  const ticket = await newTicket(env, accountId, d.mode === 'assist' ? 'assist' : 'intake', via);
   ctx.waitUntil(env.DB.prepare('DELETE FROM crm_live_attempts WHERE created_at < ?').bind(new Date(Date.now() - 30 * 86_400_000).toISOString()).run().catch(() => undefined));
   return json({ success: true, ticket, via });
 }

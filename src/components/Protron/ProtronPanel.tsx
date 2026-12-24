@@ -745,7 +745,9 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
     void send(r.text, true, heardFrom.current ? Math.round(performance.now() - heardFrom.current) : undefined);
   }, [v, busy, hush, onFace, send, speaker]);
   useEffect(() => { micRef.current = () => { if (open) void mic(); }; }, [mic, open]);
-  useBargeIn(open && talk && speaking, () => { hush(); loop.current = true; void mic(); });
+  /* Turn by turn only. A live talk hears an interruption itself: with this on as well, talking over
+     Protron started a second, turn-by-turn recording behind the live one. */
+  useBargeIn(open && talk && !liveTalk && speaking, () => { hush(); loop.current = true; void mic(); });
 
   /* ── Live: the same real-time session as the wizard's Talk live ── */
   const stopLive = useCallback(() => {
@@ -804,6 +806,7 @@ export default function ProtronPanel({ open, who, size, onSize, prefs, onPrefs, 
         if (st === 'live') onFace('listening');
         if (st === 'error' || st === 'ended') {
           liveRef.current = null;
+          setSpeaking(false);   // the voice's own last word comes after this, and is no longer listened to
           onFace('idle');
           if (code === 'no_live' || code === 'mic' || code === 'connect') {
             /* No live voice here: carry on turn by turn, and say why. */
