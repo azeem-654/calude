@@ -221,7 +221,7 @@ export async function handleSecurity(req: Request, env: Env): Promise<Response> 
        secret column can never slip into an export. */
     const tables = ['crm_projects', 'crm_portfolios', 'crm_project_workflows', 'crm_products', 'crm_orders', 'crm_tickets',
       'crm_ticket_messages', 'crm_forms', 'crm_form_submissions', 'crm_bookings', 'crm_shops', 'crm_agent_runs',
-      'crm_journeys', 'crm_call_jobs', 'crm_call_consents', 'crm_meetings', 'crm_service_quotes', 'crm_voice_sessions'];
+      'crm_journeys', 'crm_call_jobs', 'crm_call_consents', 'crm_meetings', 'crm_service_quotes', 'crm_voice_sessions', 'crm_email_totals'];
     const out: Record<string, unknown> = { exportedAt: nowIso(), workspace: acct };
     const { results: blob } = await env.DB.prepare('SELECT k, v FROM crm_data WHERE account_id = ?').bind(acct).all<{ k: string; v: string }>();
     const data: Record<string, unknown> = {};

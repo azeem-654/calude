@@ -44,7 +44,7 @@ function List({ title, icon: Icon, items }: { title: string; icon: IconLike; ite
   );
 }
 
-export default function ProjectOverview({ project, flows, runs, assets, onCreateWorkflow, workflows, business }: {
+export default function ProjectOverview({ project, flows, runs, assets, onCreateWorkflow, workflows, progress, business }: {
   project: Project;
   /** What a tailored 12-month plan is written from (YearPlan's "Write my plan"). */
   business?: { companyName: string; description: string; audience?: string; offer?: string };
@@ -54,6 +54,8 @@ export default function ProjectOverview({ project, flows, runs, assets, onCreate
   onCreateWorkflow: () => void;
   /** The workflows in full (ProjectCard's panel: create, build, connect, each drawn as its canvas). */
   workflows: React.ReactNode;
+  /** The workspace's totals, calls going on now and the prospect filter (WorkspaceProgress). */
+  progress?: React.ReactNode;
 }) {
   const navigate = useNavigate();
   const brief = project.brief ?? null;
@@ -84,6 +86,8 @@ export default function ProjectOverview({ project, flows, runs, assets, onCreate
       {/* What it earned, before what it is doing — the question an owner opens
           a project to answer. */}
       <ProjectRevenueStrip projectId={project.id} />
+
+      {progress}
 
       {/* Workflows first, in full — create, build from scratch, connect a
           search, and every workflow drawn as its diagram. They used to be

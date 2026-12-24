@@ -8,6 +8,9 @@
  *
  *   overview     — the project's finder, its rotation, 30 days of counts, recent prospects, the log
  *   prospects    — every business the project examined, any source, any outcome: paged, filtered, counted
+ *   progress     — how far each prospect has come, under its workflow (the Overview)
+ *   progress_live — the calls going on now
+ *   progress_one — one prospect: emails, replies, calls, quotation, what is next
  *   save         — create or change the project's finder (and its workflow, and the audience if unset)
  *   set_status   — pause or resume (the workflow that shows it moves with it)
  *   run_step     — one step now ("Run now"), within the same allowances as the cron
@@ -26,10 +29,11 @@ import { regionTowns } from '../lib/regions';
 import { DAY_LIMITS, PER_DAY_MAX, rotationState } from '../lib/finderPlan';
 import { contactOf, loadFinder, stateOf, stepFinder, type FinderRow } from '../prospectFinderTick';
 import { audienceOf } from '../lib/projectBrief';
+import { liveCalls, projectProgress, prospectDetail } from '../lib/prospectProgress';
 
 interface Req {
   token?: string; accountId?: string; action?: string;
-  projectId?: string; finderId?: string; status?: string;
+  projectId?: string; finderId?: string; prospectId?: string; status?: string;
   trades?: unknown; places?: unknown; perDay?: unknown; source?: string;
   listId?: string; listName?: string; append?: boolean; place?: string;
   q?: string; before?: string; limit?: number;
@@ -205,6 +209,15 @@ export async function handleFinders(req: Request, env: Env): Promise<Response> {
       } : null,
       days, found, totals: Object.fromEntries(totals.map(t => [t.status, t.n])), recent, runs,
     });
+  }
+
+  /* How far each prospect has come, under its workflow, for the Overview (lib/prospectProgress.ts). */
+  if (act === 'progress') return json({ success: true, ...(await projectProgress(env, accountId, projectId)) });
+  /* Only the calls going on now: asked every few seconds, so it reads nothing else. */
+  if (act === 'progress_live') return json({ success: true, live: await liveCalls(env, accountId) });
+  if (act === 'progress_one') {
+    const one = await prospectDetail(env, accountId, projectId, s(d.prospectId, 80));
+    return one ? json({ success: true, prospect: one }) : fail('That prospect is not in this business workspace.', 404);
   }
 
   if (act === 'prospects') {

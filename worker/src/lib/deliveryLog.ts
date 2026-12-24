@@ -67,6 +67,28 @@ export async function logDelivery(env: Env, accountId: string, e: LogEntry): Pro
 }
 
 /**
+ * Delete rows from the log, having first counted what each prospect was sent
+ * (`crm_email_totals`), so "emails sent" on a workspace's Overview does not
+ * fall when a send turns 30 days old. One batch: a count without its delete
+ * would be added again tomorrow. `where` is ours, never a request's.
+ */
+export async function dropSends(env: Env, where: string, ...binds: unknown[]): Promise<number> {
+  const [, gone] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO crm_email_totals (account_id, recipient, source_id, sent, first_at, last_at)
+       SELECT account_id, lower(recipient), source_id, COUNT(*), MIN(created_at), MAX(created_at) FROM crm_delivery_log
+        WHERE ${where} AND channel = 'email' AND status IN ('sent', 'delivered')
+          AND EXISTS (SELECT 1 FROM crm_project_prospects p WHERE p.account_id = crm_delivery_log.account_id AND p.email = lower(crm_delivery_log.recipient))
+        GROUP BY account_id, lower(recipient), source_id
+       ON CONFLICT(account_id, recipient, source_id) DO UPDATE SET sent = sent + excluded.sent,
+         first_at = MIN(first_at, excluded.first_at), last_at = MAX(last_at, excluded.last_at)`,
+    ).bind(...binds),
+    env.DB.prepare(`DELETE FROM crm_delivery_log WHERE ${where}`).bind(...binds),
+  ]);
+  return gone.meta?.changes ?? 0;
+}
+
+/**
  * Trim the log.
  *
  * Kept generous — ten thousand rows per workspace — because the question this
@@ -75,12 +97,10 @@ export async function logDelivery(env: Env, accountId: string, e: LogEntry): Pro
  */
 export async function pruneDeliveryLog(env: Env): Promise<void> {
   try {
-    await env.DB.prepare(
-      `DELETE FROM crm_delivery_log WHERE id IN (
+    await dropSends(env, `id IN (
          SELECT id FROM crm_delivery_log
          WHERE account_id IN (SELECT DISTINCT account_id FROM crm_delivery_log)
          ORDER BY created_at DESC LIMIT -1 OFFSET 10000
-       )`,
-    ).run();
+       )`);
   } catch { /* housekeeping is never worth failing a tick over */ }
 }

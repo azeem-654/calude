@@ -58,6 +58,7 @@ import ProjectOverview from './ProjectOverview';
 import ProjectSchedule from './ProjectSchedule';
 import ProjectLeads from './ProjectLeads';
 import { ProspectingToday, SourceFlow } from './ProspectSources';
+import { useWorkspaceProgress, WorkflowResults, WorkspaceProgressPanel } from './WorkspaceProgress';
 import ConnectAutopilot from '../Prospecting/ConnectAutopilot';
 import { TEMPLATES } from './workflowTemplates';
 import { AGENT_OUTPUTS, AGENT_SOURCES, CADENCES, lookFor } from './workflowNodes';
@@ -609,6 +610,7 @@ export default function ProjectCard({
     );
   };
 
+  const progress = useWorkspaceProgress(project.id, tab === 'overview');
   const workflowsPanel = (
     <div>
             <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -843,11 +845,19 @@ export default function ProjectCard({
                           />
                         </div>
                       )}
+                      {isOpen && <WorkflowResults v={progress} flowId={f.id} projectId={project.id} />}
                     </article>
                   );
                 })}
               </div>
             )}
+      {/* Found by hand, or by a workflow since deleted: still this workspace's people. */}
+      {progress.data?.prospects.some(p => !p.workflowId) && (
+        <article style={{ border: `1px solid ${LINE}`, borderRadius: 14, overflow: 'hidden', background: T.raised, marginTop: 11 }}>
+          <h3 style={{ margin: 0, padding: '12px 14px', fontSize: 13.5, fontWeight: 800, color: INK }}>Prospects not in a workflow</h3>
+          <WorkflowResults v={progress} flowId="" projectId={project.id} />
+        </article>
+      )}
     </div>
   );
 
@@ -994,6 +1004,7 @@ export default function ProjectCard({
               }}
               onCreateWorkflow={() => setWizard(true)}
               workflows={workflowsPanel}
+              progress={<WorkspaceProgressPanel v={progress} flows={flows} />}
             />
           )}
 

@@ -162,6 +162,29 @@ ProjectOverview as `workflows`). `?tab=workflows` and every old
 elements, and the duplicate key "0" left stale boards on the page after a
 build (the owner's screenshot); keep keyed siblings in distinct namespaces.
 
+**Each prospect's progress on the Overview (2026-12-24, owner's brief).**
+`WorkspaceProgress.tsx` + `worker/src/lib/prospectProgress.ts`
+(`finders.php` actions `progress`, `progress_live`, `progress_one`): calls
+going on now, totals, how many reached each of the ten journey steps, and under
+every workflow's diagram its prospects, booked ones first. Rules worth keeping:
+- **Nothing keeps a score.** Every number is read from the rows that made it
+  (delivery log, hosted mail, reply drafts, calls, quotations); a step nobody
+  recorded is not ticked. Rehearsals (`demo`) never count.
+- **The delivery log lives 30 days**, so `dropSends` (`lib/deliveryLog.ts`)
+  counts a prospect's sends into `crm_email_totals` in the same batch as it
+  deletes them. Delete from that log any other way and "emails sent" falls.
+- **A journey finds its prospect** by `crm_journeys.prospect_id` ("They agreed
+  to a call" on the Overview), else by email or phone at read time. It is not
+  written back: two business workspaces may both have found the same business.
+- **One person, one place**: the workflow that wrote to them last, else the one
+  they wait in, else the one that found them. People given to a workflow from a
+  list show as `run:<contact id>`.
+- "Reply needs you" is a reply draft waiting for a yes, not an unread message:
+  nothing marks a hosted message read.
+- The whole reading runs every 3 minutes and looks at 600 prospects; only
+  `progress_live` (one small query) runs every 10 seconds. D1 bills by row.
+`npm run test:progress`, `npm run test:progress:e2e`.
+
 
 **The AI auto-optimisation strip (2026-11-20).** Above each workflow's canvas
 and above the Prospects tab's sources, `AutoOptimiseAgent.tsx` shows Protron

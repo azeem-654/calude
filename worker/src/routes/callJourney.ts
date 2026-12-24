@@ -248,12 +248,15 @@ async function saveCustomer(env: Env, accountId: string, user: SessionUser, d: R
   if (!isZone(tz)) return fail('Choose their time zone. Without it they cannot be called: the hours could not be checked.', 200, { field: 'cj.timezone' });
   const kinds = (Array.isArray(d.consents) ? d.consents : []).filter(isConsentKind);
   if (kinds.length) { const p = await writeConsent(env, accountId, user, phone, kinds, d); if (p) return p; }
+  /* Started from a prospect on a business workspace's Overview: kept, so its progress is read there without guessing. */
+  const prospectId = clip(d.prospectId, 80);
+  const from = prospectId && await env.DB.prepare('SELECT 1 AS n FROM crm_project_prospects WHERE id = ? AND account_id = ?').bind(prospectId, accountId).first() ? prospectId : '';
   const person = await upsertPerson(env, accountId, { email, phone, name, source: 'journey' });
   const id = rid('jrn');
   const now = nowIso();
   const s = await loadCallSettings(env, accountId);
-  await env.DB.prepare('INSERT INTO crm_journeys (id, account_id, voice_agent_id, person_id, name, phone, email, timezone, need, source, steps, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, accountId, s.voiceAgentId, person.id, name, phone, email, tz, clip(d.need, 500), 'added by hand', JSON.stringify({ found: now }), user.email, now, now).run();
+  await env.DB.prepare('INSERT INTO crm_journeys (id, account_id, voice_agent_id, person_id, name, phone, email, timezone, need, source, prospect_id, steps, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, accountId, s.voiceAgentId, person.id, name, phone, email, tz, clip(d.need, 500), from ? 'a prospect' : 'added by hand', from, JSON.stringify({ found: now }), user.email, now, now).run();
   return json({ success: true, id });
 }
 

@@ -201,6 +201,12 @@ const fSave = await api('finders.php', { action: 'save', token: B.token, account
 check("B cannot start a finder on A's project from B's workspace", !fSave.ok, JSON.stringify(fSave.data).slice(0, 120));
 const fRec = await api('finders.php', { action: 'record', token: B.token, accountId: B.acct, projectId: pj.data.id, rows: [{ ref: 'x', name: 'x' }] });
 check("B cannot add prospects to A's project", !fRec.ok, JSON.stringify(fRec.data).slice(0, 120));
+/* Each prospect's progress (lib/prospectProgress.ts): names, replies and calls of A's customers. */
+for (const [act, extra] of [['progress', {}], ['progress_live', {}], ['progress_one', { prospectId: 'pp-any' }]]) {
+  const viaA = await api('finders.php', { action: act, token: B.token, accountId: A.acct, projectId: pj.data.id, ...extra });
+  const viaB = await api('finders.php', { action: act, token: B.token, accountId: B.acct, projectId: pj.data.id, ...extra });
+  check(`B cannot read A's prospects through ${act}`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.prospects && !viaB.data?.live, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
 /* The owner's strategy call (routes/strategyCall.ts) is the install's, not a
    workspace's: a customer reads none of it and changes none of it by id. */
 const scList = await api('strategy-call.php', { action: 'list', token: B.token, view: 'upcoming' });

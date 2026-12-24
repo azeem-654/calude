@@ -62,6 +62,31 @@ export interface LeadsPage {
 /** One page of every business the project examined, newest first; `before` is the previous page's `next`. */
 export const projectLeads = (projectId: string, p: { status?: LeadGroup; q?: string; before?: string; limit?: number } = {}) =>
   call<LeadsPage>('prospects', { projectId, ...p });
+/* ── Each prospect's progress, for the Overview (worker/src/lib/prospectProgress.ts) ── */
+export type ProspectState = 'live' | 'booked' | 'paid' | 'accepted' | 'quoted' | 'needs' | 'replied' | 'called' | 'written' | 'found' | 'no_email';
+export interface LiveCall { id: string; journeyId: string; startedAt: string; ringing: boolean; withOwner: boolean; joined: boolean; label: string }
+export interface ProspectProgress {
+  id: string; name: string; business: string; email: string; journeyId: string; workflowId: string; foundBy: string;
+  emails: number; replies: number; calls: number; steps: Record<string, string>; appointmentAt: string; booked: boolean; state: ProspectState; needsYou: boolean;
+  quote: { currency: string; totalCents: number; advanceCents: number } | null; nextStepAt: string; lastAt: string;
+}
+export interface WorkspaceProgress {
+  now: string; live: LiveCall[]; more: number; prospects: ProspectProgress[];
+  totals: { emails: number; replies: number; calls: number; appointments: number; money: Record<string, { quoted: number; paid: number }>; reached: Record<string, number> };
+  looked: Record<string, { looked: number; kept: number }>;
+}
+export interface ProspectDetail {
+  id: string; name: string; person: string; email: string; phone: string; journeyId: string; stoppedAt: string; mayCall: boolean; waitingReply: boolean;
+  mails: { subject: string; status: string; at: string; via: string }[]; replies: { subject: string; words: string; at: string }[];
+  calls: { label: string; status: string; outcome: string; seconds: number; at: string }[];
+  meeting: { at: string; endedAt: string; work: string } | null;
+  quotes: { number: string; status: string; currency: string; totalCents: number; advanceCents: number; sentAt: string; acceptedAt: string; paidAt: string; startDate: string }[];
+  nextCall: { label: string; at: string } | null;
+}
+export const workspaceProgress = (projectId: string) => call<WorkspaceProgress>('progress', { projectId });
+export const liveProgress = (projectId: string) => call<{ live: LiveCall[] }>('progress_live', { projectId });
+export const prospectProgress = (projectId: string, prospectId: string) => call<{ prospect: ProspectDetail }>('progress_one', { projectId, prospectId });
+
 export const finderOverview = (projectId: string) => call<FinderOverview>('overview', { projectId });
 export const saveFinder = (p: {
   projectId: string; trades: string[]; places: string[]; perDay: number; source?: 'free' | 'register';

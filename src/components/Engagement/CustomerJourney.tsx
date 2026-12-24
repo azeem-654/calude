@@ -8,7 +8,7 @@
  * screen follows the phones.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Check, Loader, Phone, PhoneOff, Play, Plus, RefreshCw, Route as RouteIcon, Send, Settings2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { askConfirm } from '../shared/ConfirmDialog';
@@ -62,7 +62,9 @@ export default function CustomerJourney({ rev }: { rev: number }) {
   const [rows, setRows] = useState<Journey[]>([]);
   const [open, setOpen] = useState('');
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [panel, setPanel] = useState<'' | 'setup' | 'add' | 'demo'>('');
+  /* A prospect sent here from their business workspace, to be added with what is already known. */
+  const start = (useLocation().state as { addCustomer?: Partial<NewCustomer> } | null)?.addCustomer;
+  const [panel, setPanel] = useState<'' | 'setup' | 'add' | 'demo'>(start ? 'add' : '');
   const [loadError, setLoadError] = useState('');
   /* Where an alert's link lands: this card is the third on the tab. */
   const [params] = useSearchParams();
@@ -139,7 +141,7 @@ export default function CustomerJourney({ rev }: { rev: number }) {
       )}
 
       {panel === 'setup' && <Setup value={settings} voices={voices} onSaved={r => { setSettings(r.settings as Settings); setChecks(r.checks as Check[]); setPanel(''); addNotification('Saved.', 'success'); }} />}
-      {panel === 'add' && <AddCustomer onSaved={id => started(id, 'Customer added.')} />}
+      {panel === 'add' && <AddCustomer start={start} onSaved={id => started(id, 'Customer added.')} />}
       {panel === 'demo' && <Demo settings={settings} webPhones={webPhones} onStarted={started} />}
 
       {open ? (
@@ -438,8 +440,9 @@ function Setup({ value, voices, onSaved }: { value: Settings; voices: { id: stri
   );
 }
 
-function AddCustomer({ onSaved }: { onSaved: (id: string) => void }) {
-  const { f, set, err, says, busy, run } = useForm({ name: '', phone: '', email: '', timezone: '', need: '', marketing: false, service: false, wording: '', method: '', place: '' });
+interface NewCustomer { name: string; phone: string; email: string; prospectId: string }
+function AddCustomer({ start, onSaved }: { start?: Partial<NewCustomer>; onSaved: (id: string) => void }) {
+  const { f, set, err, says, busy, run } = useForm({ name: start?.name ?? '', phone: start?.phone ?? '', email: start?.email ?? '', prospectId: start?.prospectId ?? '', timezone: '', need: '', marketing: false, service: false, wording: '', method: '', place: '' });
   const agreed = f.marketing || f.service;
   return (
     <div style={formBox}>

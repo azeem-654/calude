@@ -32,6 +32,7 @@
  */
 import { metaGet, metaPut, nowIso, type Env } from './db';
 import { scrubLegacyTwilio } from './legacyTwilio';
+import { dropSends } from './deliveryLog';
 
 /** How long each table's rows are kept, in days. */
 const KEEP_DAYS = {
@@ -95,7 +96,7 @@ export async function runHousekeeping(env: Env): Promise<HousekeepingReport> {
     } catch { /* one table's failure must not stop the rest */ }
   };
 
-  await sweep('DELETE FROM crm_delivery_log WHERE created_at < ?', daysAgo(KEEP_DAYS.delivery));
+  try { deleted += await dropSends(env, 'created_at < ?', daysAgo(KEEP_DAYS.delivery)); } catch { /* as above */ }
   await sweep('DELETE FROM crm_automation_log WHERE created_at < ?', daysAgo(KEEP_DAYS.automation));
   await sweep('DELETE FROM crm_agent_runs WHERE created_at < ?', daysAgo(KEEP_DAYS.agentRuns));
   /* Protron for Chrome's record of what it did on other sites (routes/extension.ts): 30 days. */

@@ -167,6 +167,9 @@ jobs:
       - name: Test prospect sources (schedules, verification, commands)
         run: npm run test:sources
 
+      - name: Each prospect's progress on the Overview
+        run: npm run test:progress
+
       - name: Test the design step
         run: npm run test:design
 

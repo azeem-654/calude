@@ -1,0 +1,63 @@
+/*
+ * Each prospect's progress on the Overview (WorkspaceProgress.tsx). Like
+ * projectLeads.css, only what must be decided by the width the panel actually
+ * has lives here: it sits beside a side panel on a laptop, so ten steps in a
+ * row become two rows of five by container, not by window.
+ */
+.wp-box { border: 1px solid #e6e9f0; border-radius: 14px; padding: 14px; background: #fff; min-width: 0; container-type: inline-size; }
+.wp-h { margin: 0 0 12px; font-size: 14.5px; font-weight: 800; color: #17191c; }
+.wp-p { margin: 0; font-size: 12.5px; line-height: 1.55; color: #5b6472; }
+
+.wp-live { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px 14px; }
+.wp-dot { width: 11px; height: 11px; border-radius: 50%; background: #16a34a; flex-shrink: 0; animation: wp-ring 1.4s ease-out infinite; }
+@keyframes wp-ring { 0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, .45); } 100% { box-shadow: 0 0 0 9px rgba(22, 163, 74, 0); } }
+@media (prefers-reduced-motion: reduce) { .wp-dot { animation: none; } }
+.wp-show { min-height: 44px; padding: 0 15px; border-radius: 10px; border: 1px solid #86efac; background: #fff; color: #166534; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+.wp-tiles { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); gap: 8px; }
+.wp-tile { background: #f6f7fb; border-radius: 11px; padding: 10px 12px; min-width: 0; }
+.wp-tile dt { font-size: 12px; color: #5b6472; }
+.wp-tile dd { margin: 3px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: #17191c; overflow-wrap: anywhere; }
+
+.wp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.wp-steps > li { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #17191c; }
+.wp-label { font-size: 11px; line-height: 1.3; color: #5b6472; }
+.wp-bar { height: 60px; background: #f6f7fb; border-radius: 8px; display: flex; align-items: flex-end; overflow: hidden; }
+.wp-bar > span { width: 100%; background: #5b46e5; }
+.wp-track { gap: 0; padding: 4px 14px 13px; }
+.wp-tick { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #fff; border: 2px solid #cfd5e0; }
+.wp-tick[data-done] { background: #16a34a; border: none; }
+.wp-line { flex: 1; height: 2px; background: #e0e4ec; }
+.wp-line[data-done] { background: #16a34a; }
+@container (max-width: 640px) {
+  .wp-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 11px; }
+  .wp-bar { height: 40px; }
+}
+/* A phone: the middle column is as wide as "Coordinated", the longest word here. */
+@container (max-width: 400px) {
+  .wp-steps { grid-template-columns: minmax(0, .85fr) minmax(0, .87fr) minmax(0, 1.22fr) minmax(0, .98fr) minmax(0, 1.12fr); column-gap: 3px; }
+  .wp-track { column-gap: 0; }
+  .wp-label { font-size: 10.5px; }
+}
+.wp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.wp-chip { min-height: 40px; padding: 0 13px; border-radius: 10px; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid #dde2ec; background: #fff; color: #3b4250; }
+.wp-chip[aria-pressed='true'] { border-color: #5b46e5; background: #5b46e5; color: #fff; }
+
+.wp-results { background: #fff; border-top: 1px solid #e6e9f0; container-type: inline-size; min-width: 0; }
+.wp-sum { margin: 0; padding: 10px 14px; font-size: 12.5px; line-height: 1.6; color: #3b4250; background: #fafbfd; border-bottom: 1px solid #e6e9f0; }
+.wp-list { list-style: none; margin: 0; padding: 0; }
+.wp-person { border-top: 1px solid #eef1f6; }
+.wp-row { width: 100%; border: none; background: none; padding: 12px 42px 6px 14px; position: relative; text-align: left; color: inherit; font-family: inherit; cursor: pointer; display: flex; flex-wrap: wrap; gap: 7px 14px; align-items: center; }
+.wp-row > svg { position: absolute; right: 14px; top: 15px; }
+.wp-name { display: block; font-size: 13.5px; font-weight: 700; color: #17191c; overflow-wrap: anywhere; }
+.wp-counts { display: flex; gap: 13px; font-size: 12px; color: #5b6472; font-variant-numeric: tabular-nums; }
+.wp-counts b { color: #17191c; }
+
+.wp-detail { margin: 0 14px 14px !important; padding: 14px; border-radius: 12px; background: #f6f7fb; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px 20px; }
+.wp-detail > div { min-width: 0; }
+.wp-detail h5 { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; color: #17191c; }
+.wp-items { display: grid; gap: 9px; justify-items: start; overflow-wrap: anywhere; }
+.wp-next { grid-column: 1 / -1; margin: 0; padding-top: 11px; border-top: 1px solid #e0e4ec; font-size: 12.5px; line-height: 1.5; color: #3b4250; }
+.wp-link { border: none; background: none; padding: 4px 0; color: #5b46e5; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.wp-more { width: 100%; min-height: 44px; padding: 0 14px; border: none; border-top: 1px solid #e6e9f0; background: none; color: #5b46e5; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
