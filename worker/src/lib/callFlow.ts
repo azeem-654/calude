@@ -61,6 +61,8 @@ export interface LiveCall {
   wait(p: Promise<unknown>): void;
   /** They were asked again because their answer was not clear: from now on only words the server heard will do. */
   unclear?: boolean;
+  /** A booking being made on this call right now. */
+  booking?: Promise<Record<string, unknown>>;
 }
 
 export interface ToolAnswer {
@@ -147,7 +149,12 @@ export async function runTool(c: LiveCall, name: string, args: Record<string, un
   try {
     switch (name) {
       case 'check_slots': return answer(await checkSlots(c, clip(args.date, 20)));
-      case 'book_slot': return answer(await bookSlot(c, args));
+      case 'book_slot': {
+        /* One at a time: the AI asked twice while the first was still being made,
+           and the owner was told twice. The second gets the first one's answer. */
+        c.booking ??= bookSlot(c, args).finally(() => { c.booking = undefined; });
+        return answer(await c.booking);
+      }
       case 'mark_do_not_call': {
         if (!c.phone) return answer({ ok: false, says: 'Their number is not known.' });
         await doNotCall(c.env, c.accountId, c.phone, 'Asked on a call not to be called again', `call ${c.sessionId}`);
@@ -248,7 +255,7 @@ async function bookSlot(c: LiveCall, a: Record<string, unknown>): Promise<Record
   const notes = clip(a.notes, 1000) || j?.need || '';
   const b = await createBooking(env, {
     accountId, pub: page?.pub ?? { title: 'Phone call', timezone: rules.timezone }, rules, slotDate: own.date, slotTime: own.time,
-    guestName: name, guestEmail: email, guestPhone: c.phone, notes: j?.demo ? `[Demo] ${notes}` : notes, timezone: tz, origin: callOrigin(env), source: 'phone',
+    guestName: name, guestEmail: email, guestPhone: c.phone, notes: j?.demo ? `[Demo] ${notes}` : notes, timezone: tz, origin: callOrigin(env), source: 'phone', later: c.wait,
   });
   const at = nowIso();
   if (!j) {
@@ -288,7 +295,7 @@ async function bookSlot(c: LiveCall, a: Record<string, unknown>): Promise<Record
     c.wait(placeJob(env, job));
   }
   c.journey = fresh;
-  return { ok: true, booked: when, time_zone: sayZone(tz), confirmation: [texted ? 'a text message was sent' : '', b.emailed ? 'an email was sent' : ''].filter(Boolean).join(' and ') || 'no written confirmation could be sent', says: 'It is booked. Tell them the time, and only the confirmation named here.' };
+  return { ok: true, booked: when, time_zone: sayZone(tz), confirmation: [texted ? 'a text message was sent' : '', b.emailed ? 'an email was sent' : b.emailing ? 'an email is on its way' : ''].filter(Boolean).join(' and ') || 'no written confirmation could be sent', says: 'It is booked. Tell them the time, and only the confirmation named here.' };
 }
 
 /* ── The owner's alert ─────────────────────────────────────────────────── */

@@ -312,6 +312,8 @@ export interface NewBooking {
   /** '' for a booking made by phone by somebody who gave no address: no confirmation email goes out, the caller confirms another way. */
   guestEmail: string;
   guestPhone: string; notes: string; timezone: string; origin: string; source?: string;
+  /** Set on a phone call: the email may finish after the answer, handed to this. */
+  later?: (p: Promise<unknown>) => void;
 }
 
 /**
@@ -320,7 +322,7 @@ export interface NewBooking {
  * on a phone call. The time has already been checked (`slotProblem`) by
  * whoever calls; this checks nothing.
  */
-export async function createBooking(env: Env, b: NewBooking): Promise<{ id: string; key: string; meetingUrl: string; emailed: boolean; startsAt: string; personId: string }> {
+export async function createBooking(env: Env, b: NewBooking): Promise<{ id: string; key: string; meetingUrl: string; emailed: boolean; emailing?: boolean; startsAt: string; personId: string }> {
   const { accountId, pub, rules, slotDate, slotTime, guestName, guestEmail, guestPhone, notes, timezone, origin } = b;
   const pageId = b.pageId ?? '';
   const eventTypeId = b.eventTypeId ?? '';
@@ -386,9 +388,16 @@ export async function createBooking(env: Env, b: NewBooking): Promise<{ id: stri
     });
   } catch { /* the booking is the thing that had to be saved */ }
 
-  const mail = await bookingMail(env, accountId, origin, 'booked', {
+  const mailing = bookingMail(env, accountId, origin, 'booked', {
     id, key: manageKey, slotDate, slotTime, guestName, guestEmail, notes: data.notes, meetingUrl, guestTz: data.timezone, pageId,
   });
+  if (b.later) {
+    /* Somebody is on the telephone: a slow mail server must not be a silence. */
+    b.later(mailing.catch(() => null));
+    const mail = await Promise.race([mailing, new Promise<null>(r => setTimeout(() => r(null), 2_500))]);
+    return { id, key: manageKey, meetingUrl, emailed: !!mail?.guest, emailing: !mail && !!guestEmail, startsAt: data.startsAt, personId };
+  }
+  const mail = await mailing;
 
   return { id, key: manageKey, meetingUrl, emailed: mail.guest, startsAt: data.startsAt, personId };
 }

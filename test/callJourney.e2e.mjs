@@ -418,6 +418,10 @@ async function webPhones() {
   ai = await cust.answer(); say('it asks about the quotation, and cannot change it', /sent you a quotation/.test(ai.system) && ai.tools.includes('quote_answer') && !ai.tools.includes('update_quotation'), ai.tools);
   ai.hears('Yes, it reached me.'); await sleep(200); ai.ws.close(1008, 'Operation is not implemented'); ai = await cust.ai();
   say('the AI’s line drops mid-call: another takes over, knowing what was said, and nobody is hung up on', /already under way/.test(ai.turns[0]) && /it reached me/.test(ai.turns[0]) && !cust.got.some(m => m.t === 'ended' && m.sid === cust.sid), ai.turns);
+  ai.hears('Are you still there?'); await sleep(8500);
+  say('an AI that says nothing for six seconds is asked again', ai.turns.some(t => /waiting for you/.test(t)), ai.turns);
+  await sleep(6000); ai = await cust.ai();
+  say('and still silent, it is replaced', /already under way/.test(ai.turns[0]) && !cust.got.some(m => m.t === 'ended' && m.sid === cust.sid), ai.turns);
   r = await ai.tool('quote_answer', { words: 'What roof do you use?', wants_owner: true }); say('their question goes to the owner', r.ok && !!one("SELECT 1 AS n FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%What roof%'", s.acct), r);
   await cust.hangUp();
   const pub = b => api('service-quote.php', { t: q.link_token, ...b }, {});
