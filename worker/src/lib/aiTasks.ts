@@ -145,7 +145,9 @@ export const MODULES: Record<string, { label: string; task: AiTask }> = {
   'pipeline': { label: 'Sales pipeline AI', task: 'reason' },
   'prospecting': { label: 'AI Prospecting research', task: 'reason' },
   /* The three-way call, written down and turned into a quotation's details (lib/callFlow.ts). It hears audio, so it needs a model that reads files. */
-  'call-notes': { label: 'Phone call notes', task: 'vision' },
+  /* Not `vision` (2026-12-24): Pro took half a minute over a minute of talk
+     while the owner waited on the line. Flash hears it as well, in seconds. */
+  'call-notes': { label: 'Phone call notes', task: 'write' },
   'moderation': { label: 'Content checks', task: 'extract' },
   'projects': { label: 'Project details', task: 'extract' },
   'website-builder': { label: 'Website builder', task: 'code' },

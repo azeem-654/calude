@@ -29,7 +29,7 @@ export async function draftFirst(env: Env, j: JourneyRow): Promise<{ ok: true; s
     'Under 90 words, plain and friendly. Say that the business’s AI assistant will phone them to agree a time to talk. Invent nothing: no prices, dates, offers, reviews, years in business or guarantees that are not above.',
     'Also write a text message of the same news, under 200 characters, no web address.',
     'Answer with JSON only: {"subject": string, "body": string, "text": string}. Use \\n between paragraphs.',
-  ].filter(Boolean).join('\n'), 0.5, { json: true, module: 'call-notes', accountId: j.account_id, timeoutMs: 25_000 });
+  ].filter(Boolean).join('\n'), 0.5, { json: true, module: 'call-notes', accountId: j.account_id, fast: true, timeoutMs: 12_000 });
   if (!r.ok) { await aiRefund(env, j.account_id); return { ok: false, error: r.error }; }
   try {
     const v = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)) as Record<string, unknown>;

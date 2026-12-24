@@ -70,6 +70,14 @@ eq('a Brevo IP restriction says so rather than blaming the key',
   answers.push(new Response('{"success":false,"errors":[{"message":"email.sending.error.email.sending_disabled"}]}', { status: 400 }));
   const s3 = await sendViaProvider(cf(), { fromName: 'S', fromEmail: 'support@example.com', to: 'a@b.test', subject: 's', html: 'x' } as never);
   eq('sending disabled says how to onboard the domain', /Onboard Domain/.test(s3.error), true);
+  /* Brevo was not reached at all (522), then was. */
+  const before = seen.length;
+  answers.push(new Response('error code: 522', { status: 522 }), new Response('{"messageId":"<b1>"}', { status: 201 }));
+  const s4 = await sendViaProvider({ name: 'brevo', key: 'xkeysib-' + 'a'.repeat(64) + '-' + 'B1'.repeat(8), secret: '', domain: '', url: '' } as never, { fromName: 'S', fromEmail: 'support@example.com', to: 'a@b.test', subject: 's', html: 'x' } as never);
+  eq('a send the provider never received is tried once more', { ok: s4.ok, asked: seen.length - before }, { ok: true, asked: 2 });
+  answers.push(new Response('{}', { status: 504 }));
+  const s5 = await sendViaProvider({ name: 'brevo', key: 'xkeysib-' + 'a'.repeat(64) + '-' + 'B1'.repeat(8), secret: '', domain: '', url: '' } as never, { fromName: 'S', fromEmail: 'support@example.com', to: 'a@b.test', subject: 's', html: 'x' } as never);
+  eq('one that may have been received is not', { ok: s5.ok, asked: seen.length - before }, { ok: false, asked: 3 });
   globalThis.fetch = realF;
 }
 

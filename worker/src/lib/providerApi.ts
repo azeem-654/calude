@@ -39,7 +39,16 @@ async function call(method: 'GET' | 'POST', url: string, headers: Record<string,
   const h: Record<string, string> = { ...headers };
   if (basic) h.Authorization = 'Basic ' + btoa(basic);
   try {
-    const r = await fetch(url, { method, headers: h, body: payload });
+    let r = await fetch(url, { method, headers: h, body: payload });
+    /* 521 to 523: no connection to the provider was ever made, so nothing was
+       taken in and asking again cannot send it twice. Seen with Brevo on
+       2026-12-24, which answered a second later. Any other failure may have
+       been a message accepted, and is reported as it is. */
+    if (r.status >= 521 && r.status <= 523) {
+      await r.body?.cancel().catch(() => undefined);
+      await new Promise(ok => setTimeout(ok, 1_000));
+      r = await fetch(url, { method, headers: h, body: payload });
+    }
     const text = await r.text();
     return { ok: r.ok, status: r.status, text, error: '' };
   } catch (e) {
