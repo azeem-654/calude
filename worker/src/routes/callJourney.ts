@@ -70,11 +70,13 @@ async function readiness(env: Env, accountId: string) {
   const voice = s.voiceAgentId ? await env.DB.prepare('SELECT phone_number, provider FROM crm_voice_agents WHERE id = ? AND account_id = ?').bind(s.voiceAgentId, accountId).first<{ phone_number: string; provider: string }>() : null;
   const mode = await storefrontMode(env, accountId);
   const hook = await env.DB.prepare("SELECT 1 AS n FROM crm_storefront WHERE account_id = ? AND COALESCE(webhook_secret, '') != ''").bind(accountId).first();
+  /* Said only where they exist: a rehearsal needs neither the owner's number nor Twilio. */
+  const web = isTestingSite(env) && webReady(env) ? ' Web phones work without it.' : '';
   return {
     settings: s,
     checks: [
-      { key: 'company', ok: !!(s.company && s.ownerPhone && s.ownerTimezone), says: s.company && s.ownerPhone && s.ownerTimezone ? 'Company, your phone and your time zone are saved.' : 'Add the company name, your phone and your time zone.' },
-      { key: 'agent', ok: !!voice && E164.test(voice.phone_number) && voice.provider === 'twilio', says: !voice ? 'Choose which voice agent makes these calls.' : voice.provider !== 'twilio' ? 'The voice agent’s number is on Vapi. Joining two people on one call needs a Twilio number.' : E164.test(voice.phone_number) ? `Calls go out from ${voice.phone_number}.` : 'The voice agent has no Twilio number yet. Give it one under Phone calls.' },
+      { key: 'company', ok: !!(s.company && s.ownerPhone && s.ownerTimezone), says: s.company && s.ownerPhone && s.ownerTimezone ? 'Company, your phone and your time zone are saved.' : s.company && s.ownerTimezone ? `Add your own phone number.${web}` : 'Add the company name, your phone and your time zone.' },
+      { key: 'agent', ok: !!voice && E164.test(voice.phone_number) && voice.provider === 'twilio', says: !voice ? 'Choose which voice agent makes these calls.' : voice.provider !== 'twilio' ? `The voice agent’s number is on Vapi. Joining two people on one telephone call needs a Twilio number.${web}` : E164.test(voice.phone_number) ? `Calls go out from ${voice.phone_number}.` : 'The voice agent has no Twilio number yet. Give it one under Phone calls.' },
       { key: 'twilio', ok: !!creds?.authToken, says: creds?.authToken ? 'Twilio details are saved.' : 'Add your Twilio account in Settings → Email & SMS.' },
       { key: 'ai', ok: (await liveKeys(env, accountId)).length > 0, says: (await liveKeys(env, accountId)).length ? 'An AI key that can talk is ready.' : 'No AI key here can hold a live conversation.' },
       { key: 'booking', ok: !!(await bookingPageOf(env, accountId)), says: (await bookingPageOf(env, accountId)) ? 'Your booking page’s hours are used for free times.' : 'Publish your booking page, so the AI knows your free times. A demo does not need it.' },

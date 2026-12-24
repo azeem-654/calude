@@ -23,7 +23,9 @@
  * themselves, and a call that was on is over, as on a dropped line.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { nowIso, type Env } from './db';
+import { nowIso, useWrapKey, type Env } from './db';
+import { adoptTwilioBase } from './voiceTwilio';
+import { adoptStripeBase } from './payments/stripe';
 import { rid } from './engagement';
 import { b64ToBytes, bytesToB64 } from './mulaw';
 import { check as allowanceCheck } from './allowanceStore';
@@ -48,8 +50,11 @@ class StreamEnd {
   addEventListener(what: string, f: (ev: { data?: unknown }) => void) { (this.on[what] ??= []).push(f); }
   emit(what: string, data?: unknown) { for (const f of this.on[what] ?? []) f({ data }); }
   send(data: string) { if (!this.closed && !this.peer.closed) this.peer.emit('message', data); }
-  close() {
+  /** Why the far end closed it, when it said. */
+  why = '';
+  close(_code?: number, why = '') {
     if (this.closed) return;
+    this.peer.why = why;
     this.closed = true; this.peer.closed = true;
     queueMicrotask(() => { this.emit('close'); this.peer.emit('close'); });
   }
@@ -62,13 +67,27 @@ interface Leg {
   ai: StreamEnd | null; notes: StreamEnd | null; notesAt: number;
   inRoom: boolean; endRoom: (() => void) | null; said: (() => void) | null;
   timers: Set<ReturnType<typeof setTimeout>>;
+  /** Why no conversation could start, for the call log. */
+  failed?: string;
 }
+/** How the bridge refuses a stream before any conversation (routes/voiceCalls.ts). */
+const NO_START = /^(no start|bad token|wrong |token used|error)/;
 
 export class CallLine extends DurableObject<Env> {
   private pages: Partial<Record<Side, WebSocket>> = {};
   private legs: Partial<Record<Side, Leg>> = {};
   private texts: Record<Side, { body: string; at: string }[]> = { owner: [], customer: [] };
   private gone: Partial<Record<Side, ReturnType<typeof setTimeout>>> = {};
+
+  /* An object runs in an isolate of its own, where the Worker's fetch and
+     scheduled entries (index.ts) have prepared nothing: without the wrap key no
+     stream token could be checked, and every call ended as it was answered. */
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    adoptTwilioBase(env.TWILIO_BASE);
+    adoptStripeBase(env.STRIPE_BASE);
+    void ctx.blockConcurrencyWhile(() => useWrapKey(env));
+  }
 
   /* ── The pages ── */
 
@@ -195,7 +214,7 @@ export class CallLine extends DurableObject<Env> {
         }
       }
     } catch (e) { console.log(`[line] ${leg.sid}: ${String(e)}`); }
-    if (on()) this.hang(leg, 'completed');
+    if (on()) this.hang(leg, leg.failed || 'completed');
   }
 
   private say(leg: Leg, text: string): Promise<void> {
@@ -221,7 +240,7 @@ export class CallLine extends DurableObject<Env> {
     return new Promise(done => {
       const ai = this.stream(leg, token);
       leg.ai = ai;
-      ai.addEventListener('close', () => { if (leg.ai === ai) leg.ai = null; done(); });
+      ai.addEventListener('close', () => { if (leg.ai === ai) leg.ai = null; if (NO_START.test(ai.why)) { leg.failed = `the AI could not join (${ai.why})`; console.log(`[line] ${leg.sid}: ${leg.failed}`); } done(); });
       ai.addEventListener('message', ev => {
         if (leg.ai !== ai) return;
         const m = JSON.parse(String(ev.data)) as { event?: string; media?: { payload?: string }; mark?: { name?: string }; who?: string; text?: string };
