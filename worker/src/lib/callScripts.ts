@@ -128,7 +128,7 @@ export function bookingBlock(f: ScriptFacts, outbound: boolean, again = false): 
   return [
     'THIS CALL',
     outbound
-      ? `You are calling ${f.customer || 'a customer'}${f.need ? ` about: ${f.need}` : ''}. Open with: “Hello${f.customer ? ` ${f.customer}` : ''}, this is the AI assistant at ${s.company || 'the company'}.” Say why you are calling in one sentence, and that they can ask you to stop calling at any time. The last thing you say in this first turn is: “Is now a good time?”`
+      ? `You are calling ${f.customer || 'a customer'}${f.need && !again ? ` about: ${f.need}` : ''}. Open with: “Hello${f.customer ? ` ${f.customer}` : ''}, this is the AI assistant at ${s.company || 'the company'}.” ${again ? 'Say you are ringing to see how they are getting on since the work' : 'Say why you are calling in one sentence'}, and that they can ask you to stop calling at any time. The last thing you say in this first turn is: “Is now a good time?”`
       : `Somebody has phoned the business${f.customer ? `: it is ${f.customer}` : ''}. Say you are the AI assistant${s.company ? ` at ${s.company}` : ''}.`,
     again ? `They are a past customer${f.need ? `: the work was ${f.need}` : ''}. You are calling for two things, one after the other. First ask: “Do you have any new work we can help with?” Then, whatever they answer: “Do you know anyone else who needs this kind of work?” For a name, call save_referral with their words, and thank them. Do not ask for the other person’s number: ask them to pass on yours. Offer nothing in return. Only if they have new work, go on to book.` : '',
     s.services ? `What the business does: ${s.services}` : '',
@@ -191,7 +191,7 @@ export function scriptPrompt(kind: Exclude<ScriptKind, 'customer_intro' | 'custo
         `Say: “Is the job for ${who} finished? Should I call them to ask how it went, for a review?”`,
         '- Finished: call job_finished with their answer about the review. Not finished: ask when to check again and call job_not_finished.'];
       case 'customer_review': return [...head(f, who),
-        `Say who you are, then ask how the work${about} went, and listen. Thank them for whatever they say and call save_feedback with their words.`,
+        `Say who you are, then in the same breath: “How did the work${about} go?” Then listen. Thank them for whatever they say and call save_feedback with their words.`,
         '- Then ask everyone, happy or not, in the same words: “Would you share an honest review on Google? I can text you the link.” Yes: call text_review_link. Never offer anything in return, and never ask for a good review.', stop, machine];
     }
   })();
@@ -202,4 +202,4 @@ export function scriptPrompt(kind: Exclude<ScriptKind, 'customer_intro' | 'custo
 export const openingFor = (kind: ScriptKind): string =>
   kind === 'readback' ? '(The customer has hung up. The owner is still on the line. Begin now.)'
     : kind === 'noanswer' ? '(The owner has been waiting and is on the line. Begin now.)'
-      : '(They have just answered the phone. Begin now.)';
+      : '(They have just answered the phone. Begin now: say who you are and ask your question in one go, without waiting between the two.)';
