@@ -46,25 +46,31 @@ export async function sendFirst(env: Env, j: JourneyRow, d: { subject: unknown; 
   if (body.length < 10) return { ok: false, says: 'Write the message.', field: 'cw.body' };
   const s = await loadCallSettings(env, j.account_id);
   const via: string[] = [], not: string[] = [];
-  if (!j.email) not.push('there is no email address');
-  else if (await isSuppressed(env, j.account_id, j.email)) not.push('they unsubscribed from your emails');
-  else {
-    const mb = await loadMailbox(env, j.account_id).catch(() => null);
-    if (!canSend(mb)) not.push('no mailbox is set up to send email');
+  /* Side by side: a mail provider that takes forty seconds must not hold back the text. */
+  const byEmail = async () => {
+    if (!j.email) not.push('there is no email address');
+    else if (await isSuppressed(env, j.account_id, j.email)) not.push('they unsubscribed from your emails');
     else {
-      const unsub = await unsubscribeUrl(env, j.account_id, j.email, j.id);
-      const html = body.split(/\n+/).map(p => `<p>${esc(p)}</p>`).join('') + (unsub ? `<p style="font-size:12px;color:#6b7280">You can <a href="${esc(unsub)}">stop these emails</a> at any time.</p>` : '');
-      const r = await deliver(mb, { fromName: s.company || mb.from.name, fromEmail: fromAddressOf(mb), to: j.email, subject, html, replyTo: mb.from.replyTo || undefined, unsubscribeUrl: unsub || undefined });
-      if (r.ok) via.push(`email to ${j.email}`); else not.push(`the email was refused (${r.error.slice(0, 120)})`);
+      const mb = await loadMailbox(env, j.account_id).catch(() => null);
+      if (!canSend(mb)) not.push('no mailbox is set up to send email');
+      else {
+        const unsub = await unsubscribeUrl(env, j.account_id, j.email, j.id);
+        const html = body.split(/\n+/).map(p => `<p>${esc(p)}</p>`).join('') + (unsub ? `<p style="font-size:12px;color:#6b7280">You can <a href="${esc(unsub)}">stop these emails</a> at any time.</p>` : '');
+        const r = await deliver(mb, { fromName: s.company || mb.from.name, fromEmail: fromAddressOf(mb), to: j.email, subject, html, replyTo: mb.from.replyTo || undefined, unsubscribeUrl: unsub || undefined });
+        if (r.ok) via.push(`email to ${j.email}`); else not.push(`the email was refused (${r.error.slice(0, 120)})`);
+      }
     }
-  }
-  if (words) {
-    if (!(await hasConsent(env, j.account_id, j.phone))) not.push('they have not agreed to text messages');
-    else {
-      const t = await textPerson(env, j, 'customer', `${s.company}: ${words} Reply STOP to opt out.`);
-      if (t.ok) via.push('text message'); else not.push(`the text was not sent (${t.error})`);
+  };
+  const byText = async () => {
+    if (words) {
+      if (!(await hasConsent(env, j.account_id, j.phone))) not.push('they have not agreed to text messages');
+      else {
+        const t = await textPerson(env, j, 'customer', `${s.company}: ${words} Reply STOP to opt out.`);
+        if (t.ok) via.push('text message'); else not.push(`the text was not sent (${t.error})`);
+      }
     }
-  }
+  };
+  await Promise.all([byEmail(), byText()]);
   if (!via.length) return { ok: false, says: `Nothing was sent: ${not.join(' and ')}.` };
   await markStep(env, j.account_id, j.id, 'written');
   await recordEvent(env, j.account_id, { kind: 'call.written', personId: j.person_id, refId: j.id, summary: `${by} wrote to ${j.name || j.phone} by ${via.join(' and ')}: “${subject}”`, detail: { subject, body, text: words, link: callOrigin(env) } });

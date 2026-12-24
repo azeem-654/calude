@@ -163,18 +163,27 @@ export function callModels(names: string[], troubled: ReadonlySet<string> = new 
   return [...names].sort((a, b) => rank(a) - rank(b) || version(b) - version(a) || names.indexOf(a) - names.indexOf(b));
 }
 
+/** Why the last list could not be read, in a word: said on a rehearsal's own page, never with a key or Google's text. */
+let listTrouble = '';
+export const whyNoModels = (): string => listTrouble;
+
 export async function modelsFor(key: string): Promise<string[]> {
   const hit = liveNames.get(key);
   if (hit && Date.now() - hit.at < 6 * 3_600_000) return hit.names;
   try {
     const res = await fetch(`${aiBase()}/v1beta/models?pageSize=1000`, { headers: googleHeaders(key), signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      const said = await res.text().catch(() => '');
+      listTrouble = /location is not supported/i.test(said) ? 'location refused' : `HTTP ${res.status}`;
+      return [];
+    }
     const data = await res.json<{ models?: { name?: string; supportedGenerationMethods?: string[] }[] }>();
     const names = liveModels(data.models ?? []);
     liveNames.set(key, { at: Date.now(), names });
     if (liveNames.size > 50) liveNames.delete(liveNames.keys().next().value as string);
+    listTrouble = names.length ? '' : 'no live model in the list';
     return names;
-  } catch { return []; }
+  } catch (e) { listTrouble = `no answer (${e instanceof Error ? e.name : 'error'})`; return []; }
 }
 
 const text = (data: unknown): string =>

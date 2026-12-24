@@ -25,7 +25,11 @@ export const newToken = (): string => [...crypto.getRandomValues(new Uint8Array(
 
 export function lineOf(env: Env, journeyId: string): WebLine | null {
   const ns = env.CALL_LINES;
-  return ns ? ns.get(ns.idFromName(journeyId)) as unknown as WebLine : null;
+  /* An object stays for good in the data centre it was first opened from, and
+     Google answers its AI only from countries it serves. Left to chance, one
+     customer's line could reach the AI and the next one's never could
+     (2026-12-24). Only the first call for a customer heeds the hint. */
+  return ns ? ns.get(ns.idFromName(journeyId), { locationHint: 'weur' }) as unknown as WebLine : null;
 }
 
 export async function moveWebCall(env: Env, sid: string, twiml: string): Promise<{ ok: boolean; error: string }> {

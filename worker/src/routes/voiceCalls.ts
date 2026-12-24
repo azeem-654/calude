@@ -55,7 +55,7 @@ import { MulawDown, MulawUp, b64ToBytes, bytesToB64, pcm16ToBytes } from '../lib
 import { check as allowanceCheck, record as allowanceRecord, refusalBody, roomFor } from '../lib/allowanceStore';
 import { aiBudget, aiRefund } from '../lib/ai';
 import { recordAiUse } from '../lib/aiUsage';
-import { callModels, modelsFor, openLiveUpstream } from './live';
+import { callModels, modelsFor, whyNoModels, openLiveUpstream } from './live';
 import { withinHours, type AgentConfig } from '../lib/agentBrain';
 import { recordEvent, rid, upsertPerson } from '../lib/engagement';
 import { checkCall, dialCall, liveKeys } from '../lib/callGate';
@@ -287,6 +287,7 @@ export async function bridge(twilio: WebSocket, env: Env, wait: (p: Promise<unkn
 
 /* Which live models dropped a call or never got ready, and when: tried last for
    a few hours, so the next caller does not find out again. */
+const LAST_MODELS = 'live_models_last';
 const TROUBLE = 'live_trouble', TROUBLE_MS = 6 * 3_600_000;
 async function troubled(env: Env): Promise<Set<string>> {
   try {
@@ -370,9 +371,19 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
      here is silence for somebody who has just said hello. */
   const able = (async () => {
     const [keys, bad] = await Promise.all([liveKeys(env, accountId), troubled(env)]);
-    const lists = await Promise.all(keys.slice(0, 4).map(async key => callModels(await modelsFor(key), bad).slice(0, 4).map(model => ({ key, model }))));
+    /* One failed request for Google's list ended a call with "nobody can take
+       it" (2026-12-24): it is asked for twice, and after that the names it
+       gave last time are tried. */
+    let known: string[] | null = null;
+    const names = async (key: string) => {
+      const got = await modelsFor(key).then(n => (n.length ? n : modelsFor(key)));
+      if (got.length) { known = got; return got; }
+      return JSON.parse(await metaGet(env.DB, LAST_MODELS).catch(() => null) ?? '[]') as string[];
+    };
+    const lists = await Promise.all(keys.slice(0, 4).map(async key => callModels(await names(key), bad).slice(0, 4).map(model => ({ key, model }))));
+    if (known) wait(metaPut(env.DB, LAST_MODELS, JSON.stringify(known)).catch(() => {}));
     return lists.flat();
-  })().catch(() => []);
+  })().catch(e => { console.log(`[voice] no keys or models: ${String(e)}`); return []; });
   /* On a web phone the steps of the wait are marked, so a rehearsal shows where it went. */
   const began = Date.now();
   const step = (what: string) => { if (web) try { twilio.send(JSON.stringify({ event: 'mark', streamSid: String(start.streamSid ?? ''), mark: { name: `t ${what} ${Date.now() - began}ms` } })); } catch { /* closed */ } };
@@ -440,7 +451,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   };
   step('rows read');
   let speaking = isClosed() ? null : await openOne();
-  step(speaking ? `ready ${speaking.model}` : 'no AI');
+  step(speaking ? `ready ${speaking.model}` : `no AI (${(await able).length} to try, list: ${whyNoModels() || 'read'})`);
   upstream = speaking?.ws ?? null;
   if (speaking) wait(recordAiUse({ provider: 'gemini', key: speaking.key, model: speaking.model, module: 'voice-call', accountId, ok: true, status: 200 }));
   if (!upstream) {
