@@ -463,7 +463,7 @@ async function sendQuotation(c: LiveCall): Promise<Record<string, unknown>> {
   const words = await heard(c, clearYes);
   if (!clearYes(words)) { c.forget(); return { ok: false, says: 'I did not hear a clear yes, so nothing was sent. Ask: “Should I send it, yes or no?”' }; }
   const owner = ownerOf(c.journey, c.settings);
-  const r = await sendQuote(c.env, c.accountId, q.id, { who: `${owner.name} (${owner.phone})`, at: nowIso(), words, via: 'call', sessionId: c.sessionId });
+  const r = await sendQuote(c.env, c.accountId, q.id, { who: `${owner.name} (${owner.phone})`, at: nowIso(), words, via: 'call', sessionId: c.sessionId }, c.wait);
   return { ok: r.ok, says: r.says };
 }
 

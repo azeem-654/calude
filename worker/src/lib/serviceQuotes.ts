@@ -137,7 +137,7 @@ export function readBack(q: QuoteRow, today = nowIso().slice(0, 10)): string {
 }
 
 /** Send it. Only with an approval, and only once for each version. */
-export async function sendQuote(env: Env, accountId: string, id: string, approval: Approval): Promise<{ ok: boolean; says: string }> {
+export async function sendQuote(env: Env, accountId: string, id: string, approval: Approval, later?: (p: Promise<unknown>) => void): Promise<{ ok: boolean; says: string }> {
   const q = await loadQuote(env, accountId, id);
   if (!q) return { ok: false, says: 'That quotation is not in this workspace.' };
   if (q.status !== 'draft') return { ok: false, says: 'This version has already been sent.' };
@@ -154,37 +154,50 @@ export async function sendQuote(env: Env, accountId: string, id: string, approva
   const total = money(q.total_cents, q.currency);
   const via: string[] = [];
   const problems: string[] = [];
-  if (q.customer_email) {
-    const mb = await loadMailbox(env, accountId).catch(() => null);
-    if (!canSend(mb)) problems.push('no mailbox is set up to send email');
-    else {
-      const first = q.customer_name.split(/\s+/)[0] || 'there';
-      const html = `<p>Hi ${esc(first)},</p><p>Here is your quotation from <strong>${esc(company)}</strong> for ${esc(q.title)}: <strong>${esc(total)}</strong>.</p>`
-        + (q.advance_cents ? `<p>To start, ${esc(q.advance_pct)}% (${esc(money(q.advance_cents, q.currency))}) is paid in advance. You can accept and pay on the same page.</p>` : '')
-        + `<p><a href="${esc(link)}" style="display:inline-block;padding:11px 22px;background:#17191c;color:#fff;border-radius:8px;text-decoration:none;font-weight:700">See the quotation</a></p><p>It is valid until ${esc(validUntil)}.</p>`;
-      const r = await deliver(mb, { fromName: mb.from.name || company, fromEmail: fromAddressOf(mb), to: q.customer_email, subject: `Quotation ${q.number} from ${company || 'us'}: ${total}`, html, replyTo: mb.from.replyTo || undefined });
-      if (r.ok) via.push(`email to ${q.customer_email}`); else problems.push(`the email was refused (${r.error.slice(0, 120)})`);
-    }
-  } else problems.push('there is no email address');
-  if (q.customer_phone && await hasConsent(env, accountId, q.customer_phone)) {
-    const jr = await loadJourney(env, accountId, q.journey_id);
-    /* The quotation's own number: the owner may have corrected it since. */
-    const r = jr ? await textPerson(env, { ...jr, phone: q.customer_phone }, 'customer', `${company}: your quotation ${q.number} for ${total} is ready. See it and accept: ${link} Reply STOP to opt out.`) : { ok: false, error: 'that customer is gone' };
-    if (r.ok) via.push('text message'); else problems.push(`the text was not sent (${String(r.error).slice(0, 120)})`);
-  } else problems.push('they have not agreed to text messages');
+  const byEmail = async () => {
+    if (q.customer_email) {
+      const mb = await loadMailbox(env, accountId).catch(() => null);
+      if (!canSend(mb)) problems.push('no mailbox is set up to send email');
+      else {
+        const first = q.customer_name.split(/\s+/)[0] || 'there';
+        const html = `<p>Hi ${esc(first)},</p><p>Here is your quotation from <strong>${esc(company)}</strong> for ${esc(q.title)}: <strong>${esc(total)}</strong>.</p>`
+          + (q.advance_cents ? `<p>To start, ${esc(q.advance_pct)}% (${esc(money(q.advance_cents, q.currency))}) is paid in advance. You can accept and pay on the same page.</p>` : '')
+          + `<p><a href="${esc(link)}" style="display:inline-block;padding:11px 22px;background:#17191c;color:#fff;border-radius:8px;text-decoration:none;font-weight:700">See the quotation</a></p><p>It is valid until ${esc(validUntil)}.</p>`;
+        const r = await deliver(mb, { fromName: mb.from.name || company, fromEmail: fromAddressOf(mb), to: q.customer_email, subject: `Quotation ${q.number} from ${company || 'us'}: ${total}`, html, replyTo: mb.from.replyTo || undefined });
+        if (r.ok) via.push(`email to ${q.customer_email}`); else problems.push(`the email was refused (${r.error.slice(0, 120)})`);
+      }
+    } else problems.push('there is no email address');
+  };
+  const byText = async () => {
+    if (q.customer_phone && await hasConsent(env, accountId, q.customer_phone)) {
+      const jr = await loadJourney(env, accountId, q.journey_id);
+      /* The quotation's own number: the owner may have corrected it since. */
+      const r = jr ? await textPerson(env, { ...jr, phone: q.customer_phone }, 'customer', `${company}: your quotation ${q.number} for ${total} is ready. See it and accept: ${link} Reply STOP to opt out.`) : { ok: false, error: 'that customer is gone' };
+      if (r.ok) via.push('text message'); else problems.push(`the text was not sent (${String(r.error).slice(0, 120)})`);
+    } else problems.push('they have not agreed to text messages');
+  };
+  const mailing = byEmail().catch(e => { problems.push(`the email failed (${String(e).slice(0, 120)})`); });
+  await byText();
+  /* The owner is on the telephone: once the text is with the customer, a slow
+     mail server is not waited for. What came of the email is written on the
+     quotation when it is known. */
+  const waiting = later && via.length
+    ? !(await Promise.race([mailing.then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 2_500))])) : (await mailing, false);
 
   if (!via.length) {
     /* Nothing reached the customer: back to a draft, with the reason, rather than "sent". */
     await env.DB.prepare("UPDATE crm_service_quotes SET status = 'draft', send_note = ?, updated_at = ? WHERE id = ?").bind(`Not sent: ${problems.join('; ')}.`.slice(0, 500), nowIso(), id).run();
     return { ok: false, says: `It was not sent: ${problems.join(' and ')}.` };
   }
+  const note = () => (problems.length ? `Sent by ${via.join(' and ')} only: ${problems.join('; ')}.` : '').slice(0, 500);
   await env.DB.batch([
-    env.DB.prepare("UPDATE crm_service_quotes SET status = 'sent', sent_at = ?, sent_via = ?, send_note = ?, updated_at = ? WHERE id = ?").bind(nowIso(), via.join(', '), (problems.length ? `Sent by ${via.join(' and ')} only: ${problems.join('; ')}.` : '').slice(0, 500), nowIso(), id),
+    env.DB.prepare("UPDATE crm_service_quotes SET status = 'sent', sent_at = ?, sent_via = ?, send_note = ?, updated_at = ? WHERE id = ?").bind(nowIso(), via.join(', '), note(), nowIso(), id),
     env.DB.prepare("UPDATE crm_service_quotes SET status = 'superseded', updated_at = ? WHERE account_id = ? AND number = ? AND id != ? AND status = 'sent'").bind(nowIso(), accountId, q.number, id),
   ]);
   await markStep(env, accountId, q.journey_id, 'quoted');
   await followUpQuote(env, q);
-  return { ok: true, says: `Quotation ${q.number} for ${total} was sent by ${via.join(' and by ')}.` };
+  if (waiting) later?.(mailing.then(() => env.DB.prepare('UPDATE crm_service_quotes SET sent_via = ?, send_note = ?, updated_at = ? WHERE id = ?').bind(via.join(', '), note(), nowIso(), id).run()).catch(() => null));
+  return { ok: true, says: `Quotation ${q.number} for ${total} was sent by ${via.join(' and by ')}.${waiting ? ' The email is on its way too.' : ''}` };
 }
 
 /* ── The customer's side ───────────────────────────────────────────────── */
@@ -207,13 +220,13 @@ export function customerView(q: QuoteRow, payReady: boolean) {
   };
 }
 
-export async function acceptQuote(env: Env, q: QuoteRow, name: string, ip: string): Promise<boolean> {
+export async function acceptQuote(env: Env, q: QuoteRow, name: string, ip: string, later?: (p: Promise<unknown>) => void): Promise<boolean> {
   const now = nowIso();
   const done = await env.DB.prepare("UPDATE crm_service_quotes SET status = 'accepted', accepted_at = ?, accepted_name = ?, accepted_ip = ?, updated_at = ? WHERE id = ? AND status = 'sent'")
     .bind(now, name.slice(0, 120), ip.slice(0, 64), now, q.id).run();
   if ((done.meta?.changes ?? 0) !== 1) return false;
   await quoteAccepted(env, q);
-  await tellOwner(env, q.account_id, await loadJourney(env, q.account_id, q.journey_id), 'Quotation accepted', `${name} accepted ${q.number} for ${money(q.total_cents, q.currency)}.`, true);
+  await tellOwner(env, q.account_id, await loadJourney(env, q.account_id, q.journey_id), 'Quotation accepted', `${name} accepted ${q.number} for ${money(q.total_cents, q.currency)}.`, true, later);
   return true;
 }
 
@@ -236,11 +249,31 @@ export async function advancePaid(env: Env, accountId: string, orderId: string):
   const won = await env.DB.prepare("UPDATE crm_service_quotes SET advance_paid_at = ?, updated_at = ? WHERE account_id = ? AND order_id = ? AND order_id != '' AND advance_paid_at = ''").bind(now, now, accountId, orderId).run();
   if ((won.meta?.changes ?? 0) !== 1) return;
   const q = await env.DB.prepare('SELECT * FROM crm_service_quotes WHERE account_id = ? AND order_id = ?').bind(accountId, orderId).first<QuoteRow>();
-  if (!q) return;
+  if (q) await afterAdvance(env, q);
+}
+
+export const PAID_BY = ['bank transfer', 'cash', 'cheque', 'card, taken by you'] as const;
+
+/**
+ * The owner says the advance reached them outside this app. Their word, so it is
+ * written down as theirs, and it is never counted as money a processor reported.
+ */
+export async function advancePaidBy(env: Env, q: QuoteRow, how: string, by: string, later?: (p: Promise<unknown>) => void): Promise<boolean> {
+  const now = nowIso();
+  const note = `The advance was recorded as paid by ${how}, by ${by}.`;
+  const won = await env.DB.prepare("UPDATE crm_service_quotes SET advance_paid_at = ?, send_note = substr(trim(send_note || ' ' || ?), 1, 700), updated_at = ? WHERE id = ? AND account_id = ? AND status = 'accepted' AND advance_cents > 0 AND advance_paid_at = ''")
+    .bind(now, note, now, q.id, q.account_id).run();
+  if ((won.meta?.changes ?? 0) !== 1) return false;
+  await afterAdvance(env, q, how, later);
+  return true;
+}
+
+async function afterAdvance(env: Env, q: QuoteRow, how = '', later?: (p: Promise<unknown>) => void): Promise<void> {
+  const accountId = q.account_id, now = nowIso();
   await markStep(env, accountId, q.journey_id, 'paid');
   await jobAgreed(env, q);
   await env.DB.prepare("UPDATE crm_journeys SET status = 'job booked', updated_at = ? WHERE id = ? AND account_id = ? AND status = 'active'").bind(now, q.journey_id, accountId).run();
-  await tellOwner(env, accountId, await loadJourney(env, accountId, q.journey_id), 'Advance paid', `${q.customer_name || 'The customer'} paid ${money(q.advance_cents, q.currency)} on ${q.number}. The job is booked${q.start_date ? ` for ${q.start_date}` : ''}.`, true);
+  await tellOwner(env, accountId, await loadJourney(env, accountId, q.journey_id), 'Advance paid', `${q.customer_name || 'The customer'} paid ${money(q.advance_cents, q.currency)} on ${q.number}${how ? ` by ${how}` : ''}. The job is booked${q.start_date ? ` for ${q.start_date}` : ''}.`, true, later);
 }
 
 /* ── The PDF ───────────────────────────────────────────────────────────── */

@@ -85,11 +85,20 @@ export async function markStep(env: Env, accountId: string, journeyId: string, s
 }
 
 /** Tell the owner in the app: the timeline and their phone; by email too when it is something that did not happen. */
-export async function tellOwner(env: Env, accountId: string, j: JourneyRow | null, title: string, body: string, byEmail = false): Promise<void> {
+export async function tellOwner(
+  env: Env, accountId: string, j: JourneyRow | null, title: string, body: string, byEmail = false,
+  /** Given while somebody is on the line: the app is told now, and the email leaves behind the call. */
+  later?: (p: Promise<unknown>) => void,
+): Promise<void> {
   const route = '/engagement?tab=voice&view=journey';
   await recordEvent(env, accountId, { kind: 'call.notice', personId: j?.person_id ?? '', refId: j?.id ?? '', summary: `${title}: ${body}` });
   await pushToWorkspace(env, accountId, { kind: 'message', title, body, route, tag: j?.id ?? 'calls' }).catch(() => undefined);
   if (!byEmail) return;
+  const mailing = mailOwner(env, accountId, title, body, route);
+  if (later) later(mailing); else await mailing;
+}
+
+async function mailOwner(env: Env, accountId: string, title: string, body: string, route: string): Promise<void> {
   try {
     /* Loaded here: routes/mailbox reads far more than a queue run needs to start. */
     const { loadMailbox } = await import('../routes/mailbox');

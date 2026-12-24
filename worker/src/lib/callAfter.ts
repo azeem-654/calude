@@ -24,7 +24,7 @@ export async function runAfterTool(c: LiveCall, name: string, a: Record<string, 
     case 'quote_answer': {
       const words = clip(a.words, 600) || 'nothing clear';
       await recordEvent(env, accountId, { kind: 'call.feedback', personId: j.person_id, refId: j.id, summary: `${who} about the quotation: “${words.slice(0, 320)}”` });
-      await tellOwner(env, accountId, j, a.wants_owner === true ? 'A question about your quotation' : 'About your quotation', `${who}: “${words}”`, a.wants_owner === true);
+      await tellOwner(env, accountId, j, a.wants_owner === true ? 'A question about your quotation' : 'About your quotation', `${who}: “${words}”`, a.wants_owner === true, c.wait);
       return { ok: true, says: a.wants_owner === true ? 'The owner has been told and will be in touch. Say so.' : 'Noted. Thank them.' };
     }
     case 'save_referral': {
@@ -45,7 +45,7 @@ export async function runAfterTool(c: LiveCall, name: string, a: Record<string, 
       await tellOwner(env, accountId, j, 'Visit confirmed', `${who} confirmed the visit.`);
       return { ok: true, says: 'Confirmed. Thank them and say goodbye.' };
     case 'ask_to_move':
-      await tellOwner(env, accountId, j, 'Customer asks to move the visit', `${who} asked for another time: ${clip(a.wish, 300) || 'they did not say when'}. Nothing has been changed.`, true);
+      await tellOwner(env, accountId, j, 'Customer asks to move the visit', `${who} asked for another time: ${clip(a.wish, 300) || 'they did not say when'}. Nothing has been changed.`, true, c.wait);
       return { ok: true, says: 'The owner has been told and will confirm a new time. Do not promise one.' };
     case 'job_finished': {
       await env.DB.prepare("UPDATE crm_journeys SET status = 'job done', updated_at = ? WHERE id = ? AND account_id = ?").bind(nowIso(), j.id, accountId).run();
@@ -64,7 +64,7 @@ export async function runAfterTool(c: LiveCall, name: string, a: Record<string, 
     case 'save_feedback': {
       const words = clip(a.words, 1000);
       await recordEvent(env, accountId, { kind: 'call.feedback', personId: j.person_id, refId: j.id, summary: `${who} said: “${words.slice(0, 340)}”`, detail: { words, problem: a.problem === true } });
-      if (a.problem === true) await tellOwner(env, accountId, j, 'A customer is not happy', `${who}: “${words}”`, true);
+      if (a.problem === true) await tellOwner(env, accountId, j, 'A customer is not happy', `${who}: “${words}”`, true, c.wait);
       return { ok: true, says: a.problem === true ? 'Saved, and the owner has been told today. Say sorry and that they will be in touch.' : 'Saved. Thank them.' };
     }
     case 'text_review_link': {

@@ -307,6 +307,7 @@ function Words({ title, words }: { title: string; words: string }) {
 function QuoteBox({ j, q, older, act }: { j: Journey; q: Quote | null; older: Quote[]; act: (action: string, extra?: Record<string, unknown>, said?: string) => Promise<Reply> }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [how, setHow] = useState('');
   const pdf = q ? `${API_BASE}/api/call-journey.php?action=pdf&accountId=${encodeURIComponent(getActiveAccountId() ?? '')}&id=${encodeURIComponent(q.id)}${getSession()?.token && getSession()?.token !== 'cookie' ? `&token=${encodeURIComponent(getSession()!.token)}` : ''}` : '';
   if (editing || !q) return !q && !editing
     ? <button type="button" style={{ ...small, justifySelf: 'start' }} onClick={() => setEditing(true)}><Plus size={13} /> Write a quotation</button>
@@ -328,6 +329,16 @@ function QuoteBox({ j, q, older, act }: { j: Journey; q: Quote | null; older: Qu
         <a href={pdf} style={{ ...small, textDecoration: 'none' }}>PDF</a>
         {q.link && <a href={q.link} target="_blank" rel="noreferrer" style={{ ...small, textDecoration: 'none' }}>Customer’s page</a>}
       </div>
+      {q.status === 'accepted' && !!q.advance && !q.advancePaidAt && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label style={{ ...lbl, flex: '0 1 230px' }}>Did they pay {q.advance} another way?
+            <select data-field="sq.how" style={inp} value={how} onChange={e => setHow(e.target.value)}>
+              <option value="">Choose how</option><option value="bank transfer">Bank transfer</option><option value="cash">Cash</option><option value="cheque">Cheque</option><option value="card, taken by you">Card, taken by me</option>
+            </select>
+          </label>
+          <button type="button" style={small} disabled={busy || !how} onClick={() => void (async () => { setBusy(true); await act('quote_paid', { quoteId: q.id, how }); setBusy(false); })()}>The advance is paid</button>
+        </div>
+      )}
       {older.length > 0 && <p style={text}>Earlier: {older.map(o => `${o.number} v${o.version} (${o.status === 'superseded' ? 'replaced' : o.status})`).join(', ')}</p>}
     </div>
   );

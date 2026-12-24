@@ -29,7 +29,7 @@ import { CONSENT_KINDS, PURPOSES, cleanCallSettings, cleanPhone, demoSlot, gateP
 import { isZone, utcToWall } from '../lib/bookingTime';
 import { LINK_MS, lineOf, newToken, webPhoneLink, webReady } from '../lib/webLine';
 import { draftFirst, sendFirst } from '../lib/callWrite';
-import { acceptQuote, advanceOrder, customerView, loadQuote, quoteByToken, quoteExpired, quoteLink, saveQuote, sendQuote, serviceQuotePdf, type QuoteRow } from '../lib/serviceQuotes';
+import { acceptQuote, advanceOrder, advancePaidBy, PAID_BY, customerView, loadQuote, quoteByToken, quoteExpired, quoteLink, saveQuote, sendQuote, serviceQuotePdf, type QuoteRow } from '../lib/serviceQuotes';
 
 type Rec = Record<string, unknown>;
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
@@ -177,7 +177,7 @@ export async function handleCallJourney(req: Request, env: Env, ctx: ExecutionCo
     if (j.stopped_at) return fail('Contact with this customer has been stopped.');
     /* The press is the owner's yes. */
     if (d.yes !== true) return fail('Confirm that you want to send it.');
-    const r = await sendFirst(env, j, { subject: d.subject, body: d.body, text: d.text }, user.email);
+    const r = await sendFirst(env, j, { subject: d.subject, body: d.body, text: d.text }, user.email, p => ctx.waitUntil(p));
     return r.ok ? json({ success: true, message: r.says }) : fail(r.says, 200, r.field ? { field: r.field } : {});
   }
 
@@ -215,8 +215,16 @@ export async function handleCallJourney(req: Request, env: Env, ctx: ExecutionCo
     if (!q || q.journey_id !== j.id) return fail('That quotation is not in this workspace.', 404);
     /* The press is the owner's yes, and it is written down as one. */
     if (d.yes !== true) return fail('Confirm that you want to send it.');
-    const r = await sendQuote(env, accountId, q.id, { who: user.email, at: nowIso(), words: `Pressed “Send” on ${q.number} version ${q.version}`, via: 'app' });
+    const r = await sendQuote(env, accountId, q.id, { who: user.email, at: nowIso(), words: `Pressed “Send” on ${q.number} version ${q.version}`, via: 'app' }, p => ctx.waitUntil(p));
     return r.ok ? json({ success: true, message: r.says }) : fail(r.says);
+  }
+  if (act === 'quote_paid') {
+    const q = await loadQuote(env, accountId, clip(d.quoteId, 80));
+    if (!q || q.journey_id !== j.id) return fail('That quotation is not in this workspace.', 404);
+    const how = PAID_BY.find(x => x === d.how);
+    if (!how) return fail('Choose how it was paid.', 200, { field: 'sq.how' });
+    if (!(await advancePaidBy(env, q, how, user.email, p => ctx.waitUntil(p)))) return fail('Only an accepted quotation with an unpaid advance can be marked.');
+    return json({ success: true, message: 'Recorded. The calls before the team arrives are planned.' });
   }
   return fail(`"${act}" is not something this endpoint does.`, 400);
 }
@@ -377,7 +385,7 @@ export async function meetingTwiml(env: Env, m: MeetingRow, what: string, o: { c
 const TOKEN = /^[0-9a-f]{32}$/;
 const ipOf = (req: Request) => req.headers.get('CF-Connecting-IP') ?? '';
 
-export async function handleServiceQuote(req: Request, env: Env): Promise<Response> {
+export async function handleServiceQuote(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const d: Rec = req.method === 'GET' ? {} : await body<Rec>(req);
   const token = clip(req.method === 'GET' ? url.searchParams.get('t') : d.t, 40).toLowerCase();
@@ -399,7 +407,7 @@ export async function handleServiceQuote(req: Request, env: Env): Promise<Respon
     const name = clip(d.name, 120);
     if (name.length < 2) return fail('Type your full name to accept.', 200, { field: 'sv.name' });
     if (d.agree !== true) return fail('Tick the box to confirm you accept the quotation and its terms.', 200, { field: 'sv.agree' });
-    if (!(await acceptQuote(env, q, name, ipOf(req)))) return fail('This quotation has already been accepted.', 200, { code: 'already' });
+    if (!(await acceptQuote(env, q, name, ipOf(req), p => ctx.waitUntil(p)))) return fail('This quotation has already been accepted.', 200, { code: 'already' });
     return json({ success: true, quote: customerView((await loadQuote(env, q.account_id, q.id))!, await pay()) });
   }
   if (d.action === 'pay') {

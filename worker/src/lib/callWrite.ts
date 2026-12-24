@@ -10,7 +10,7 @@ import { canSend, deliver, fromAddressOf } from './deliver';
 import { recordEvent } from './engagement';
 import { hasConsent } from './smsConsent';
 import { isSuppressed, unsubscribeUrl } from './suppression';
-import { callOrigin, loadCallSettings, markStep, textPerson, type JourneyRow } from './callQueue';
+import { callOrigin, loadCallSettings, markStep, tellOwner, textPerson, type JourneyRow } from './callQueue';
 import { loadMailbox } from '../routes/mailbox';
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
@@ -40,7 +40,7 @@ export async function draftFirst(env: Env, j: JourneyRow): Promise<{ ok: true; s
   return { ok: false, error: 'The AI’s answer could not be read. Try again, or write it yourself.' };
 }
 
-export async function sendFirst(env: Env, j: JourneyRow, d: { subject: unknown; body: unknown; text: unknown }, by: string): Promise<{ ok: boolean; says: string; field?: string }> {
+export async function sendFirst(env: Env, j: JourneyRow, d: { subject: unknown; body: unknown; text: unknown }, by: string, later?: (p: Promise<unknown>) => void): Promise<{ ok: boolean; says: string; field?: string }> {
   const subject = clip(d.subject, 150).replace(/[\r\n]+/g, ' '), body = clip(d.body, 5000), words = clip(d.text, 300);
   if (!subject) return { ok: false, says: 'Give the email a subject.', field: 'cw.subject' };
   if (body.length < 10) return { ok: false, says: 'Write the message.', field: 'cw.body' };
@@ -70,9 +70,17 @@ export async function sendFirst(env: Env, j: JourneyRow, d: { subject: unknown; 
       }
     }
   };
-  await Promise.all([byEmail(), byText()]);
+  const mailing = byEmail().catch(e => { not.push(`the email failed (${String(e).slice(0, 120)})`); });
+  await byText();
+  const waiting = later && via.length
+    ? !(await Promise.race([mailing.then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 4_000))])) : (await mailing, false);
+  if (waiting) {
+    /* The screen has its answer; an email that then fails is told in the app, never lost. */
+    const before = not.length;
+    later?.(mailing.then(() => (not.length > before ? tellOwner(env, j.account_id, j, 'An email was not sent', `${j.name || j.phone}: ${not.slice(before).join('; ')}.`) : undefined)).catch(() => undefined));
+  }
   if (!via.length) return { ok: false, says: `Nothing was sent: ${not.join(' and ')}.` };
   await markStep(env, j.account_id, j.id, 'written');
   await recordEvent(env, j.account_id, { kind: 'call.written', personId: j.person_id, refId: j.id, summary: `${by} wrote to ${j.name || j.phone} by ${via.join(' and ')}: “${subject}”`, detail: { subject, body, text: words, link: callOrigin(env) } });
-  return { ok: true, says: `Sent by ${via.join(' and by ')}.${not.length ? ` Not everything: ${not.join('; ')}.` : ''}` };
+  return { ok: true, says: `Sent by ${via.join(' and by ')}.${waiting ? ' The email is still leaving; you will be told if it is refused.' : ''}${not.length ? ` Not everything: ${not.join('; ')}.` : ''}` };
 }

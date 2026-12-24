@@ -269,6 +269,13 @@ async function whole() {
   const told = all("SELECT * FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%Advance paid%'", s.acct).length;
   say('paid is recorded once though the report came twice', !!paidAt && one('SELECT advance_paid_at FROM crm_service_quotes WHERE id = ?', q.id).advance_paid_at === paidAt && told <= 1, { paidAt, told });
   say('the job is booked', one('SELECT status FROM crm_journeys WHERE id = ?', id).status === 'job booked');
+  /* The same step without a processor: the owner's own word, never without how, and only once. */
+  const paid = (how) => s.j('quote_paid', { id, quoteId: q.id, how });
+  r = await paid('cash'); say('an advance already paid cannot be marked again', r.success === false, r);
+  await run("UPDATE crm_service_quotes SET advance_paid_at = '' WHERE id = ?", q.id); await run("DELETE FROM crm_call_jobs WHERE quote_id = ? AND purpose LIKE 'arrival%'", q.id);
+  r = await paid(''); say('how it was paid is asked for', r.field === 'sq.how', r);
+  r = await paid('cheque'); const mk = one('SELECT advance_paid_at, send_note FROM crm_service_quotes WHERE id = ?', q.id);
+  say('an advance paid another way books the job and plans the arrival calls', r.success && !!mk.advance_paid_at && /by cheque, by /.test(mk.send_note) && all("SELECT 1 FROM crm_call_jobs WHERE quote_id = ? AND purpose LIKE 'arrival%'", q.id).length === 2, { r, mk });
   say('every step so far is ticked', ['found', 'called', 'booked', 'connected', 'quoted', 'paid'].every(k => s.steps()[k]), s.steps());
   const os = s.session(c.owner.sid), cs = s.session(c.cust.sid);
   say('the two-person call is counted once', cs.joined_at && cs.metered_min <= 1 && os.metered_min >= 1, { owner: os.metered_min, cust: cs.metered_min });
