@@ -97,6 +97,11 @@ export async function stagingGate(req: Request, env: Env, url: URL): Promise<{ s
   }
   if (url.pathname.startsWith('/api/') && /webhook|sms-inbound/.test(url.pathname)) return { setCookie: null };
   if (url.pathname === '/api/video-file.php' || url.pathname === '/api/problem-fix.php') return { setCookie: null };
+  /* A web phone and the quotation it shows: the customer on the other phone has
+     no password to give. Both answer only to a 128-bit link of their own, are
+     rate-limited, and show that one customer's calls or quotation
+     (routes/webPhone.ts, routes/callJourney.ts handleServiceQuote). */
+  if (url.pathname === '/api/web-phone.php' || url.pathname === '/api/service-quote.php') return { setCookie: null };
   /* Protron for Chrome (routes/extension.ts): the extension cannot carry the
      lock's cookie, and every call there needs a device token (or, for
      pair_finish — sent with X-PC-Extension: 1 — a one-time code a tester

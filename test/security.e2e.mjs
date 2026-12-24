@@ -295,12 +295,13 @@ const cjA = await api('call-journey.php', { action: 'save', token: A.token, acco
 const cqA = await api('call-journey.php', { action: 'quote_save', token: A.token, accountId: A.acct, id: cjA.data.id, quote: { title: 'Work', lines: [{ item: 'Work', qty: 1, price: 100, amountCents: 1 }], totalCents: 1 } });
 check('A can add a customer and price a quotation on the server', cjA.ok && cqA.ok && cqA.data.quote?.totalCents === 10000, JSON.stringify([cjA.data, cqA.data]).slice(0, 200));
 for (const [act, extra] of [['status', {}], ['list', {}], ['get', { id: cjA.data.id }], ['save', { name: 'x', phone: '+15550123457', timezone: 'UTC' }], ['settings_save', { settings: { company: 'B' } }], ['call_now', { id: cjA.data.id }], ['consent', { id: cjA.data.id, kind: 'marketing', wording: 'I agree to all of it', method: 'form' }],
-  ['stop', { id: cjA.data.id }], ['resume', { id: cjA.data.id }], ['quote_save', { id: cjA.data.id, quoteId: cqA.data.quote?.id, quote: { title: 'y', lines: [{ item: 'y', qty: 1, price: 1 }] } }], ['quote_send', { id: cjA.data.id, quoteId: cqA.data.quote?.id, yes: true }], ['demo', { ownerPhone: '+15550000001' }]]) {
+  ['job_now', { id: cjA.data.id, jobId: 'x' }], ['book_now', { id: cjA.data.id }], ['write_draft', { id: cjA.data.id }], ['write_send', { id: cjA.data.id, subject: 'x', body: 'A long enough message', yes: true }], ['stop', { id: cjA.data.id }], ['resume', { id: cjA.data.id }], ['quote_save', { id: cjA.data.id, quoteId: cqA.data.quote?.id, quote: { title: 'y', lines: [{ item: 'y', qty: 1, price: 1 }] } }], ['quote_send', { id: cjA.data.id, quoteId: cqA.data.quote?.id, yes: true }], ['demo', { ownerPhone: '+15550000001' }]]) {
   const viaA = await api('call-journey.php', { action: act, token: B.token, accountId: A.acct, ...extra });
   const viaB = extra.id ? await api('call-journey.php', { action: act, token: B.token, accountId: B.acct, ...extra }) : { ok: false };
   check(`B cannot ${act} in A's customer journey`, !viaA.ok && viaA.status === 403 && !viaB.ok, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
 }
 const cqPdf = await fetch(`${BASE}/api/call-journey.php?action=pdf&accountId=${A.acct}&id=${cqA.data.quote?.id}`, { headers: { Authorization: `Bearer ${B.token}`, Connection: 'close' } });
+for (const t of ['', 'x', '0'.repeat(32), cjA.data.id]) { const wp = await fetch(`${BASE}/api/web-phone.php?t=${t}`, { headers: { Connection: 'close' } }); check(`no web phone opens on “${t.slice(0, 8)}”`, wp.status === 404, String(wp.status)); }
 check("B cannot download A's simple quotation", cqPdf.status === 403, String(cqPdf.status));
 const cqDraft = await fetch(`${BASE}/api/service-quote.php?t=${d1rows(`SELECT link_token FROM crm_service_quotes WHERE id = '${cqA.data.quote?.id}'`)[0]?.link_token}`, { headers: { Connection: 'close' } }).then(x => x.json());
 check("a draft simple quotation is not on the customer's link", !cqDraft.success, JSON.stringify(cqDraft).slice(0, 120));

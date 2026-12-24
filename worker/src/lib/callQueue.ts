@@ -28,11 +28,12 @@ import { recordEvent, rid } from './engagement';
 import { pushToWorkspace } from './push';
 import { deliver, canSend, fromAddressOf } from './deliver';
 import { ownerEmailOf } from './allowanceStore';
-import { loadSmsConfig } from './sms';
+import { loadSmsConfig, sendSms } from './sms';
 import { announce, redirectCall } from './voiceTwilio';
 import { streamSecret } from './voice';
 import { signStreamToken, type VoiceAgentRow } from './voiceCall';
 import { checkCall, dialCall } from './callGate';
+import { isWebCall, moveWebCall, textWebPhone, type Side } from './webLine';
 import {
   MEETING_MAX_MS, PURPOSES, backToAiTwiml, bookingCallTimes, isPurpose, lateness, ownerRoomTwiml, readSettings, sayWhen,
   type CallSettings, type Purpose, type Step,
@@ -43,6 +44,8 @@ import {
 export interface JourneyRow {
   id: string; account_id: string; voice_agent_id: string; person_id: string; name: string; phone: string; email: string; timezone: string;
   need: string; source: string; demo: number; owner_phone: string; owner_tz: string; status: string; booking_id: string; booking_at: string;
+  /** 'web': its two phones are web pages (lib/webPhone.ts), opened by these tokens. */
+  line: string; owner_line: string; customer_line: string;
   quote_id: string; steps: string; stopped_at: string; stopped_by: string; created_by: string; created_at: string; updated_at: string;
 }
 export interface JobRow {
@@ -95,6 +98,14 @@ export async function tellOwner(env: Env, accountId: string, j: JourneyRow | nul
     const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     await deliver(mb, { fromName: mb.from.name || 'Calls', fromEmail: fromAddressOf(mb), to, subject: title, html: `<p>${esc(body)}</p><p><a href="${callOrigin(env)}${route.replace('&', '&amp;')}">Open the customer journey</a></p>` });
   } catch { /* the timeline has it */ }
+}
+
+/** A text to either side: over the phone network, or onto the page of a web phone. Whether they agreed to texts is the caller's to check. */
+export async function textPerson(env: Env, j: JourneyRow, side: Side, words: string): Promise<{ ok: boolean; error: string }> {
+  if (j.line === 'web') return (await textWebPhone(env, j.id, side, words)) ? { ok: true, error: '' } : { ok: false, error: 'the web phone is not switched on' };
+  const creds = await loadSmsConfig(env, j.account_id).catch(() => null);
+  if (!creds) return { ok: false, error: 'no text sender is set up' };
+  return sendSms(env, creds, side === 'owner' ? j.owner_phone : j.phone, words, j.account_id);
 }
 
 /* ── Putting calls in the queue ────────────────────────────────────────── */
@@ -184,6 +195,9 @@ export async function placeJob(env: Env, jobId: string): Promise<{ ok: boolean; 
       await gaveUp(env, job, j, 'missed', why);
       return { ok: false, says: why };
     }
+    const { pointless } = await import('./callLater');
+    const moot = await pointless(env, job);
+    if (moot) { await close(env, job, 'done', moot); return { ok: false, says: `Not called: ${moot}` }; }
     const s = await loadCallSettings(env, job.account_id);
     const owner = ownerOf(j, s);
     const purpose = job.purpose;
@@ -198,15 +212,17 @@ export async function placeJob(env: Env, jobId: string): Promise<{ ok: boolean; 
       if (!meeting) return await waitToTry(4_000, 'Waiting for you to say “go ahead”.');
     }
     if (await onACall(env, job.account_id, job.to_number)) return await waitToTry(4_000, 'That phone is on another call.');
+    const web = j.line === 'web';
     const voice = await env.DB.prepare('SELECT * FROM crm_voice_agents WHERE id = ? AND account_id = ?')
       .bind(j.voice_agent_id || s.voiceAgentId, job.account_id).first<VoiceAgentRow & { provider: string }>();
     const ask = {
       accountId: job.account_id, voice: voice ?? null, to: job.to_number, origin: callOrigin(env),
+      ...(web ? { web: { journeyId: j.id, side: PURPOSES[purpose].to, from: s.company || 'Your AI assistant' } } : {}),
       journey: { purpose, timezone: PURPOSES[purpose].to === 'owner' ? owner.timezone : j.timezone, stopped: !!j.stopped_at },
     };
     /* Joining two people, listening and coming back are Twilio's: a Vapi agent's
        calls cannot do them (docs/claude/platform.md), and saying so beats a call that dies halfway. */
-    if (voice && voice.provider !== 'twilio') {
+    if (!web && voice && voice.provider !== 'twilio') {
       const why = 'This voice agent’s number is on Vapi. The customer journey needs its number on Twilio.';
       await gaveUp(env, job, j, 'failed', why);
       return { ok: false, says: why };
@@ -224,6 +240,8 @@ export async function placeJob(env: Env, jobId: string): Promise<{ ok: boolean; 
       await again(env, job, 4_000, d.error);
       return { ok: false, says: d.error };
     }
+    /* A page that is closed or busy is a moment's trouble: it rings when it is back, until the call is too late to make. */
+    if (!d.ok && web && /web phone is (not switched on|on another call)/.test(d.error)) return await waitToTry(4_000, `${d.error} It will ring as soon as it is ready.`);
     if (!d.ok) { await gaveUp(env, job, j, 'failed', d.error); return { ok: false, says: d.error }; }
     if (meeting) await env.DB.prepare('UPDATE crm_meetings SET customer_session_id = ?, updated_at = ? WHERE id = ?').bind(d.sessionId, nowIso(), meeting.id).run();
     return { ok: true, says: `Calling ${job.to_number}.` };
@@ -330,11 +348,13 @@ export async function claimBack(env: Env, m: MeetingRow, kind: 'readback' | 'noa
 export async function bringOwnerBack(env: Env, m: MeetingRow, kind: 'readback' | 'noanswer'): Promise<boolean> {
   const live = await env.DB.prepare("SELECT 1 AS n FROM crm_voice_sessions WHERE id = ? AND account_id = ? AND status != 'ended'").bind(m.owner_session_id, m.account_id).first();
   if (!live) return false;
-  const creds = await loadSmsConfig(env, m.account_id).catch(() => null);
-  if (!creds?.authToken) return false;
+  const web = isWebCall(m.owner_sid);
+  const creds = web ? null : await loadSmsConfig(env, m.account_id).catch(() => null);
+  if (!web && !creds?.authToken) return false;
   const twiml = await claimBack(env, m, kind);
   if (!twiml) return false;
-  return (await redirectCall(creds, m.owner_sid, twiml)).ok;
+  if (web) return (await moveWebCall(env, m.owner_sid, twiml)).ok;
+  return (await redirectCall(creds!, m.owner_sid, twiml)).ok;
 }
 
 /* ── When a journey's call ends ────────────────────────────────────────── */
@@ -387,6 +407,7 @@ export async function afterCall(env: Env, accountId: string, sessionId: string):
   if (job) await close(env, job, reached ? 'done' : 'failed', reached ? '' : said);
   if (x.purpose === 'customer_intro' || x.purpose === 'customer_again') {
     if (reached) await markStep(env, accountId, j.id, x.purpose === 'customer_intro' ? 'called' : 'again');
+    if (x.purpose === 'customer_again' && x.outcome !== 'do not call') await (await import('./callLater')).monthlyCall(env, j);
     else await tellOwner(env, accountId, j, 'No answer', `${who}: ${said}`);
   } else if (!reached) {
     await tellOwner(env, accountId, j, PURPOSES[x.purpose as Purpose]?.label ?? 'A call', `${who}: ${said}`);

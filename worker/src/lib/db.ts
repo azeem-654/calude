@@ -69,6 +69,8 @@ export interface Env {
    */
   OFFICE_MODE?: string;
   /** The testing site's lock (lib/stagingGate.ts): a committed hash, or a `user:password` secret that wins over it. Live sets neither. */
+  /** Web phones (lib/webPhone.ts): the journey's calls carried to web pages. Testing only; unset, they are not offered. */
+  CALL_LINES?: DurableObjectNamespace;
   STAGING_GATE_HASH?: string;
   STAGING_GATE?: string;
   /**

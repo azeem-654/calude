@@ -22,6 +22,8 @@ import { handleSupportReport } from './routes/supportReport';
 import { handleLive } from './routes/live';
 import { handleVoice, handleVoiceStatus, handleVoiceStream, handleVoiceWebhook } from './routes/voiceCalls';
 import { handleCallJourney, handleCallMeeting, handleServiceQuote } from './routes/callJourney';
+import { handleWebPhone } from './routes/webPhone';
+export { CallLine } from './lib/webPhone';
 import { runCallQueue } from './lib/callQueue';
 import { adoptTwilioBase } from './lib/voiceTwilio';
 import { adoptStripeBase } from './lib/payments/stripe';
@@ -293,6 +295,8 @@ const ROUTES: Record<string, Handler> = {
   '/api/call-journey.php': handleCallJourney,
   '/api/call-meeting-webhook.php': handleCallMeeting,
   '/api/service-quote.php': handleServiceQuote,
+  /* One web phone of a journey: public, its link is the permission (lib/webPhone.ts). */
+  '/api/web-phone.php': handleWebPhone,
   '/api/voice.php': handleVoice,
   /* Vapi's server messages (routes/vapiWebhook.ts): the install's secret header, then read back from Vapi. */
   '/api/vapi-webhook.php': handleVapiWebhook,

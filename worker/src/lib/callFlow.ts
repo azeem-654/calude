@@ -23,15 +23,14 @@ import { nowIso, type Env } from './db';
 import { recordEvent, rid, upsertPerson } from './engagement';
 import { aiBudget, askGeminiParts, loadAiKey, type AiPart } from './ai';
 import { hasConsent, CONSENT_WORDING } from './smsConsent';
-import { loadSmsConfig, sendSms } from './sms';
 import { b64ToBytes, bytesToB64 } from './mulaw';
 import { doNotCall, recordCallConsent } from './callGate';
 import {
   bookingCallsMoved, callOrigin, enqueue, loadCallSettings, loadJourney, loadMeeting, markStep, openMeeting, openRoom, ownerOf, placeJob,
-  scheduleBookingCalls, tellOwner, type JourneyRow, type MeetingRow, type StreamRow,
+  scheduleBookingCalls, tellOwner, textPerson, type JourneyRow, type MeetingRow, type StreamRow,
 } from './callQueue';
 import {
-  ALERT_BEFORE_MS, PURPOSES, clearYes, customerRoomTwiml, demoSlot, isPurpose, notesPrompt, readNotes, sayWhen, sayZone,
+  ALERT_BEFORE_MS, ARRIVAL, PURPOSES, clearYes, customerRoomTwiml, demoSlot, isPurpose, notesPrompt, readNotes, sayWhen, sayZone,
   type CallSettings, type MeetingNotes, type Purpose,
 } from './callJourney';
 import { BOOKING_FNS, bookingBlock, openingFor, scriptPrompt, toolsFor, type ScriptFacts, type ScriptKind } from './callScripts';
@@ -107,19 +106,30 @@ export async function scriptFor(c: LiveCall): Promise<CallScript | null> {
   const kind = kindOf(c);
   if (!kind) {
     /* Somebody phoned in: the voice agent as it is, able to book when the owner switched that on for it. */
-    if (c.direction !== 'inbound' || !c.settings.booking || c.settings.voiceAgentId !== c.voice.id) return null;
-    if (!(await bookingPageOf(c.env, c.accountId))) return null;
+    if (c.direction !== 'inbound' || c.settings.voiceAgentId !== c.voice.id) return null;
+    /* A rehearsal has its own time to offer, so it needs neither the switch nor a calendar. */
+    if (!c.journey?.demo && (!c.settings.booking || !(await bookingPageOf(c.env, c.accountId)))) return null;
     return { block: bookingBlock(facts(c), false), tools: [{ functionDeclarations: BOOKING_FNS }], opening: '' };
   }
-  if (kind === 'customer_intro' || kind === 'customer_again') return { block: bookingBlock(facts(c), true), tools: toolsFor(kind), opening: openingFor(kind) };
+  if (kind === 'customer_intro' || kind === 'customer_again') return { block: bookingBlock(facts(c), true, kind === 'customer_again'), tools: toolsFor(kind), opening: openingFor(kind) };
   let extra = '';
   if (kind === 'noanswer') {
     const last = await c.env.DB.prepare("SELECT last_error FROM crm_call_jobs WHERE account_id = ? AND journey_id = ? AND purpose = 'customer_connect' ORDER BY updated_at DESC LIMIT 1")
       .bind(c.accountId, c.journey?.id ?? '').first<{ last_error: string }>();
     extra = last?.last_error ? `${c.journey?.name || 'Your customer'}: ${last.last_error}` : '';
+  } else if (kind === 'quote_followup' && c.journey?.quote_id) {
+    extra = (await loadQuote(c.env, c.accountId, c.journey.quote_id))?.title ?? '';
+  }
+  const f = facts(c, extra);
+  if ((kind === 'arrival_day' || kind === 'arrival_hour') && c.journey?.quote_id) {
+    /* The day the team comes, not the old phone appointment. */
+    const q = await loadQuote(c.env, c.accountId, c.journey.quote_id);
+    const at = q?.start_date ? wallToUtc(q.start_date, ARRIVAL, isZone(c.journey.timezone) ? c.journey.timezone : 'UTC') : null;
+    if (at !== null) f.when = sayWhen(at, c.journey.timezone, Date.now());
+    if (q?.title) f.need = q.title;
   }
   return {
-    system: scriptPrompt(kind, facts(c, extra)), tools: toolsFor(kind), opening: openingFor(kind),
+    system: scriptPrompt(kind, f), tools: toolsFor(kind), opening: openingFor(kind),
     /* A connecting call that never joins is a machine or a muddle, and the owner is waiting. */
     ...(kind === 'customer_connect' ? { quickEndMs: 100_000 } : {}),
   };
@@ -154,7 +164,7 @@ export async function runTool(c: LiveCall, name: string, args: Record<string, un
       case 'get_notes': return answer(await getNotes(c));
       case 'update_quotation': return answer(await updateQuotation(c, args));
       case 'send_quotation': return answer(await sendQuotation(c));
-      case 'confirm_visit': case 'ask_to_move': case 'job_finished': case 'job_not_finished': case 'save_feedback': case 'text_review_link': {
+      case 'save_referral': case 'quote_answer': case 'text_quote_link': case 'confirm_visit': case 'ask_to_move': case 'job_finished': case 'job_not_finished': case 'save_feedback': case 'text_review_link': {
         const { runAfterTool } = await import('./callAfter');
         return answer(await runAfterTool(c, name, args));
       }
@@ -261,8 +271,7 @@ async function bookSlot(c: LiveCall, a: Record<string, unknown>): Promise<Record
       .bind(accountId, c.phone, '', `Said yes on a call (${c.sessionId}) to text messages about this booking. ${CONSENT_WORDING}`, 'phone call', at).run();
   }
   if (await hasConsent(env, accountId, c.phone)) {
-    const creds = await loadSmsConfig(env, accountId).catch(() => null);
-    if (creds) texted = (await sendSms(env, creds, c.phone, `${s.company}: your call with us is booked for ${when} (${sayZone(tz)}). We will phone you on this number. Reply STOP to opt out.`, accountId)).ok;
+    texted = (await textPerson(env, j, 'customer', `${s.company}: your call with us is booked for ${when} (${sayZone(tz)}). We will phone you on this number. Reply STOP to opt out.`)).ok;
   }
   const fresh = (await loadJourney(env, accountId, j.id))!;
   await scheduleBookingCalls(env, fresh, b.id, start);
@@ -329,10 +338,9 @@ async function cancelBooking(c: LiveCall): Promise<ToolAnswer> {
 }
 
 export async function textCustomer(c: Pick<LiveCall, 'env' | 'accountId' | 'journey' | 'settings'>, words: string): Promise<boolean> {
-  const to = c.journey?.phone ?? '';
-  if (!to || !(await hasConsent(c.env, c.accountId, to))) return false;
-  const creds = await loadSmsConfig(c.env, c.accountId).catch(() => null);
-  return !!creds && (await sendSms(c.env, creds, to, `${c.settings.company}: ${words} Reply STOP to opt out.`, c.accountId)).ok;
+  const j = c.journey;
+  if (!j?.phone || !(await hasConsent(c.env, c.accountId, j.phone))) return false;
+  return (await textPerson(c.env, j, 'customer', `${c.settings.company}: ${words} Reply STOP to opt out.`)).ok;
 }
 
 /* ── The customer joins ────────────────────────────────────────────────── */

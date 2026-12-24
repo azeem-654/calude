@@ -215,6 +215,12 @@
         "crons": ["*/5 * * * *", "* * * * *"]
       },
 
+      /* Web phones (worker/src/lib/webPhone.ts): the customer journey's calls
+         carried to two web pages, for rehearsing without a phone company.
+         Testing only: live has no binding, so it offers none. */
+      "durable_objects": { "bindings": [{ "name": "CALL_LINES", "class_name": "CallLine" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLine"] }],
+
       // Its own bucket and engine, never the live ones (scripts/video-bindings.mjs).
       "r2_buckets": [{ "binding": "VIDEO", "bucket_name": "crmpro-staging-video" }],
       // MEDIA: its own engine. LIVE_VAULT: the live Worker's AI keys, so a key

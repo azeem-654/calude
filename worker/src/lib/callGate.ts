@@ -18,8 +18,9 @@ import { withinHours, type AgentConfig } from './agentBrain';
 import { E164, isOptedOut } from './sms';
 import { phoneKey } from './leadRevenue';
 import { rid } from './engagement';
-import { startVoiceSession } from './voice';
-import type { VoiceAgentRow } from './voiceCall';
+import { startVoiceSession, streamSecret, type VoiceResult } from './voice';
+import { OUTBOUND_TOKEN_MS, signStreamToken, streamTwiml, type VoiceAgentRow } from './voiceCall';
+import { lineOf, type Side } from './webLine';
 import { gateProblem, isConsentKind, type ConsentKind, type Purpose } from './callJourney';
 
 /** The keys the install can hold a live session on. Asks nothing of Google. */
@@ -69,6 +70,8 @@ export interface CallAsk {
   to: string;
   origin: string;
   viaVapi?: boolean;
+  /** Carried to a web page instead of the telephone network (lib/webPhone.ts). */
+  web?: { journeyId: string; side: Side; from: string };
   /** A journey's call: its purpose brings the consent, list and hours checks. Absent for "Call me to test". */
   journey?: { purpose: Purpose; timezone: string; stopped: boolean };
 }
@@ -81,7 +84,7 @@ export async function checkCall(env: Env, a: CallAsk): Promise<CallCheck> {
   const { accountId, voice, to } = a;
   if (!voice) return no('no_agent', 'Choose a saved voice agent first.', 404);
   if (!E164.test(to)) return no('number', 'Enter the number in international format, e.g. +15551234567.', 200, { field: 'callTo' });
-  if (!a.viaVapi && (voice.provider !== 'twilio' || !E164.test(voice.phone_number))) return no('no_number', 'Choose this agent’s Twilio number first — calls go out from it.', 200, { field: 'voiceNumber' });
+  if (!a.web && !a.viaVapi && (voice.provider !== 'twilio' || !E164.test(voice.phone_number))) return no('no_number', 'Choose this agent’s Twilio number first — calls go out from it.', 200, { field: 'voiceNumber' });
   if (a.viaVapi && !E164.test(voice.phone_number)) return no('no_number', 'Give this agent a number on Vapi first — calls go out from it. A free Vapi number answers calls only; import your Twilio number to call out.', 200, { field: 'vapiNumber' });
   const optedOut = await isOptedOut(env, accountId, to);
   if (optedOut) return no('opted_out', `${to} has asked this workspace to stop contacting them (they replied STOP), so it will not be called.`, 409, { field: 'callTo' });
@@ -98,13 +101,23 @@ export async function checkCall(env: Env, a: CallAsk): Promise<CallCheck> {
   if (agent && !withinHours(agent)) {
     return no('agent_hours', `It is outside ${agent.name}’s hours (${agent.hours_from}–${agent.hours_to}, ${agent.hours_days}, ${agent.timezone}). Calls go out only while it is open — change the hours on the AI agent if this is wrong.`);
   }
-  const lim = await rateLimit(env, { what: 'voice-call', who: accountId, max: 20, windowSeconds: 3600 });
-  if (!lim.allowed) return no('hourly_limit', `That is 20 calls this hour from this workspace. Try again in ${Math.ceil(lim.retryAfter / 60)} minutes.`, 429, {}, true);
+  /* Web phones ring only pages somebody opened, and one rehearsal is five or six calls. */
+  const max = a.web ? 90 : 20;
+  const lim = await rateLimit(env, { what: a.web ? 'web-phone-call' : 'voice-call', who: accountId, max, windowSeconds: 3600 });
+  if (!lim.allowed) return no('hourly_limit', `That is ${max} calls this hour from this workspace. Try again in ${Math.ceil(lim.retryAfter / 60)} minutes.`, 429, {}, true);
   const room = await allowanceCheck(env, accountId, 'voice_minutes', 1);
   if (!room.ok) return no('minutes', room.message, 402, refusalBody(room));
   if (!a.viaVapi && !(await liveKeys(env, accountId)).length) return no('no_ai', 'Phone calls need a Google AI key that can hold a live conversation, and this install has none. Nothing was dialled.');
   if (!/^https:\/\//.test(a.origin)) return no('no_https', 'This install has no https address for the call to report back to. Nothing was dialled.');
   return { ok: true, left: typeof room.left === 'number' ? room.left : -1 };
+}
+
+async function ringWebPhone(env: Env, o: { journeyId: string; side: Side; from: string; accountId: string; sessionId: string; origin: string }): Promise<VoiceResult> {
+  const line = lineOf(env, o.journeyId);
+  if (!line) return { ok: false, error: 'Web phones are not available on this install.' };
+  const token = await signStreamToken(await streamSecret(env), o.sessionId, o.accountId, Date.now() + OUTBOUND_TOKEN_MS);
+  const r = await line.dial({ journeyId: o.journeyId, accountId: o.accountId, sessionId: o.sessionId, side: o.side, from: o.from, twiml: streamTwiml(o.origin, token) });
+  return r.ok ? { ok: true, ref: r.sid } : { ok: false, error: r.error };
 }
 
 export interface Placed { ok: boolean; sessionId: string; error: string }
@@ -115,12 +128,12 @@ export async function dialCall(env: Env, a: CallAsk & { by: string; left: number
   const sessionId = rid('call');
   const now = nowIso();
   await env.DB.prepare(
-    `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, person_id, direction, from_number, to_number, status, started_by, provider, purpose, journey_id, job_id, created_at, updated_at)
-     VALUES (?,?,?,?, 'outbound', ?,?, 'queued', ?, ?, ?,?,?, ?,?)`,
-  ).bind(sessionId, a.accountId, voice.id, a.personId ?? '', voice.phone_number, a.to, a.by, a.viaVapi ? 'vapi' : 'twilio', a.purpose ?? '', a.journeyId ?? '', a.jobId ?? '', now, now).run();
+    `INSERT INTO crm_voice_sessions (id, account_id, voice_agent_id, person_id, direction, from_number, to_number, status, started_by, provider, channel, purpose, journey_id, job_id, created_at, updated_at)
+     VALUES (?,?,?,?, 'outbound', ?,?, 'queued', ?, ?,?, ?,?,?, ?,?)`,
+  ).bind(sessionId, a.accountId, voice.id, a.personId ?? '', a.web ? '' : voice.phone_number, a.to, a.by, a.web ? 'web' : a.viaVapi ? 'vapi' : 'twilio', a.web ? 'webphone' : 'phone', a.purpose ?? '', a.journeyId ?? '', a.jobId ?? '', now, now).run();
   /* Before Twilio is asked, so that a call which fails on the wire still finds its job. */
   if (a.jobId) await env.DB.prepare('UPDATE crm_call_jobs SET session_id = ?, updated_at = ? WHERE id = ? AND account_id = ?').bind(sessionId, now, a.jobId, a.accountId).run();
-  const r = await startVoiceSession(env, {
+  const r = a.web ? await ringWebPhone(env, { ...a.web, accountId: a.accountId, sessionId, origin: a.origin }) : await startVoiceSession(env, {
     accountId: a.accountId, voiceAgentId: voice.id, toNumber: a.to, fromNumber: voice.phone_number,
     agentId: voice.agent_id, sessionId, origin: a.origin,
     /* The call is cut at the plan's minutes left (and fifteen), as the Twilio bridge cuts its own. */

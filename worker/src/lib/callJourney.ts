@@ -10,7 +10,7 @@
  * Nothing here knows a trade. The business is what the owner wrote in its call
  * settings; a roofer and an electrician get the same code and different words.
  */
-import { clockLabel, isZone, utcToWall } from './bookingTime';
+import { addDays, clockLabel, isZone, utcToWall, wallToUtc } from './bookingTime';
 import { xml } from './voiceCall';
 
 /* ── What a call is for ────────────────────────────────────────────────── */
@@ -20,6 +20,7 @@ export const PURPOSES = {
   owner_booked: { to: 'owner', consent: '', label: 'Tell you about the booking' },
   owner_alert: { to: 'owner', consent: '', label: 'Your customer is ready in 2 minutes' },
   customer_connect: { to: 'customer', consent: 'service', label: 'Call the customer and join you both' },
+  quote_followup: { to: 'customer', consent: 'service', label: 'Follow up on the quotation' },
   arrival_day: { to: 'customer', consent: 'service', label: 'The day before the team arrives' },
   arrival_hour: { to: 'customer', consent: 'service', label: 'One hour before the team arrives' },
   owner_job_done: { to: 'owner', consent: '', label: 'Is the job finished?' },
@@ -50,6 +51,20 @@ export const LATE_MS = 10 * 60_000;
 /** The alert two minutes before and the connecting call at the time itself. A booking closer than two minutes is alerted at once. */
 export function bookingCallTimes(startMs: number, nowMs: number): { alert: number; connect: number } {
   return { alert: Math.max(nowMs, startMs - ALERT_BEFORE_MS), connect: Math.max(nowMs, startMs) };
+}
+
+/* ── When the later calls are due ──────────────────────────────────────── */
+
+export const FOLLOW_UP_DAYS = [1, 3, 7] as const;
+export const MONTH_DAYS = 30;
+/** When the team is taken to arrive on the start day. The hour before it is 08:00, the first minute anybody may be called. */
+export const ARRIVAL = '09:00';
+
+/** The calls around a start day: 10:00 the day before, an hour before arrival, and 17:00 for the owner. One whose moment has passed is null. */
+export function arrivalTimes(day: string, siteTz: string, ownerTz: string, nowMs: number): { day: number | null; hour: number | null; done: number | null } {
+  const ahead = (t: number | null) => (t !== null && t > nowMs ? t : null);
+  const at = wallToUtc(day, ARRIVAL, siteTz);
+  return { day: ahead(wallToUtc(addDays(day, -1), '10:00', siteTz)), hour: ahead(at === null ? null : at - 3_600_000), done: ahead(wallToUtc(day, '17:00', ownerTz)) };
 }
 
 export function lateness(dueMs: number, nowMs: number): 'early' | 'due' | 'missed' {

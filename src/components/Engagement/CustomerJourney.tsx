@@ -18,6 +18,7 @@ import { API_BASE } from '../../services/apiBase';
 import { getActiveAccountId } from '../../services/tenancy';
 import { getSession } from '../../services/auth';
 import { journeyCall, listOf } from '../../services/engagement';
+import { PhonesBox, WriteBox, type Phones } from './JourneyPhones';
 
 const INK = '#0f172a', MUTED = '#64748b', LINE = '#e6e9f0', ACCENT = '#5b46e5', BAD = '#b42318', OK = '#047857';
 const STEPS: [string, string][] = [['found', 'Found'], ['written', 'Written'], ['called', 'Called'], ['booked', 'Booked'], ['connected', 'Connected'], ['quoted', 'Quoted'], ['paid', 'Paid'], ['coordinated', 'Coordinated'], ['reviewed', 'Reviewed'], ['again', 'Asked again']];
@@ -33,7 +34,7 @@ interface Quote {
   rawLines: { item: string; qty: number; unitCents: number }[]; lines: { item: string; qty: number; amount: string }[]; customerEmail: string; customerPhone: string; sentAt: string; sentVia: string; sendNote: string; acceptedAt: string; acceptedName: string; advancePaidAt: string;
   approval: { who: string; at: string; words: string; via: string } | null; link: string;
 }
-interface Detail { journey: Journey; jobs: Job[]; calls: CallLog[]; meeting: Meeting | null; quotes: Quote[]; consents: { purpose: string; wording: string; method: string; at: string; revokedAt: string }[]; textsOk: boolean; doNotCall: boolean; blocked: { code: string; says: string } | null }
+interface Detail { phones: Phones | null; journey: Journey; jobs: Job[]; calls: CallLog[]; meeting: Meeting | null; quotes: Quote[]; consents: { purpose: string; wording: string; method: string; at: string; revokedAt: string }[]; textsOk: boolean; doNotCall: boolean; blocked: { code: string; says: string } | null }
 interface Check { key: string; ok: boolean; says: string }
 type Reply = Record<string, unknown> & { success?: boolean; error?: string; field?: string };
 
@@ -56,6 +57,7 @@ export default function CustomerJourney({ rev }: { rev: number }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [checks, setChecks] = useState<Check[]>([]);
   const [canDemo, setCanDemo] = useState(false);
+  const [webPhones, setWebPhones] = useState(false);
   const [voices, setVoices] = useState<{ id: string; name: string }[]>([]);
   const [rows, setRows] = useState<Journey[]>([]);
   const [open, setOpen] = useState('');
@@ -77,7 +79,7 @@ export default function CustomerJourney({ rev }: { rev: number }) {
   const loadStatus = useCallback(async () => {
     const [r, va] = await Promise.all([journeyCall('status') as Promise<Reply>, listOf('voice_agent')]);
     if (!r.success) { setLoadError(String(r.error ?? 'This could not be loaded.')); return; }
-    setLoadError(''); setSettings(r.settings as Settings); setChecks(r.checks as Check[]); setCanDemo(!!r.demo);
+    setLoadError(''); setSettings(r.settings as Settings); setChecks(r.checks as Check[]); setCanDemo(!!r.demo); setWebPhones(!!r.webPhones);
     setVoices(((va.success ? va.items ?? [] : []) as { id: string; name: string }[]).map(v => ({ id: v.id, name: v.name })));
   }, []);
   const loadOne = useCallback(async (id: string) => {
@@ -88,7 +90,7 @@ export default function CustomerJourney({ rev }: { rev: number }) {
 
   useEffect(() => { if (ready) { void loadStatus(); void loadList(); } }, [ready, rev, loadStatus, loadList]);
   useEffect(() => { setDetail(null); if (open) void loadOne(open); }, [open, loadOne]);
-  const busySoon = !!detail && (detail.jobs.some(j => j.status === 'calling' || (j.status === 'waiting' && Date.parse(j.dueAt) - Date.now() < 10 * 60_000))
+  const busySoon = !!detail && (!!detail.phones || detail.jobs.some(j => j.status === 'calling' || (j.status === 'waiting' && Date.parse(j.dueAt) - Date.now() < 10 * 60_000))
     || detail.calls.some(c => c.status === 'active') || !!(detail.meeting && !detail.meeting.endedAt) || detail.quotes[0]?.status === 'sent' || detail.quotes[0]?.status === 'accepted');
   useEffect(() => {
     if (!open || !busySoon) return;
@@ -138,7 +140,7 @@ export default function CustomerJourney({ rev }: { rev: number }) {
 
       {panel === 'setup' && <Setup value={settings} voices={voices} onSaved={r => { setSettings(r.settings as Settings); setChecks(r.checks as Check[]); setPanel(''); addNotification('Saved.', 'success'); }} />}
       {panel === 'add' && <AddCustomer onSaved={id => started(id, 'Customer added.')} />}
-      {panel === 'demo' && <Demo settings={settings} onStarted={started} />}
+      {panel === 'demo' && <Demo settings={settings} webPhones={webPhones} onStarted={started} />}
 
       {open ? (
         detail ? <One d={detail} onBack={() => setOpen('')} act={act} /> : <div><button type="button" style={small} onClick={() => setOpen('')}><ArrowLeft size={13} /> All customers</button><p style={{ ...text, marginTop: 12 }}>Loading…</p></div>
@@ -219,18 +221,27 @@ function One({ d, onBack, act }: { d: Detail; onBack: () => void; act: (action: 
       </div>
       <Steps steps={j.steps} />
 
+      {d.phones && <div style={section}><PhonesBox phones={d.phones} customer={j.name} /></div>}
+
       <div style={section}>
         <h4 style={h4}>What is next</h4>
-        <p style={{ ...text, fontWeight: 600, color: INK }}>{nextWords(j, waiting[0] ?? null)}</p>
-        {waiting.slice(1).map(x => <p key={x.id} style={text}>Then: {x.label}, {when(x.dueAt)}</p>)}
+        {waiting.length === 0 && <p style={{ ...text, fontWeight: 600, color: INK }}>{nextWords(j, null)}</p>}
+        {waiting.map((x, i) => (
+          <div key={x.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <p style={{ ...text, flex: '1 1 200px', ...(i === 0 ? { fontWeight: 600, color: INK } : {}) }}>{i === 0 ? nextWords(j, x) : `Then: ${x.label}, ${when(x.dueAt)}`}</p>
+            {x.status === 'waiting' && !['owner_alert', 'customer_connect', 'owner_booked'].includes(x.purpose) && <button type="button" style={small} disabled={!!busy} onClick={() => void run(x.id, () => act('job_now', { jobId: x.id }))}><Phone size={13} /> Call now</button>}
+          </div>
+        ))}
         {j.bookingAt && <p style={text}>Booked for {when(j.bookingAt)}.</p>}
         {past.slice(0, 4).map(x => <p key={x.id} style={text}>{x.label}, {when(x.dueAt)}: <strong>{x.status}</strong>{x.note ? `. ${x.note}` : ''}</p>)}
         {!j.steps.booked && !j.stoppedAt && (
           <div style={{ display: 'grid', gap: 7, justifyItems: 'start' }}>
             <button type="button" style={main} disabled={!!d.blocked || !!busy} onClick={() => void run('call', () => act('call_now'))}>{busy === 'call' ? <Loader size={13} className="spin" /> : <Phone size={13} />} Call to book a time</button>
             {d.blocked && <span style={{ fontSize: 12.5, color: '#92400e' }}>{d.blocked.says}</span>}
+            {d.phones && <button type="button" style={small} disabled={!!busy} onClick={() => void run('book', () => act('book_now'))}>Skip the call: book for 3 minutes from now</button>}
           </div>
         )}
+        {!j.stoppedAt && <WriteBox to={[j.email, d.textsOk ? 'their phone by text' : ''].filter(Boolean).join(' and ') || 'nobody yet: add an email address'} texts={d.textsOk} done={!!j.steps.written} act={act} />}
       </div>
 
       <div style={section}>
@@ -446,18 +457,26 @@ function AddCustomer({ onSaved }: { onSaved: (id: string) => void }) {
   );
 }
 
-function Demo({ settings, onStarted }: { settings: Settings; onStarted: (id: string, message: string) => void }) {
-  const { f, set, err, says, busy, run } = useForm({ ownerPhone: settings.ownerPhone, ownerTimezone: settings.ownerTimezone || here(), name: '', customerPhone: '', customerTimezone: here(), email: '', need: '', agreed: false, textsOk: false });
+function Demo({ settings, webPhones, onStarted }: { settings: Settings; webPhones: boolean; onStarted: (id: string, message: string) => void }) {
+  const { f, set, err, says, busy, run } = useForm({ ownerPhone: settings.ownerPhone, ownerTimezone: settings.ownerTimezone || here(), name: '', customerPhone: '', customerTimezone: here(), email: '', need: '', agreed: false, textsOk: false, line: webPhones ? 'web' : '' });
+  const web = f.line === 'web';
   const go = (start: 'call' | 'booking') => void run(() => journeyCall('demo', { ...f, start }) as Promise<Reply>).then(r => { if (r) onStarted(String(r.id), String(r.message ?? 'Started.')); });
   return (
     <div style={formBox}>
       <h4 style={h4}>Run a demo with two phones</h4>
-      <p style={text}>Real calls and a real quotation, marked as a demo. The booking is about 3 minutes away, so your phone rings after about 1. Payment works only with a test key. Calls go out between 8 am and 9 pm on each phone’s own clock.</p>
+      {webPhones && (
+        <fieldset data-field="cd.line" style={{ border: 0, margin: 0, padding: 0, display: 'grid', gap: 7 }}>
+          <legend style={{ ...lbl, padding: 0, marginBottom: 6 }}>Which phones</legend>
+          <label style={{ ...text, display: 'flex', gap: 8 }}><input type="radio" name="cd-line" checked={web} onChange={() => set({ line: 'web' })} /> Web phones: two devices open a link, and the AI rings them over the internet. No phone company is needed.</label>
+          <label style={{ ...text, display: 'flex', gap: 8 }}><input type="radio" name="cd-line" checked={!web} onChange={() => set({ line: '' })} /> Telephone numbers, through your Twilio account</label>
+        </fieldset>
+      )}
+      <p style={text}>The real AI, real conversations and a real quotation, marked as a demo. The booking is about 3 minutes away, so your phone rings after about 1. Payment works only with a test key. Calls go out between 8 am and 9 pm on each phone’s own clock.</p>
       <div style={grid}>
-        <label style={lbl}>Your phone (the owner)<input data-field="cd.ownerPhone" type="tel" style={inp} placeholder="+923001234567" value={f.ownerPhone} onChange={e => set({ ownerPhone: e.target.value })} />{says('cd.ownerPhone')}</label>
+        {!web && <label style={lbl}>Your phone (the owner)<input data-field="cd.ownerPhone" type="tel" style={inp} placeholder="+923001234567" value={f.ownerPhone} onChange={e => set({ ownerPhone: e.target.value })} />{says('cd.ownerPhone')}</label>}
         <label style={lbl}>Your time zone<Zone field="cd.ownerTimezone" value={f.ownerTimezone} onChange={v => set({ ownerTimezone: v })} />{says('cd.ownerTimezone')}</label>
         <label style={lbl}>Who plays the customer<input data-field="cd.name" style={inp} value={f.name} onChange={e => set({ name: e.target.value })} />{says('cd.name')}</label>
-        <label style={lbl}>Their phone<input data-field="cd.customerPhone" type="tel" style={inp} value={f.customerPhone} onChange={e => set({ customerPhone: e.target.value })} />{says('cd.customerPhone')}</label>
+        {!web && <label style={lbl}>Their phone<input data-field="cd.customerPhone" type="tel" style={inp} value={f.customerPhone} onChange={e => set({ customerPhone: e.target.value })} />{says('cd.customerPhone')}</label>}
         <label style={lbl}>Their time zone<Zone field="cd.customerTimezone" value={f.customerTimezone} onChange={v => set({ customerTimezone: v })} />{says('cd.customerTimezone')}</label>
         <label style={lbl}>Their email, for the quotation<input data-field="cd.email" type="email" style={inp} value={f.email} onChange={e => set({ email: e.target.value })} />{says('cd.email')}</label>
         <label style={lbl}>What they need<input style={inp} placeholder="A new roof, a boiler service…" value={f.need} onChange={e => set({ need: e.target.value })} /></label>
@@ -467,8 +486,8 @@ function Demo({ settings, onStarted }: { settings: Settings; onStarted: (id: str
       <label style={{ ...text, display: 'flex', gap: 8 }}><input type="checkbox" checked={f.textsOk} onChange={e => set({ textsOk: e.target.checked })} /> They also agreed to text messages</label>
       <General err={err} />{err?.field.startsWith('cj.') && <p role="alert" style={{ ...text, color: BAD }}>{err.says}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" style={main} disabled={busy} onClick={() => go('call')}>{busy ? <Loader size={13} className="spin" /> : <Phone size={13} />} Start with the booking call</button>
-        <button type="button" style={small} disabled={busy} onClick={() => go('booking')}>Skip it: book for 3 minutes from now</button>
+        <button type="button" style={main} disabled={busy} onClick={() => go('call')}>{busy ? <Loader size={13} className="spin" /> : <Phone size={13} />} {web ? 'Make the two web phones' : 'Start with the booking call'}</button>
+        {!web && <button type="button" style={small} disabled={busy} onClick={() => go('booking')}>Skip it: book for 3 minutes from now</button>}
       </div>
     </div>
   );

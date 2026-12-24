@@ -910,6 +910,8 @@ where it happens, by `markStep`).
 | `lib/callGate.ts` | `checkCall` then `dialCall`: **every** outgoing call, the button's and the queue's. A journey call also needs consent for its purpose, not to be on `crm_rev_dnc`, a known time zone, and 08:00–21:00 there |
 | `lib/callQueue.ts` | `crm_call_jobs`, the minute's run, retries, the three-way call's state, what happens after each call |
 | `lib/callFlow.ts`, `callAfter.ts` | what each AI tool does; the listener that writes the notes |
+| `lib/callLater.ts`, `callWrite.ts` | when the later calls are due; the first message |
+| `lib/webLine.ts`, `webPhone.ts`, `routes/webPhone.ts` | web phones, on testing |
 | `lib/serviceQuotes.ts` | the simple quotation (`crm_service_quotes`), its PDF, sending, accepting, the advance |
 | `routes/callJourney.ts` | `/api/call-journey.php` (signed in), `/api/call-meeting-webhook.php` (Twilio, signed), `/api/service-quote.php` and the page `/sq/<token>` |
 | `migrations/0126_call_journeys.sql` | the tables, and `purpose`, `journey_id`, `job_id`, `joined_at` on `crm_voice_sessions` |
@@ -933,6 +935,33 @@ minutes left, with a spoken warning before the end.
 
 **Minutes.** The conversation is counted once, on the owner's leg. The
 customer's leg counts only up to `joined_at`. Twilio bills both legs.
+
+**Web phones** (`crm_journeys.line = 'web'`, testing only). For rehearsing
+without a phone company: `lib/webPhone.ts` `CallLine`, a Durable Object per
+journey, plays Twilio's part for two web pages (`routes/webPhone.ts`,
+`/api/web-phone.php?t=<128-bit token>`, three days). It rings the page, carries
+its μ-law sound, follows the same TwiML (`webLine.ts` `verbsOf`), joins the two
+in a room and feeds the notes listener; the queue, words, tools, consent and
+calling hours are the ones a phone call uses. It is always called a web phone,
+in the log too (`channel = 'webphone'`): it proves the conversation, **not that
+a telephone rings**. Bound as `CALL_LINES` in `env.staging` only; without the
+binding nothing is offered. The page and `/api/service-quote.php` are let
+through the testing lock (`stagingGate.ts`), as the other person has no
+password. Texts to a web journey appear on its page (`textPerson`), with the
+same consent to texts. A page that is off or busy is rung when it is back.
+
+**The later calls** (`lib/callLater.ts`): a sent quotation is followed up after
+1, 3 and 7 days and never once it is answered (`pointless`, checked again at
+dialling); an agreed job (advance paid, or accepted with none) gets a call the
+day before and an hour before 09:00 on the start day, and the owner is asked at
+17:00 whether it is finished; that leads to the review call and, with consent
+to sales calls, a monthly check-in that asks for new work and referrals. A
+referred person is never called: they have agreed to nothing. **Call now** on
+the journey makes a waiting call at once, through every check.
+
+**The first message** (`lib/callWrite.ts`): drafted by the AI from the set-up,
+read and sent by the owner's press, by email (`lib/deliver.ts`) and, with
+consent, text.
 
 **A yes.** `send_quotation` and agreeing to notes are checked against the
 person's own transcribed words (`clearYes`); an unclear answer is asked again.

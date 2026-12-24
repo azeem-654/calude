@@ -27,6 +27,8 @@ import {
 } from '../lib/callQueue';
 import { CONSENT_KINDS, PURPOSES, cleanCallSettings, cleanPhone, demoSlot, gateProblem, isConsentKind, isPurpose, sayWhen, waitTwiml, type ConsentKind } from '../lib/callJourney';
 import { isZone, utcToWall } from '../lib/bookingTime';
+import { LINK_MS, lineOf, newToken, webPhoneLink, webReady } from '../lib/webLine';
+import { draftFirst, sendFirst } from '../lib/callWrite';
 import { acceptQuote, advanceOrder, customerView, loadQuote, quoteByToken, quoteExpired, quoteLink, saveQuote, sendQuote, serviceQuotePdf, type QuoteRow } from '../lib/serviceQuotes';
 
 type Rec = Record<string, unknown>;
@@ -47,10 +49,18 @@ const quoteOut = (env: Env, q: QuoteRow) => {
     link: q.sent_at ? quoteLink(env, q) : '' };
 };
 const jobOut = (j: JobRow) => ({ id: j.id, purpose: j.purpose, label: isPurpose(j.purpose) ? PURPOSES[j.purpose].label : j.purpose, to: j.to_number, dueAt: j.due_at, status: j.status, attempts: j.attempts, note: j.last_error });
+/** A web journey's two phones: their links, and whether each page is open now. */
+async function phonesOf(env: Env, j: JourneyRow) {
+  if (j.line !== 'web') return null;
+  const on = await lineOf(env, j.id)?.state().catch(() => null) ?? { owner: false, customer: false };
+  const live = Date.parse(j.created_at) > Date.now() - LINK_MS;
+  return { owner: { on: on.owner, link: live ? webPhoneLink(callOrigin(env), j.owner_line) : '' }, customer: { on: on.customer, link: live ? webPhoneLink(callOrigin(env), j.customer_line) : '' } };
+}
+
 const journeyOut = (j: JourneyRow) => {
   let steps: Rec = {};
   try { steps = JSON.parse(j.steps) as Rec; } catch { /* none */ }
-  return { id: j.id, name: j.name, phone: j.phone, email: j.email, timezone: j.timezone, need: j.need, source: j.source, demo: !!j.demo, status: j.status, bookingAt: j.booking_at, steps, stoppedAt: j.stopped_at, stoppedBy: j.stopped_by, createdAt: j.created_at, updatedAt: j.updated_at };
+  return { id: j.id, name: j.name, phone: j.phone, email: j.email, timezone: j.timezone, need: j.need, source: j.source, demo: !!j.demo, line: j.line, status: j.status, bookingAt: j.booking_at, steps, stoppedAt: j.stopped_at, stoppedBy: j.stopped_by, createdAt: j.created_at, updatedAt: j.updated_at };
 };
 
 /** What is in the way of the whole journey, said one by one. */
@@ -93,7 +103,7 @@ export async function handleCallJourney(req: Request, env: Env, ctx: ExecutionCo
   if (!access.ok) return fail(access.message ?? 'That workspace is not yours.', 403);
   const act = clip(d.action, 40);
 
-  if (act === 'status') return json({ success: true, ...(await readiness(env, accountId)), consentKinds: CONSENT_KINDS, demo: isTestingSite(env) });
+  if (act === 'status') return json({ success: true, ...(await readiness(env, accountId)), consentKinds: CONSENT_KINDS, demo: isTestingSite(env), webPhones: isTestingSite(env) && webReady(env) });
 
   if (act === 'settings_save') {
     const r = cleanCallSettings((d.settings ?? {}) as Rec);
@@ -127,7 +137,7 @@ export async function handleCallJourney(req: Request, env: Env, ctx: ExecutionCo
       hasConsent(env, accountId, j.phone), onDoNotCall(env, accountId, j.phone),
     ]);
     return json({
-      success: true, now: nowIso(), journey: journeyOut(j), jobs: (jobs.results ?? []).map(jobOut),
+      success: true, now: nowIso(), journey: journeyOut(j), phones: await phonesOf(env, j), jobs: (jobs.results ?? []).map(jobOut),
       calls: (calls.results ?? []).map(c => ({ ...c, label: isPurpose(c.purpose) ? PURPOSES[c.purpose].label : 'Phone call' })),
       meeting: meeting ? { at: meeting.customer_joined_at, endedAt: meeting.ended_at, endedBy: meeting.ended_by, notesOk: meeting.notes_ok, transcript: meeting.transcript, notes: meeting.notes ? JSON.parse(meeting.notes) as unknown : null, state: meeting.notes_state, error: meeting.notes_error } : null,
       quotes: (quotes.results ?? []).map(q => quoteOut(env, q)), consents: consents.results ?? [], textsOk: texts, doNotCall: dnc,
@@ -137,9 +147,36 @@ export async function handleCallJourney(req: Request, env: Env, ctx: ExecutionCo
 
   if (act === 'call_now') {
     if (j.stopped_at) return fail('Calls to this customer have been stopped.');
-    const id = await enqueue(env, { accountId, journey: j, purpose: 'customer_intro', to: j.phone, dueMs: Date.now(), key: `customer_intro:${j.id}:${nowIso().slice(0, 16)}` });
+    /* One that is still waiting to go is moved to now: pressing twice must not ring them twice. */
+    const old = await env.DB.prepare("SELECT unique_key FROM crm_call_jobs WHERE account_id = ? AND journey_id = ? AND purpose = 'customer_intro' AND status = 'waiting' LIMIT 1").bind(accountId, j.id).first<{ unique_key: string }>();
+    const id = await enqueue(env, { accountId, journey: j, purpose: 'customer_intro', to: j.phone, dueMs: Date.now(), key: old?.unique_key ?? `customer_intro:${j.id}:${nowIso().slice(0, 16)}` });
     const r = await placeJob(env, id);
     return r.ok ? json({ success: true, message: r.says }) : fail(r.says);
+  }
+
+  if (act === 'job_now') {
+    /* The owner's own press: the call goes through every check it would have passed at its time. */
+    const at = nowIso();
+    const moved = await env.DB.prepare("UPDATE crm_call_jobs SET due_at = ?, try_at = ?, updated_at = ? WHERE id = ? AND account_id = ? AND journey_id = ? AND status = 'waiting'").bind(at, at, at, clip(d.jobId, 80), accountId, j.id).run();
+    if ((moved.meta?.changes ?? 0) !== 1) return fail('That call is not waiting any more.', 404);
+    const r = await placeJob(env, clip(d.jobId, 80));
+    return r.ok ? json({ success: true, message: r.says }) : fail(r.says);
+  }
+  if (act === 'book_now') {
+    if (!j.demo) return fail('Only a demo can be booked without asking the customer.');
+    if (j.booking_id && Date.parse(j.booking_at) > Date.now()) return fail('There is already a booking coming up.');
+    return json({ success: true, message: await bookDemo(env, j) });
+  }
+  if (act === 'write_draft') {
+    const r = await draftFirst(env, j);
+    return r.ok ? json({ success: true, subject: r.subject, body: r.body, text: r.text }) : fail(r.error);
+  }
+  if (act === 'write_send') {
+    if (j.stopped_at) return fail('Contact with this customer has been stopped.');
+    /* The press is the owner's yes. */
+    if (d.yes !== true) return fail('Confirm that you want to send it.');
+    const r = await sendFirst(env, j, { subject: d.subject, body: d.body, text: d.text }, user.email);
+    return r.ok ? json({ success: true, message: r.says }) : fail(r.says, 200, r.field ? { field: r.field } : {});
   }
 
   if (act === 'consent') {
@@ -218,7 +255,13 @@ async function saveCustomer(env: Env, accountId: string, user: SessionUser, d: R
  */
 async function runDemo(env: Env, ctx: ExecutionContext, accountId: string, user: SessionUser, d: Rec): Promise<Response> {
   if (!isTestingSite(env)) return fail('The demo runs on the testing site only.', 403);
-  const owner = cleanPhone(d.ownerPhone), phone = cleanPhone(d.customerPhone), ownerTz = clip(d.ownerTimezone, 64), tz = clip(d.customerTimezone, 64), name = clip(d.name, 120), emailRaw = clip(d.email, 200);
+  const web = d.line === 'web';
+  if (web && !webReady(env)) return fail('Web phones are not available on this install.');
+  /* A web phone needs no number. The records do, so each side gets one from the
+     ranges kept for fiction: it can never be anybody's. */
+  const made = (area: string) => `+1${area}55501${String(crypto.getRandomValues(new Uint8Array(1))[0] % 100).padStart(2, '0')}`;
+  const pick = (list: string[]) => list[crypto.getRandomValues(new Uint8Array(1))[0] % list.length];
+  const owner = web ? made(pick(['202', '303', '404', '512'])) : cleanPhone(d.ownerPhone), phone = web ? made(pick(['213', '305', '615', '713'])) : cleanPhone(d.customerPhone), ownerTz = clip(d.ownerTimezone, 64), tz = clip(d.customerTimezone, 64), name = clip(d.name, 120), emailRaw = clip(d.email, 200);
   if (!E164.test(owner)) return fail('Enter your own phone in international format.', 200, { field: 'cd.ownerPhone' });
   if (!isZone(ownerTz)) return fail('Choose your time zone.', 200, { field: 'cd.ownerTimezone' });
   if (!name) return fail('Enter the name of the person playing the customer.', 200, { field: 'cd.name' });
@@ -240,29 +283,32 @@ async function runDemo(env: Env, ctx: ExecutionContext, accountId: string, user:
   }
   const person = await upsertPerson(env, accountId, { email, phone, name: `${name} (demo)`, source: 'demo' });
   const id = rid('jrn');
-  await env.DB.prepare('INSERT INTO crm_journeys (id, account_id, voice_agent_id, person_id, name, phone, email, timezone, need, source, demo, owner_phone, owner_tz, steps, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)')
-    .bind(id, accountId, s.voiceAgentId, person.id, name, phone, email, tz, clip(d.need, 300) || 'a quotation', 'demo', owner, ownerTz, JSON.stringify({ found: now }), user.email, now, now).run();
-  let j = (await loadJourney(env, accountId, id))!;
+  await env.DB.prepare('INSERT INTO crm_journeys (id, account_id, voice_agent_id, person_id, name, phone, email, timezone, need, source, demo, owner_phone, owner_tz, steps, created_by, created_at, updated_at, line, owner_line, customer_line) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)')
+    .bind(id, accountId, s.voiceAgentId, person.id, name, phone, email, tz, clip(d.need, 300) || 'a quotation', 'demo', owner, ownerTz, JSON.stringify({ found: now }), user.email, now, now, web ? 'web' : '', web ? newToken() : '', web ? newToken() : '').run();
+  const j = (await loadJourney(env, accountId, id))!;
+  /* The pages have to be opened before anything can ring them. */
+  if (web) return json({ success: true, id, message: 'The two web phones are ready. Open one link on each device.' });
 
-  if (d.start === 'booking') {
-    /* Straight to the booking: three minutes from now, so the alert comes after one. */
-    const start = demoSlot(Date.now());
-    const w = utcToWall(start, ownerTz);
-    const page = await bookingPageOf(env, accountId);
-    const b = await createBooking(env, {
-      accountId, pub: page?.pub ?? { title: 'Phone call', timezone: ownerTz }, rules: { timezone: ownerTz, weekly: {}, duration: 15 }, slotDate: w.date, slotTime: w.time,
-      guestName: name, guestEmail: email, guestPhone: phone, notes: `[Demo] ${j.need}`, timezone: tz, origin: callOrigin(env), source: 'demo',
-    });
-    await env.DB.prepare('UPDATE crm_journeys SET booking_id = ?, booking_at = ?, updated_at = ? WHERE id = ?').bind(b.id, new Date(start).toISOString(), nowIso(), id).run();
-    await markStep(env, accountId, id, 'booked');
-    j = (await loadJourney(env, accountId, id))!;
-    await scheduleBookingCalls(env, j, b.id, start);
-    return json({ success: true, id, message: `Booked ${sayWhen(start, ownerTz, Date.now())}. Your phone rings two minutes before.` });
-  }
+  if (d.start === 'booking') return json({ success: true, id, message: await bookDemo(env, j) });
   const job = await enqueue(env, { accountId, journey: j, purpose: 'customer_intro', to: phone, dueMs: Date.now(), key: `customer_intro:${id}` });
   void ctx;
   const r = await placeJob(env, job);
   return r.ok ? json({ success: true, id, message: `Calling ${name}. The AI offers a time about three minutes away.` }) : fail(r.says, 200, { id });
+}
+
+/** Straight to the booking: about three minutes from now, so the alert comes after one. */
+async function bookDemo(env: Env, j: JourneyRow): Promise<string> {
+  const start = demoSlot(Date.now());
+  const w = utcToWall(start, j.owner_tz);
+  const page = await bookingPageOf(env, j.account_id);
+  const b = await createBooking(env, {
+    accountId: j.account_id, pub: page?.pub ?? { title: 'Phone call', timezone: j.owner_tz }, rules: { timezone: j.owner_tz, weekly: {}, duration: 15 }, slotDate: w.date, slotTime: w.time,
+    guestName: j.name, guestEmail: j.email, guestPhone: j.phone, notes: `[Demo] ${j.need}`, timezone: j.timezone, origin: callOrigin(env), source: 'demo',
+  });
+  await env.DB.prepare('UPDATE crm_journeys SET booking_id = ?, booking_at = ?, updated_at = ? WHERE id = ?').bind(b.id, new Date(start).toISOString(), nowIso(), j.id).run();
+  await markStep(env, j.account_id, j.id, 'booked');
+  await scheduleBookingCalls(env, (await loadJourney(env, j.account_id, j.id))!, b.id, start);
+  return `Booked ${sayWhen(start, j.owner_tz, Date.now())}. Your phone rings two minutes before.`;
 }
 
 /* ── Twilio, during the three-way call ─────────────────────────────────── */
@@ -281,22 +327,6 @@ export async function handleCallMeeting(req: Request, env: Env, ctx: ExecutionCo
   const callSid = clip(form.get('CallSid'), 40);
   const over = /^(completed|busy|failed|no-answer|canceled)$/i.test(clip(form.get('CallStatus'), 20));
 
-  if (what === 'wait') return xmlRes(waitTwiml());
-  if (what === 'warn') return xmlRes(`${HEAD}<Response><Say>Your call has two minutes left.</Say></Response>`);
-
-  if (what === 'owner') {
-    /* The owner's place in the room ended and their line is still open: the
-       customer has gone, or nobody came. The AI takes them back. When it is
-       the owner who hung up, there is nobody to talk to. */
-    if (callSid !== m.owner_sid || over) return xmlRes(`${HEAD}<Response/>`);
-    const twiml = await claimBack(env, m, m.customer_joined_at ? 'readback' : 'noanswer');
-    /* Already taken back by the leave report below: that redirect wins, and this answer is not used. */
-    return xmlRes(twiml || `${HEAD}<Response><Pause length="10"/></Response>`);
-  }
-  if (what === 'customer') {
-    if (callSid !== m.customer_sid || over) return xmlRes(`${HEAD}<Response/>`);
-    return xmlRes(`${HEAD}<Response><Say>The call has ended. Thank you for your time. Goodbye.</Say><Hangup/></Response>`);
-  }
   if (what === 'room') {
     const conf = clip(form.get('ConferenceSid'), 40), ev = clip(form.get('StatusCallbackEvent'), 40);
     if (/^CF[0-9a-f]{32}$/i.test(conf) && !m.conference_sid) await env.DB.prepare("UPDATE crm_meetings SET conference_sid = ?, updated_at = ? WHERE id = ? AND conference_sid = ''").bind(conf, nowIso(), m.id).run();
@@ -314,7 +344,30 @@ export async function handleCallMeeting(req: Request, env: Env, ctx: ExecutionCo
     }
     return new Response('', { status: 204 });
   }
-  return new Response('', { status: 204 });
+  const twiml = await meetingTwiml(env, m, what, { callSid, over });
+  return twiml ? xmlRes(twiml) : new Response('', { status: 204 });
+}
+
+/** What the caller's line should do next in a three-way call: asked by Twilio (signed, above) and by our own line (lib/webPhone.ts). */
+export async function meetingTwiml(env: Env, m: MeetingRow, what: string, o: { callSid: string; over: boolean }): Promise<string> {
+  const { callSid, over } = o;
+  if (what === 'wait') return waitTwiml();
+  if (what === 'warn') return `${HEAD}<Response><Say>Your call has two minutes left.</Say></Response>`;
+
+  if (what === 'owner') {
+    /* The owner's place in the room ended and their line is still open: the
+       customer has gone, or nobody came. The AI takes them back. When it is
+       the owner who hung up, there is nobody to talk to. */
+    if (callSid !== m.owner_sid || over) return `${HEAD}<Response/>`;
+    const twiml = await claimBack(env, m, m.customer_joined_at ? 'readback' : 'noanswer');
+    /* Already taken back by the leave report below: that redirect wins, and this answer is not used. */
+    return twiml || `${HEAD}<Response><Pause length="10"/></Response>`;
+  }
+  if (what === 'customer') {
+    if (callSid !== m.customer_sid || over) return `${HEAD}<Response/>`;
+    return `${HEAD}<Response><Say>The call has ended. Thank you for your time. Goodbye.</Say><Hangup/></Response>`;
+  }
+  return '';
 }
 
 /* ── The customer's quotation page ─────────────────────────────────────── */

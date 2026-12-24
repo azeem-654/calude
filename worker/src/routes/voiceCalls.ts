@@ -61,6 +61,7 @@ import { recordEvent, rid, upsertPerson } from '../lib/engagement';
 import { checkCall, dialCall, liveKeys } from '../lib/callGate';
 import { afterCall, loadCallSettings, loadJourney, type StreamRow } from '../lib/callQueue';
 import { listen, runTool, scriptFor, type LiveCall } from '../lib/callFlow';
+import { isWebCall, moveWebCall } from '../lib/webLine';
 import { sipUserNumber } from '../lib/waCalling';
 import { logCallOnCrm } from './whatsappCalls';
 import { handleVapiActions } from './vapiWebhook';
@@ -139,7 +140,7 @@ export async function settle(env: Env, accountId: string, sessionId: string, o: 
     if (personId) await env.DB.prepare('UPDATE crm_voice_sessions SET person_id = ? WHERE id = ?').bind(personId, sessionId).run();
   }
   const mins = dur >= 60 ? `${Math.round(dur / 60)} min` : `${dur} s`;
-  const wa = row.channel === 'whatsapp' ? 'WhatsApp ' : '';
+  const wa = row.channel === 'whatsapp' ? 'WhatsApp ' : row.channel === 'webphone' ? 'web phone ' : '';
   const summary = row.channel === 'web'
     ? `AI browser test call — ${mins}, ${o.outcome || 'ended'}`
     : `${row.direction === 'outbound' ? `AI ${wa}call to` : `AI answered a ${wa}call from`} ${other || 'a withheld number'} — ${mins}, ${o.outcome || 'ended'}`;
@@ -265,7 +266,7 @@ interface TwilioStart {
   customParameters?: Record<string, string>;
 }
 
-async function bridge(twilio: WebSocket, env: Env, wait: (p: Promise<unknown>) => void): Promise<void> {
+export async function bridge(twilio: WebSocket, env: Env, wait: (p: Promise<unknown>) => void): Promise<void> {
   let begun = false;
   let closed = false;
   const shut = (why: string) => { closed = true; try { twilio.close(1000, why.slice(0, 100)); } catch { /* gone */ } };
@@ -293,14 +294,16 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
      owner after it — has a row, and so a single use, of its own. */
   const later = parsed.sessionId.startsWith('strm') ? await env.DB.prepare('SELECT * FROM crm_call_streams WHERE id = ?').bind(parsed.sessionId).first<StreamRow>() : null;
   const row = await env.DB.prepare('SELECT * FROM crm_voice_sessions WHERE id = ?').bind(later?.session_id ?? parsed.sessionId)
-    .first<{ id: string; account_id: string; voice_agent_id: string; provider_ref: string; direction: string; stream_at: string; from_number: string; to_number: string; purpose: string; journey_id: string; transcript: string }>();
+    .first<{ id: string; account_id: string; voice_agent_id: string; provider_ref: string; direction: string; stream_at: string; from_number: string; to_number: string; purpose: string; journey_id: string; transcript: string; provider: string }>();
   if (!row || (later ? !!later.used_at || later.account_id !== row.account_id : !!row.stream_at) || !(await streamTokenValid(await streamSecret(env), token, row.account_id))) return shut('bad token');
   const accountId = row.account_id;
   const callSid = String(start.callSid ?? '');
   /* The token belongs to one call: presented on another, it opens nothing. */
   if (row.provider_ref && callSid !== row.provider_ref) return shut('wrong call');
-  const creds = await loadSmsConfig(env, accountId).catch(() => null);
-  if (!creds?.authToken || (start.accountSid && start.accountSid !== creds.accountSid)) return shut('wrong account');
+  /* A web phone's call (lib/webPhone.ts) is carried by our own line: no Twilio account is in it. */
+  const web = row.provider === 'web';
+  const creds = web ? null : await loadSmsConfig(env, accountId).catch(() => null);
+  if (!web && (!creds?.authToken || (start.accountSid && start.accountSid !== creds.accountSid))) return shut('wrong account');
   const used = later ? await env.DB.prepare("UPDATE crm_call_streams SET used_at = ? WHERE id = ? AND used_at = ''").bind(nowIso(), later.id).run() : await env.DB.prepare(
     "UPDATE crm_voice_sessions SET stream_at = ?, status = 'in-progress', provider_ref = CASE WHEN provider_ref = '' THEN ? ELSE provider_ref END, updated_at = ? WHERE id = ? AND stream_at = ''",
   ).bind(nowIso(), callSid, nowIso(), row.id).run();
@@ -309,6 +312,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
 
   const streamSid = String(start.streamSid ?? '');
   const ref = row.provider_ref || callSid;
+  const move = (twiml: string) => (web ? moveWebCall(env, ref, twiml) : redirectCall(creds!, ref, twiml));
   /* Twilio's own report has the whole length; until it comes, a later stream counts from the call's first. */
   const startedAt = later && row.stream_at ? Date.parse(row.stream_at) : Date.now();
   let settled = false;
@@ -324,7 +328,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   };
   /* Hang up with a sentence, through Twilio — used when there is no AI to say it. */
   const hangWith = async (text: string, outcome: string) => {
-    await redirectCall(creds, ref, sayHangupTwiml(text));
+    await move(sayHangupTwiml(text));
     await finish(outcome);
   };
   let upstream: WebSocket | null = null;
@@ -363,7 +367,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
     minutesLeft: Number.isFinite(room.left) ? room.left : -1, words: () => since, forget: () => { since = ''; }, wait,
   };
   const script = await scriptFor(live);
-  const canTransfer = !script?.system && !row.purpose && E164.test(voice.transfer_to ?? '');
+  const canTransfer = !web && !script?.system && !row.purpose && E164.test(voice.transfer_to ?? '');
   const system = script?.system ?? callPrompt({
     voice, agent, articles: articles ?? [], direction: row.direction === 'outbound' ? 'outbound' : 'inbound',
     open: agent ? withinHours(agent) : true, canTransfer, booking: script?.block,
@@ -433,7 +437,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
   const handOver = async (twiml: string, undo?: () => Promise<void>) => {
     if (settled) { await undo?.(); return; }
     settled = true;
-    const r = await redirectCall(creds, ref, twiml);
+    const r = await move(twiml);
     if (!r.ok && !isClosed()) {
       settled = false; decided = '';
       await undo?.();
@@ -478,11 +482,13 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
       if (sc.inputTranscription?.text) {
         if (agentBuf.trim()) { lines.push(`Agent: ${agentBuf.trim()}`); agentBuf = ''; }
         callerBuf += sc.inputTranscription.text;
+        if (web) toTwilio({ event: 'caption', who: 'you', text: sc.inputTranscription.text });
         since = (since + sc.inputTranscription.text).slice(-2_000);
       }
       if (sc.outputTranscription?.text) {
         if (callerBuf.trim()) { lines.push(`Caller: ${callerBuf.trim()}`); callerBuf = ''; }
         agentBuf += sc.outputTranscription.text;
+        if (web) toTwilio({ event: 'caption', who: 'ai', text: sc.outputTranscription.text });
       }
       if (sc.turnComplete || sc.interrupted) flush();
       if (sc.turnComplete && ending) sayBye();
@@ -508,7 +514,7 @@ async function call(twilio: WebSocket, env: Env, start: TwilioStart, isClosed: (
       } else if (fc.name === 'transfer_to_person' && canTransfer) {
         lines.push('(Transferred to a person.)');
         decided = 'transferred';
-        void redirectCall(creds, ref, transferTwiml(voice.transfer_to)).then(() => finish('transferred'));
+        void move(transferTwiml(voice.transfer_to)).then(() => finish('transferred'));
       }
     }
   });
@@ -600,6 +606,7 @@ export async function handleVoice(req: Request, env: Env): Promise<Response> {
     const row = await env.DB.prepare("SELECT voice_agent_id, provider_ref FROM crm_voice_sessions WHERE id = ? AND account_id = ? AND status != 'ended'")
       .bind(s(d.sessionId, 80), accountId).first<{ voice_agent_id: string; provider_ref: string }>();
     if (!row?.provider_ref) return fail('That call has already ended.', 404);
+    if (isWebCall(row.provider_ref)) { const w = await moveWebCall(env, row.provider_ref, sayHangupTwiml('Goodbye.')); return w.ok ? json({ success: true }) : fail(w.error); }
     const r = await endVoiceSession(env, accountId, row.voice_agent_id, row.provider_ref);
     return r.ok ? json({ success: true }) : fail(r.error ?? 'Twilio would not end the call.');
   }

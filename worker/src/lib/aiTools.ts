@@ -165,6 +165,7 @@ export const AI_CALLERS: Record<string, AiCaller> = {
   'routes/voiceCalls.ts': { tools: ['live_voice'], gate: 'aiBudget' },
   /* The customer journey: the notes and the draft quotation written from a call. */
   'lib/callFlow.ts': { tools: ['text'], gate: 'aiBudget' },
+  'lib/callWrite.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/callGate.ts': {
     tools: [], gate: 'exempt',
     why: 'Loads the key only to say whether a call could be held at all, before ringing anybody; it asks no provider anything. The call itself spends in routes/voiceCalls.ts, after aiBudget().',

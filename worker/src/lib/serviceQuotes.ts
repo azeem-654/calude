@@ -15,11 +15,11 @@
 import { nowIso, type Env } from './db';
 import { rid } from './engagement';
 import { canSend, deliver, fromAddressOf } from './deliver';
-import { loadSmsConfig, sendSms } from './sms';
 import { hasConsent } from './smsConsent';
 import { A4, PdfDoc, wrap } from './pdf';
 import { isDay, minorUnits, money, priceServiceQuote, type MeetingNotes, type QuoteLine } from './callJourney';
-import { loadCallSettings, loadJourney, markStep, tellOwner, callOrigin, type JourneyRow } from './callQueue';
+import { followUpQuote, jobAgreed, quoteAccepted } from './callLater';
+import { loadCallSettings, loadJourney, markStep, tellOwner, textPerson, callOrigin, type JourneyRow } from './callQueue';
 import { loadMailbox } from '../routes/mailbox';
 
 export interface QuoteRow {
@@ -167,8 +167,9 @@ export async function sendQuote(env: Env, accountId: string, id: string, approva
     }
   } else problems.push('there is no email address');
   if (q.customer_phone && await hasConsent(env, accountId, q.customer_phone)) {
-    const creds = await loadSmsConfig(env, accountId).catch(() => null);
-    const r = creds ? await sendSms(env, creds, q.customer_phone, `${company}: your quotation ${q.number} for ${total} is ready. See it and accept: ${link} Reply STOP to opt out.`, accountId) : { ok: false, error: 'no text sender is set up' };
+    const jr = await loadJourney(env, accountId, q.journey_id);
+    /* The quotation's own number: the owner may have corrected it since. */
+    const r = jr ? await textPerson(env, { ...jr, phone: q.customer_phone }, 'customer', `${company}: your quotation ${q.number} for ${total} is ready. See it and accept: ${link} Reply STOP to opt out.`) : { ok: false, error: 'that customer is gone' };
     if (r.ok) via.push('text message'); else problems.push(`the text was not sent (${String(r.error).slice(0, 120)})`);
   } else problems.push('they have not agreed to text messages');
 
@@ -182,6 +183,7 @@ export async function sendQuote(env: Env, accountId: string, id: string, approva
     env.DB.prepare("UPDATE crm_service_quotes SET status = 'superseded', updated_at = ? WHERE account_id = ? AND number = ? AND id != ? AND status = 'sent'").bind(nowIso(), accountId, q.number, id),
   ]);
   await markStep(env, accountId, q.journey_id, 'quoted');
+  await followUpQuote(env, q);
   return { ok: true, says: `Quotation ${q.number} for ${total} was sent by ${via.join(' and by ')}.` };
 }
 
@@ -210,6 +212,7 @@ export async function acceptQuote(env: Env, q: QuoteRow, name: string, ip: strin
   const done = await env.DB.prepare("UPDATE crm_service_quotes SET status = 'accepted', accepted_at = ?, accepted_name = ?, accepted_ip = ?, updated_at = ? WHERE id = ? AND status = 'sent'")
     .bind(now, name.slice(0, 120), ip.slice(0, 64), now, q.id).run();
   if ((done.meta?.changes ?? 0) !== 1) return false;
+  await quoteAccepted(env, q);
   await tellOwner(env, q.account_id, await loadJourney(env, q.account_id, q.journey_id), 'Quotation accepted', `${name} accepted ${q.number} for ${money(q.total_cents, q.currency)}.`, true);
   return true;
 }
@@ -235,6 +238,7 @@ export async function advancePaid(env: Env, accountId: string, orderId: string):
   const q = await env.DB.prepare('SELECT * FROM crm_service_quotes WHERE account_id = ? AND order_id = ?').bind(accountId, orderId).first<QuoteRow>();
   if (!q) return;
   await markStep(env, accountId, q.journey_id, 'paid');
+  await jobAgreed(env, q);
   await env.DB.prepare("UPDATE crm_journeys SET status = 'job booked', updated_at = ? WHERE id = ? AND account_id = ? AND status = 'active'").bind(now, q.journey_id, accountId).run();
   await tellOwner(env, accountId, await loadJourney(env, accountId, q.journey_id), 'Advance paid', `${q.customer_name || 'The customer'} paid ${money(q.advance_cents, q.currency)} on ${q.number}. The job is booked${q.start_date ? ` for ${q.start_date}` : ''}.`, true);
 }

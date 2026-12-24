@@ -12,6 +12,8 @@ import {
 import { wallToUtc } from '../src/lib/bookingTime.ts';
 import { SCRIPT_FNS, bookingBlock, scriptPrompt, type ScriptFacts, type ScriptKind } from '../src/lib/callScripts.ts';
 import { Segmenter, linesOf, wavOf } from '../src/lib/callSegments.ts';
+import { verbsOf } from '../src/lib/webLine.ts';
+import { arrivalTimes } from '../src/lib/callJourney.ts';
 import { mulawEncode } from '../src/lib/mulaw.ts';
 import { callPrompt, callTools } from '../src/lib/voiceCall.ts';
 import { DEFAULT_SETTINGS } from '../src/lib/callJourney.ts';
@@ -106,16 +108,33 @@ const at = (s: string) => Date.parse(s);
   for (const x of ['', 'No', 'yes but don’t send it yet'.replace('’', "'"), 'not now', 'wait', 'hmm', 'what was the price', 'نہیں', 'nahi abhi nahi']) ok(`not a yes: ${x || '(silence)'}`, !clearYes(x));
 }
 
+/* ── The calls around the job ── */
+{
+  const tz = 'America/Chicago', far = arrivalTimes('2027-01-04', tz, 'Asia/Karachi', at('2026-12-24T03:00:00Z'));
+  ok('the day before, at ten', far.day === at('2027-01-03T16:00:00Z'));
+  ok('an hour before the team, at eight where the customer is', far.hour === at('2027-01-04T14:00:00Z'));
+  ok('the owner is asked at five where they are', far.done === at('2027-01-04T12:00:00Z'));
+  const late = arrivalTimes('2027-01-04', tz, tz, at('2027-01-04T15:00:00Z'));
+  ok('moments that have passed get no call', late.day === null && late.hour === null && late.done !== null);
+}
+
+/* ── A web phone follows the same instructions Twilio is given ── */
+{
+  const v = verbsOf('<Response><Say>You &amp; me</Say><Pause length="2"/><Hangup/></Response>');
+  ok('spoken words, a pause, the end', JSON.stringify(v) === JSON.stringify([{ v: 'say', text: 'You & me' }, { v: 'pause', seconds: 2 }, { v: 'hangup' }]), JSON.stringify(v));
+  ok('nothing it does not know is guessed at', verbsOf('<Response><Record/></Response>').length === 0);
+}
+
 /* ── The words the AI is given ── */
 {
   const f: ScriptFacts = { settings: { ...DEFAULT_SETTINGS, company: 'Blue Ridge Electric', services: 'Panel upgrades' }, owner: 'Sam', customer: 'Dana', need: 'a panel upgrade', when: 'today at 4:00 pm', now: '1:00 pm' };
-  const kinds: ScriptKind[] = ['owner_booked', 'owner_alert', 'customer_connect', 'readback', 'noanswer', 'arrival_day', 'arrival_hour', 'owner_job_done', 'customer_review'];
+  const kinds: ScriptKind[] = ['owner_booked', 'owner_alert', 'customer_connect', 'readback', 'noanswer', 'quote_followup', 'arrival_day', 'arrival_hour', 'owner_job_done', 'customer_review'];
   for (const k of kinds) {
     const p = scriptPrompt(k as 'readback', f);
     ok(`${k}: says it is an AI, and has a way to end`, /AI assistant/.test(p) && SCRIPT_FNS[k].some(t => (t as { name: string }).name === 'end_call'));
     ok(`${k}: nothing about roofing`, !/roof/i.test(p + JSON.stringify(SCRIPT_FNS[k])));
   }
-  for (const k of ['customer_intro', 'customer_connect', 'arrival_day', 'arrival_hour', 'customer_review', 'customer_again'] as const) ok(`${k}: can stop the calls`, SCRIPT_FNS[k].some(t => (t as { name: string }).name === 'mark_do_not_call'));
+  for (const k of ['customer_intro', 'customer_connect', 'quote_followup', 'arrival_day', 'arrival_hour', 'customer_review', 'customer_again'] as const) ok(`${k}: can stop the calls`, SCRIPT_FNS[k].some(t => (t as { name: string }).name === 'mark_do_not_call'));
   ok('the connecting call asks before it listens', /I will listen and take notes\. Is that OK\?/.test(scriptPrompt('customer_connect', f)));
   ok('the review is asked of everyone and never for a reward', /happy or not/.test(scriptPrompt('customer_review', f)) && /Never offer anything in return/.test(scriptPrompt('customer_review', f)));
   ok('every tool waits for its answer', Object.values(SCRIPT_FNS).flat().every(t => (t as { behavior?: string }).behavior === 'BLOCKING'));

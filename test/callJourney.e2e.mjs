@@ -109,11 +109,14 @@ const run = async (sql, ...params) => {
 };
 
 const vars = { APP_ORIGIN: SITE, GEMINI_BASE: `http://127.0.0.1:${MOCK}`, TWILIO_BASE: `http://127.0.0.1:${MOCK}`, STRIPE_BASE: `http://127.0.0.1:${MOCK}`, AI_API_KEY: `AIzaCALLS${'x'.repeat(30)}`, STAGING_GATE: GATE };
-const wr = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--local', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', String(PORT + 500), '--persist-to', persist, '--test-scheduled',
+/* Web phones are bound on testing only (env.staging), and running that environment would mean its database too: the plain configuration, with testing's line added. */
+const cfg = path.resolve(`.wrangler-calls-${PORT}.jsonc`);
+fs.writeFileSync(cfg, fs.readFileSync('wrangler.jsonc', 'utf8').replace(/^\{/m, '{ "durable_objects": { "bindings": [{ "name": "CALL_LINES", "class_name": "CallLine" }] }, "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLine"] }],'));
+const wr = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--config', cfg, '--local', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', String(PORT + 500), '--persist-to', persist, '--test-scheduled',
   ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
 let wlog = ''; wr.stdout.on('data', c => { wlog += c; }); wr.stderr.on('data', c => { wlog += c; });
 /* Only the tree this test started. */
-const stop = () => { try { if (process.platform === 'win32') execSync(`taskkill /pid ${wr.pid} /T /F`, { stdio: 'ignore' }); else process.kill(-wr.pid, 'SIGTERM'); } catch { /* gone */ } };
+const stop = () => { try { if (process.platform === 'win32') execSync(`taskkill /pid ${wr.pid} /T /F`, { stdio: 'ignore' }); else process.kill(-wr.pid, 'SIGTERM'); } catch { /* gone */ } fs.rmSync(cfg, { force: true }); };
 const crash = e => { console.log('CRASH', e?.stack ?? String(e), '\n--- worker ---\n', wlog.split('\n').filter(l => !/ 20\d /.test(l)).slice(-40).join('\n')); stop(); process.exit(1); };
 process.on('uncaughtException', crash); process.on('unhandledRejection', crash);
 
@@ -359,8 +362,84 @@ async function gates() {
   const j = await until(() => { const x = one("SELECT * FROM crm_call_jobs WHERE id = 'job-late'"); return x.status !== 'waiting' && x.status !== 'calling' && x; }, 20_000, 'the late call'); say('a call over ten minutes late is missed, not made', j.status === 'missed' && !calls.slice(n1).some(c => c.to === '+15550199004'), j);
 }
 
+/** A web phone: the page's half of routes/webPhone.ts, without the page. */
+class Page {
+  constructor(shop, link) { this.shop = shop; this.link = link.replace(SITE, B); this.got = []; this.bytes = 0; }
+  async on() {
+    this.ws = new WebSocket(this.link.replace('http', 'ws')); this.ws.binaryType = 'nodebuffer';
+    this.ws.on('message', (d, bin) => { if (bin) { this.bytes += d.length; return; } const m = JSON.parse(String(d)); this.got.push(m); if (m.t === 'say') this.send({ t: 'said', sid: m.sid }); if (m.t === 'mark') this.send({ t: 'mark', sid: m.sid, name: m.name }); });
+    await new Promise((res, rej) => { this.ws.on('open', res); this.ws.on('error', rej); }); await this.want('hello'); return this;
+  }
+  send(m) { this.ws.send(JSON.stringify(m)); }
+  want(t, ms = 25_000, test = () => true) { return until(() => { const i = this.got.findIndex(m => m.t === t && test(m)); return i >= 0 && this.got.splice(i, 1)[0]; }, ms, `${t} on a web phone`); }
+  async ai() { const a = await until(() => companies.get(this.shop.company).shift(), 20_000, 'the AI to join'); await until(() => a.turns.length, 5_000, 'the opening'); return a; }
+  async answer() { const r = await this.want('ring'); this.sid = r.sid; this.send({ t: 'answer', sid: r.sid }); await this.want('live'); return this.ai(); }
+  hangUp() { this.send({ t: 'hangup', sid: this.sid }); return this.want('ended'); }
+  talk(ms) { for (let i = 0; i < ms / 20; i++) { const b = Buffer.alloc(160); for (let k = 0; k < 160; k++) b[k] = Math.sin((i * 160 + k) / 3) > 0 ? 0x9f : 0x1f; this.ws.send(b); } }
+}
+
+async function webPhones() {
+  const s = new Shop('webphones'); const say = (n, c, d) => ok(`[web phones] ${n}`, c, d);
+  await s.open(); const dialled = calls.length;
+  let r = await s.demo({ line: 'web', ownerPhone: '', customerPhone: '', start: 'call' }); say('a rehearsal needs no telephone number', r.success, r);
+  const id = r.id; let d = await s.j('get', { id });
+  say('two private links, both off', d.phones && d.phones.owner.link !== d.phones.customer.link && !d.phones.owner.on && !d.phones.customer.on, d.phones);
+  const pg = await http1(d.phones.customer.link.replace(SITE, B), { headers: {} }); const html = await pg.text();
+  say('the page opens without the testing password', pg.status === 200 && /Switch on this phone/.test(html) && /nonce-/.test(pg.headers.get('content-security-policy')), pg.status);
+  say('a wrong link opens nothing', (await http1(`${B}/api/web-phone.php?t=${'0'.repeat(32)}`, { headers: {} })).status === 404);
+  r = await s.j('call_now', { id }); say('a phone that is off cannot be rung, and it says so', !r.success && /not switched on/.test(r.error), r);
+  const cust = await new Page(s, d.phones.customer.link).on(), own = await new Page(s, d.phones.owner.link).on();
+  d = await s.j('get', { id }); say('the screen sees both switched on', d.phones.owner.on && d.phones.customer.on, d.phones);
+
+  /* Pressed again, or tried again by the queue the moment the page came on: one call either way. */
+  await s.j('call_now', { id });
+  let ai = await cust.answer(); say('by the same AI, with the same words', /AI assistant at Company webphones Ltd/.test(ai.system) && ai.tools.includes('book_slot'), ai.tools);
+  ai.ws.send(JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: Buffer.alloc(9600, 40).toString('base64') } }] } } }));
+  await until(() => cust.bytes > 500, 5_000, 'its voice'); say('its voice reaches the page', true);
+  const slots = await ai.tool('check_slots', { date: 'today' }); r = await ai.tool('book_slot', { date: slots.date, time: slots.times[0].time, name: 'Sara Khan', text_ok: true }); say('a time is booked', r.ok, r);
+  const sms = await cust.want('text'); say('the confirmation arrives on the page', /booked for/.test(sms.body), sms);
+  await cust.hangUp();
+  let oa = await own.answer(); say('the owner’s page is told of the booking', /booked a call with you/.test(oa.system)); await own.hangUp();
+
+  await s.due('owner_alert'); oa = await own.answer(); oa.hears('Yes, go ahead.'); r = await oa.tool('connect_now'); say('the owner agrees and waits', r.ok, r);
+  await own.want('room');
+  await s.due('customer_connect', 1_000); const ca = await cust.answer(); ca.hears('Yes, that is fine.'); r = await ca.tool('join_call', { notes_ok: true }); say('the customer joins', r.ok, r);
+  await own.want('room', 15_000, m => m.both); await cust.want('room', 15_000, m => m.both); say('both pages say they are together', true);
+  const h0 = cust.bytes, o0 = own.bytes; own.talk(1_600); await sleep(1_800); cust.talk(1_600); await sleep(1_800);
+  say('each hears the other', cust.bytes - h0 > 10_000 && own.bytes - o0 > 10_000, { c: cust.bytes - h0, o: own.bytes - o0 });
+  await cust.hangUp(); const ra = await own.ai(); const notes = await ra.tool('get_notes'); say('the owner is back with the AI, and it read the notes', notes.ok && /\$12,000/.test(notes.read_back ?? ''), notes);
+  ra.hears('Yes, send it.'); r = await ra.tool('send_quotation'); say('the quotation is sent', r.ok, r);
+  const qt = await cust.want('text', 10_000, m => /quotation/.test(m.body)); say('and is on the customer’s page', /\/sq\/[0-9a-f]{32}/.test(qt.body), qt);
+  await own.hangUp();
+
+  const q = one('SELECT * FROM crm_service_quotes WHERE account_id = ?', s.acct);
+  const fu = s.jobs('quote_followup'); say('three follow-ups wait: 1, 3 and 7 days', fu.length === 3 && fu.every(x => x.status === 'waiting') && [1, 3, 7].every((n, i) => Math.abs(Date.parse(fu[i].due_at) - Date.now() - n * 864e5) < 120_000), fu.map(x => x.due_at));
+  r = await s.j('job_now', { id, jobId: fu[0].id }); say('a waiting call can be made now', r.success, r);
+  ai = await cust.answer(); say('it asks about the quotation, and cannot change it', /sent you a quotation/.test(ai.system) && ai.tools.includes('quote_answer') && !ai.tools.includes('update_quotation'), ai.tools);
+  r = await ai.tool('quote_answer', { words: 'What roof do you use?', wants_owner: true }); say('their question goes to the owner', r.ok && !!one("SELECT 1 AS n FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%What roof%'", s.acct), r);
+  await cust.hangUp();
+  const pub = b => api('service-quote.php', { t: q.link_token, ...b }, {});
+  r = await pub({ action: 'accept', name: 'Sara Khan', agree: true }); say('the quotation opens and is accepted without the testing password', r.success, r);
+  await until(() => s.jobs('quote_followup').every(x => x.status !== 'waiting'), 8_000, 'follow-ups to stop'); say('once accepted, nobody chases them', true);
+  await pub({ action: 'pay' }); const ck = checkouts.findLast(c => c.success_url.includes(q.link_token));
+  const ev = JSON.stringify({ id: 'evt_w', type: 'checkout.session.completed', data: { object: { id: ck.id, client_reference_id: ck.client_reference_id, payment_status: 'paid', amount_total: 360000, currency: 'usd', metadata: { orderId: ck.client_reference_id }, payment_intent: 'pi_w' } } }); const ts = Math.floor(Date.now() / 1000);
+  await http1(`${B}/api/storefront-webhook.php?ws=${s.acct}`, { method: 'POST', headers: { 'Stripe-Signature': `t=${ts},v1=${crypto.createHmac('sha256', WHSEC).update(`${ts}.${ev}`).digest('hex')}` }, body: ev });
+  const later = await until(() => { const l = ['arrival_day', 'arrival_hour', 'owner_job_done'].map(p => s.jobs(p)[0]); return l.every(Boolean) && l; }, 8_000, 'the calls around the job');
+  say('paid: calls the day before, the hour before, and to the owner after', Date.parse(later[1].due_at) < Date.parse(later[2].due_at) && Date.parse(later[0].due_at) < Date.parse(later[1].due_at), later.map(x => x.due_at));
+  await s.j('job_now', { id, jobId: later[0].id }); ai = await cust.answer(); say('the day-before call names the day of the work', /4 January/.test(ai.system), ai.system.slice(0, 600)); await cust.hangUp();
+  await s.j('job_now', { id, jobId: later[2].id }); oa = await own.answer(); r = await oa.tool('job_finished', { finished: true, ask_review: true }); say('the owner says it is finished', r.ok, r); await own.hangUp();
+  await until(() => s.jobs('customer_review').length, 8_000, 'the review call'); await s.due('customer_review'); ai = await cust.answer(); say('the customer is asked for a review', /review/i.test(ai.system)); await cust.hangUp();
+  const m = s.jobs('customer_again')[0]; say('and a check-in waits a month ahead', m && Math.abs(Date.parse(m.due_at) - Date.now() - 30 * 864e5) < 1.5 * 864e5, m);
+  r = await s.j('job_now', { id, jobId: m.id }); say('which needs their consent to sales calls', r.success || /agree/i.test(r.error), r);
+  if (r.success) { ai = await cust.answer(); say('it asks for new work and referrals', /know anyone|referr|anyone else/i.test(ai.system), ai.system.slice(0, 900)); r = await ai.tool('save_referral', { name: 'Bilal', words: 'My cousin Bilal needs a roof' }); say('a referral reaches the owner', r.ok && !!one("SELECT 1 AS n FROM crm_engage_events WHERE account_id = ? AND summary LIKE '%Bilal%'", s.acct), r); await cust.hangUp(); }
+  await sleep(300); cust.send({ t: 'call' }); await cust.want('ring', 10_000, x => x.out); await cust.want('live'); ai = await cust.ai(); say('the customer can ring the business', /Company webphones|AI assistant/.test(ai.system)); cust.sid = one("SELECT provider_ref FROM crm_voice_sessions WHERE account_id = ? AND direction = 'inbound' ORDER BY created_at DESC", s.acct).provider_ref; await cust.hangUp();
+  await until(() => !one("SELECT 1 AS n FROM crm_voice_sessions WHERE account_id = ? AND ended_at IS NULL", s.acct), 10_000, 'calls to be closed').catch(() => {}); 
+  say('every call is logged as a web phone, and no telephone was dialled', all('SELECT channel, provider FROM crm_voice_sessions WHERE account_id = ?', s.acct).every(x => x.channel === 'webphone' && x.provider === 'web') && calls.length >= dialled && !calls.some(c => c.from === s.line), calls.filter(c => c.from === s.line));
+  own.ws.close(); cust.ws.close();
+}
+
 const started = Date.now();
-const names = { whole, noNotes, ownerFirst, nobody, voicemailAndNo, gates };
+const names = { webPhones, whole, noNotes, ownerFirst, nobody, voicemailAndNo, gates };
 const only = (process.env.ONLY ?? '').split(',').filter(Boolean);
 /* Three at a time: a local D1 on one disk is the bottleneck, and past that calls are late for the test's reasons, not ours. */
 const todo = Object.entries(names).filter(([n]) => !only.length || only.includes(n));

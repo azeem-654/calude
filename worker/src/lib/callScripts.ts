@@ -43,7 +43,7 @@ export const BOOKING_FNS = [
 ];
 
 export type ScriptKind = 'customer_intro' | 'owner_booked' | 'owner_alert' | 'customer_connect' | 'readback' | 'noanswer'
-  | 'arrival_day' | 'arrival_hour' | 'owner_job_done' | 'customer_review' | 'customer_again';
+  | 'quote_followup' | 'arrival_day' | 'arrival_hour' | 'owner_job_done' | 'customer_review' | 'customer_again';
 
 export const SCRIPT_FNS: Record<ScriptKind, unknown[]> = {
   customer_intro: [...BOOKING_FNS, VOICEMAIL, END],
@@ -73,6 +73,10 @@ export const SCRIPT_FNS: Record<ScriptKind, unknown[]> = {
     fn('try_again', 'The owner wants the customer tried again. Moves the call.', { minutes: num('In how many minutes, from 5 to 240. 10 if they did not say.') }),
     END,
   ],
+  quote_followup: [
+    fn('quote_answer', 'What they said about the quotation. Tells the owner.', { words: str('Their words.'), wants_owner: bool('True if they have a question, want a change, or want the owner to phone them.') }, ['words', 'wants_owner']),
+    fn('text_quote_link', 'They asked for the quotation’s link again. Sends it by text.'), DNC, VOICEMAIL, END,
+  ],
   arrival_day: [fn('confirm_visit', 'The customer confirmed the visit still suits them.'), fn('ask_to_move', 'The customer needs another time. Tells the owner.', { wish: str('When would suit them, in their words.') }, ['wish']), DNC, VOICEMAIL, END],
   arrival_hour: [fn('confirm_visit', 'The customer is ready for the team.'), fn('ask_to_move', 'The customer needs another time. Tells the owner.', { wish: str('When would suit them, in their words.') }, ['wish']), DNC, VOICEMAIL, END],
   owner_job_done: [fn('job_finished', 'The owner said the job is finished.', { ask_review: bool('True only if they said yes to calling the customer for a review.') }, ['ask_review']), fn('job_not_finished', 'The job is not finished yet.', { ask_again_minutes: num('When to ask again, in minutes from now, from 30 to 10080.') }), END],
@@ -80,7 +84,11 @@ export const SCRIPT_FNS: Record<ScriptKind, unknown[]> = {
     fn('save_feedback', 'What the customer said about the work, good or bad, in their words.', { words: str('Their words.'), problem: bool('True if something is wrong and the business should put it right.') }, ['words', 'problem']),
     fn('text_review_link', 'The customer said yes to getting the review link by text.'), DNC, VOICEMAIL, END,
   ],
-  customer_again: [...BOOKING_FNS, VOICEMAIL, END],
+  customer_again: [
+    ...BOOKING_FNS,
+    fn('save_referral', 'They know somebody who needs this work. Tells the owner. Nobody is called because of it.', { name: str('The person’s name, if they gave it.'), words: str('What they said, in their words.') }, ['words']),
+    VOICEMAIL, END,
+  ],
 };
 
 export const toolsFor = (kind: ScriptKind): unknown[] => [{ functionDeclarations: SCRIPT_FNS[kind] }];
@@ -113,19 +121,20 @@ const stop = '- If they ask not to be called again, say sorry, call mark_do_not_
 const machine = '- If a recording, a voicemail greeting or a beep answers, say nothing more and call voicemail_reached.';
 
 /** The journey's part of the booking call's instructions, added to the voice agent's own (voiceCall.ts callPrompt). */
-export function bookingBlock(f: ScriptFacts, outbound: boolean): string {
+export function bookingBlock(f: ScriptFacts, outbound: boolean, again = false): string {
   const s = f.settings;
   return [
     'THIS CALL',
     outbound
       ? `You are calling ${f.customer || 'a customer'}${f.need ? ` about: ${f.need}` : ''}. Open with: “Hello${f.customer ? ` ${f.customer}` : ''}, this is the AI assistant at ${s.company || 'the company'}.” Say why you are calling in one sentence, and that they can ask you to stop calling at any time. Then ask if now is a good time.`
-      : 'Somebody has phoned the business. Say you are the AI assistant.',
+      : `Somebody has phoned the business${f.customer ? `: it is ${f.customer}` : ''}. Say you are the AI assistant${s.company ? ` at ${s.company}` : ''}.`,
+    again ? `They are a past customer${f.need ? `: the work was ${f.need}` : ''}. You are calling for two things, one after the other. First ask: “Do you have any new work we can help with?” Then, whatever they answer: “Do you know anyone else who needs this kind of work?” For a name, call save_referral with their words, and thank them. Do not ask for the other person’s number: ask them to pass on yours. Offer nothing in return. Only if they have new work, go on to book.` : '',
     s.services ? `What the business does: ${s.services}` : '',
     s.area ? `Where it works: ${s.area}` : '',
     s.prices ? `Prices you may say, exactly as written and no others: ${s.prices}` : 'You have no prices. Say the owner gives the price on the call.',
     `It is ${f.now} for them.`,
     '',
-    `Your aim is a phone call between them and ${f.owner}. To book it: call check_slots for the day they want, offer two of the times it returned, and when they choose, repeat the day, the time and the time zone and ask if that is right. Then say you will phone them at that time with ${f.owner} on the line, and ask if they agree to that call. Ask whether you may text them a confirmation. Then call book_slot.`,
+    `${again ? 'For new work, your' : 'Your'} aim is a phone call between them and ${f.owner}. To book it: call check_slots for the day they want, offer two of the times it returned, and when they choose, repeat the day, the time and the time zone and ask if that is right. Then say you will phone them at that time with ${f.owner} on the line, and ask if they agree to that call. Ask whether you may text them a confirmation. Then call book_slot.`,
     '- Only times check_slots returned exist. If none is free, offer another day.',
     outbound ? stop : '',
     outbound ? machine : '',
@@ -168,6 +177,10 @@ export function scriptPrompt(kind: Exclude<ScriptKind, 'customer_intro' | 'custo
         `You are the AI assistant of ${f.settings.company || 'the business'}, on the telephone with ${owner}, who was waiting to be connected to ${who}. It is ${f.now}.`, '',
         `Say: “I could not connect you. ${f.extra || `${who} did not answer.`} Should I try again in ten minutes?”`,
         '- Yes: call try_again and say what it answers. No: say they can start it again in the app, and say goodbye.'];
+      case 'quote_followup': return [...head(f, who),
+        `Say who you are, then: “${f.owner} sent you a quotation${f.extra ? ` for ${f.extra}` : ''}. Did it reach you, and do you have any questions?” Then listen.`,
+        '- Whatever they say, call quote_answer with their words. For a question about price or work, say the owner will answer it. Never change a price, offer a discount or press them.',
+        '- If they want the link again, call text_quote_link. If they are ready, say they can accept on the quotation’s page.', stop, machine];
       case 'arrival_day': case 'arrival_hour': return [...head(f, who),
         `Say who you are, then: “${f.settings.company || 'The team'} is due with you ${f.when}${about}. Does that still suit you?”`,
         '- Yes: call confirm_visit, thank them, goodbye. If they need another time, ask when, call ask_to_move, and say the business will confirm the new time. Do not promise one.', stop, machine];
