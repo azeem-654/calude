@@ -15,6 +15,10 @@ export default function TalkToAgent({ agentId, agentName, onEnded }: { agentId: 
   const [lines, setLines] = useState<TalkLine[]>([]);
   const [why, setWhy] = useState('');
   const [level, setLevel] = useState(0);
+  /* A dead or wrong microphone looks exactly like a call where nobody spoke,
+     until the agent hangs up on the silence. Room noise reads about 0.02. */
+  const [quiet, setQuiet] = useState(false);
+  const heardAt = useRef(0);
   const talk = useRef<VapiTalk | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => () => talk.current?.end(), []);
@@ -25,12 +29,16 @@ export default function TalkToAgent({ agentId, agentName, onEnded }: { agentId: 
     const t = new VapiTalk({
       onState: (s, w) => {
         if (talk.current !== t) return;
-        setState(s); setWhy(w ?? ''); setLevel(0);
+        setState(s); setWhy(w ?? ''); setLevel(0); setQuiet(false); heardAt.current = Date.now();
         /* Vapi writes its report a few seconds after the call. */
         if (s === 'ended' || s === 'error') { talk.current = null; setTimeout(onEnded, 6_000); }
       },
-      onLine: l => setLines(x => [...x, l]),
-      onLevel: setLevel,
+      onLine: l => { setLines(x => [...x, l]); if (heardAt.current !== Infinity) heardAt.current = Date.now(); },
+      onLevel: v => {
+        setLevel(v);
+        if (v > 0.06) heardAt.current = Infinity; // heard once: it works, and pauses are only pauses
+        setQuiet(Date.now() - heardAt.current > 12_000);
+      },
     });
     talk.current = t;
     if (!await t.openMic()) return;
@@ -53,6 +61,7 @@ export default function TalkToAgent({ agentId, agentName, onEnded }: { agentId: 
             <Mic size={13} style={{ opacity: state === 'live' ? 0.4 + Math.min(0.6, level) : 0.5 }} />
             {state === 'connecting' ? 'Connecting. Allow the microphone if your browser asks.' : state === 'live' ? `On a call with ${agentName}. Speak normally.` : state === 'error' ? why : 'The call has ended. Its transcript will appear in the call log below.'}
           </span>
+          {state === 'live' && quiet && <span role="alert" style={{ fontSize: 12.5, color: '#b45309', lineHeight: 1.5 }}>Nothing is coming from your microphone. Check it is not muted, or choose another one from the icon beside the web address.</span>}
           {lines.length > 0 && (
             <div ref={box} style={{ maxHeight: 260, overflowY: 'auto', display: 'grid', gap: 6, fontSize: 13.5, lineHeight: 1.55, color: INK }}>
               {lines.map((l, i) => <div key={i} style={{ overflowWrap: 'anywhere' }}><strong style={{ color: l.who === 'you' ? MUTED : '#5b46e5' }}>{l.who === 'you' ? 'You' : agentName}: </strong>{l.text}</div>)}
