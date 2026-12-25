@@ -150,6 +150,7 @@ import { handleLogo } from './lib/brandLogo';
 import { handleWidgetAvatar } from './lib/widgetAvatar';
 import { handleUserAvatar } from './routes/userAvatar';
 import { handleNetwork } from './routes/network';
+import { GROWTH_TERMS_PATH } from './lib/offers';
 import { PAGE_ALIASES, industryFor, isSiteHost, robotsTxt, servicesPublic, sitemapXml, speaksAsUs } from './lib/industryPages';
 import { NOT_FOUND_HEAD, brandPath, headFor, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
 import { markGated, stagingGate } from './lib/stagingGate';
@@ -440,7 +441,7 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
      (below, isKnownPublicPath says no), since the owner took them off live on
      2026-11-18; on our other hosts (the app) a temporary redirect home, so
      neither a visitor nor a crawler finds a page the owner is still testing. */
-  const hiddenService = !!(alias || industryFor(url.pathname)) && speaksAsUs(url.hostname) && !servicesPublic(url.hostname);
+  const hiddenService = !!(alias || industryFor(url.pathname) || url.pathname.replace(/\/+$/, '').toLowerCase() === GROWTH_TERMS_PATH) && speaksAsUs(url.hostname) && !servicesPublic(url.hostname);
   if (hiddenService && !isPublicSiteHost(url.hostname)) return Response.redirect(`${url.origin}/`, 302);
   if (alias && !hiddenService && speaksAsUs(url.hostname)) return Response.redirect(`${url.origin}${alias}${url.search}`, 301);
 

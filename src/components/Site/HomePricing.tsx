@@ -21,6 +21,7 @@ import { strategyCallHref, useBookingState } from '../../services/strategyCall';
 import { BillingToggle, PlanCards, usePlanTable } from './PricingParts';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
 import { EnquiryForm } from './PricingPage';
+import { anyServiceShown } from './siteFeatures';
 
 export default function HomePricing() {
   const table = usePlanTable();
@@ -69,7 +70,7 @@ export default function HomePricing() {
 
       {open && (
         <div className="hp-form" id="enquire" ref={formRef} data-testid="home-enquire">
-          <EnquiryForm context="Home page" placeholder="Custom plan, a managed service, or a question — tell us about your business…" />
+          <EnquiryForm context="Home page" placeholder={`Custom plan, ${anyServiceShown() ? 'a managed service, ' : ''}or a question — tell us about your business…`} />
         </div>
       )}
     </section>

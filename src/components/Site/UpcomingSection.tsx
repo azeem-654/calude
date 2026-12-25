@@ -21,7 +21,7 @@
  * move only while on screen and never under reduced motion.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AudioLines, MousePointer2, Sparkles, Star, Receipt, ShoppingBag, Wrench } from 'lucide-react';
+import { AudioLines, MousePointer2, Sparkles, Star, Receipt, ShoppingBag } from 'lucide-react';
 import { useRevealGroup } from './useReveal';
 import { motionReduced } from '../../services/motion';
 import { featureReady, type Feature } from '../../services/features';
@@ -53,13 +53,14 @@ const UPCOMING: Upcoming[] = [
  * each names what the module is, never a date or a price. A card's switches
  * are all the incubator names it stands for; its badge reads "In testing now"
  * only where every one is on. When one is released, its card leaves with it.
+ * The managed services have no card (owner, 2026-12-25): the public site sells
+ * the software, and says nothing of work done by our team.
  */
 type Also = { features: Feature[]; icon: typeof Sparkles; title: string; body: string };
 const ALSO: Also[] = [
   { features: ['reviews'], icon: Star, title: 'Reviews', body: 'Your Google reviews in one place, review requests after a job, and replies drafted for you to approve.' },
   { features: ['jobs-revenue'], icon: Receipt, title: 'Jobs & revenue', body: 'Follow a lead through estimate, quote, invoice and payment — only what you confirm counts.' },
   { features: ['online-shop'], icon: ShoppingBag, title: 'Online shop', body: 'Your products on a shop page with checkout, paid into your own payment account.' },
-  { features: ['trade-services', 'medical-billing'], icon: Wrench, title: 'Managed services', body: 'Done-for-you growth for contractors, and medical billing for practices, run by our team.' },
 ];
 
 function useOnScreen<T extends HTMLElement>() {
