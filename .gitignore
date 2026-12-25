@@ -53,6 +53,7 @@ test-results/
 .wrangler-audit/
 .wrangler-autoprospects/
 .wrangler-places/
+.wrangler-places-sec/
 .wrangler-leaddir/
 .wrangler-sources/
 .wrangler-isolation/
