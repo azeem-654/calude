@@ -6,6 +6,7 @@ const ok = (n: string, c: boolean, d: unknown = '') => { if (c) pass++; else fai
 ok('every sitemap page is known (where the services are shown)', SITEMAP_PATHS.every(p => isKnownPublicPath(p, 'localhost')), SITEMAP_PATHS.filter(p => !isKnownPublicPath(p, 'localhost')));
 /* Owner, 2026-11-18: the service sites are in the incubator — a real 404 on the live site. */
 ok('the service sites are a 404 on the live site', ['/hvac', '/roofing', '/medical-billing', '/ecommerce-management-services', '/ecommerce'].every(p => !isKnownPublicPath(p, 'protectedcentral.com')) && isKnownPublicPath('/pricing', 'protectedcentral.com'));
+ok('…and so are the growth service terms (owner, 2026-12-25)', ['/growth-service-terms', '/Growth-Service-Terms/'].every(p => !isKnownPublicPath(p, 'protectedcentral.com') && !isKnownPublicPath(p, 'www.protectedcentral.com')) && isKnownPublicPath('/growth-service-terms', 'testing.protectedcentral.com'));
 ok('…and pages on the testing site', ['/hvac', '/medical-billing', '/ecommerce-management-services'].every(p => isKnownPublicPath(p, 'testing.protectedcentral.com')));
 ok('…with or without a trailing slash, in any case', isKnownPublicPath('/Pricing/') && isKnownPublicPath('/privacy/'));
 ok('booking, shop, reports, forms, sign-in callbacks and files are known', ['/book/strategy-call', '/shop/tees', '/p/abc', '/f/form', '/auth/google', '/favicon.ico', '/logo.svg', '/.well-known/security.txt', '/appsumo', '/ecommerce'].every(p => isKnownPublicPath(p, 'localhost')));

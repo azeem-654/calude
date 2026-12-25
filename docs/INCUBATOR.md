@@ -302,8 +302,12 @@ On protectedcentral.com (`Site/siteFeatures.ts`): the service sites /hvac,
 hosts) and their cards, prices, links, FAQ words, logo roles and changelog
 lines are gone; Reviews leaves the cloud list and the logo strip; the module
 recordings are made with the incubator off. **Coming soon** carries a small
-card for Reviews, Jobs & revenue, Online shop and Managed services — remove a
-card when its switch is released.
+card for Reviews, Jobs & revenue and Online shop — remove a card when its
+switch is released. Since 2026-12-25 (owner) live says nothing of managed
+services at all: their Coming soon card is gone, `/growth-service-terms` is a
+404 there with the service sites, and the refund policy's *Done-for-you
+services* section (`LegalSection.service`) and the enquiry box's hint show
+only where the services do.
 
 ## Parked (off on both sites)
 

@@ -106,8 +106,9 @@ sites' cards in *What we offer* (`#industries`), *Managed services*
 links, the pricing page's service note and the changelog's `servicePoints`.
 On the live site (protectedcentral.com) the four paths and their aliases are a
 **real 404** (`isKnownPublicPath(path, host)` in `lib/publicPages.ts`, the
-not-found head, `SiteNotFound`); on the app host they still redirect home;
-the sitemap leaves them and `/growth-service-terms` out. The Worker cannot
+not-found head, `SiteNotFound`), and so is `/growth-service-terms` since
+2026-12-25; on the app host they still redirect home; the sitemap leaves them
+all out. The Worker cannot
 read `featureReady`, so it reads `servicesPublic(hostname)`
 (`lib/industryPages.ts`), which must name the same hosts as `isRehearsal()`.
 To publish one, take its name out of `REHEARSING` and add the live hosts to
@@ -185,7 +186,7 @@ path check. `npm run test:industry` fails if a menu entry leaves the site;
   `test:industry` fails if one of the site components does. `feeOn()` is the
   fee arithmetic (integer cents, half-up once).
 - **The written terms** are `GROWTH_TERMS` in `Site/legalText.ts`, published
-  at `/growth-service-terms` (every host, signed in or not; in the sitemap)
+  at `/growth-service-terms` (only where the service is shown, signed in or not)
   and linked from the price block and the trade sites' footer. Every number
   in them is `TRADE_GROWTH_OFFER.rules` (180-day window, 14 days to flag an
   existing customer, 10 days to query, net 15, 3-month minimum, 30 days'
@@ -290,8 +291,8 @@ short looping demo — a pointer moving, clicking and typing — not stills.
   logo strip's review and Printful roles, the comparison's shop row, the FAQ's
   shop and Shorts words, and the changelog's Jobs & revenue and Video Studio
   releases (`Release.feature`) appear only where their switch is on. **Coming
-  soon** gained four small cards: Reviews, Jobs & revenue, Online shop,
-  Managed services.
+  soon** has three small cards: Reviews, Jobs & revenue, Online shop (the
+  Managed services one was taken off on 2026-12-25, owner).
 
 ## The closing demonstration — AutopilotDemo
 

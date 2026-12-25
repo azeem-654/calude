@@ -8,6 +8,7 @@
  * can link to one. The words are in legalText.ts.
  */
 import { AFFILIATE_TERMS, COOKIES, DELETE_ACCOUNT, DELETE_ACCOUNT_UPDATED, GROWTH_TERMS, GROWTH_TERMS_UPDATED, LEGAL_UPDATED, PRIVACY, PRIVACY_CONTACT, REFUNDS, REFUNDS_UPDATED, TERMS, type LegalSection } from './legalText';
+import { serviceShown } from './siteFeatures';
 import { usePageTitle } from '../../services/pageTitle';
 
 const INK = '#17191c';
@@ -26,7 +27,9 @@ const DOCS = {
 } satisfies Record<string, { title: string; sections: LegalSection[]; updated: string }>;
 
 export default function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
-  const { title, sections, updated } = DOCS[doc];
+  const { title, sections: all, updated } = DOCS[doc];
+  /* Words about a service this host does not offer stay off it (siteFeatures.ts). */
+  const sections = (all as LegalSection[]).filter(s => !s.service || serviceShown(s.service));
   usePageTitle(`${title} — Protected Central`);
 
   return (

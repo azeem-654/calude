@@ -41,7 +41,8 @@ export const REFUND_WINDOW_DAYS = 14;
 export const PRIVACY_CONTACT = 'privacy@protectedcentral.com';
 
 /** `steps`: the list is steps in order, drawn numbered (the delete-account steps, live test 2026-12-14). */
-export interface LegalSection { id: string; title: string; body: string[]; list?: string[]; steps?: boolean }
+/** `service`: shown only on a host that offers that managed service (siteFeatures.ts). */
+export interface LegalSection { id: string; title: string; body: string[]; list?: string[]; steps?: boolean; service?: IndustrySlug }
 
 export const PRIVACY: LegalSection[] = [
   {
@@ -276,6 +277,7 @@ export const AFFILIATE_TERMS: LegalSection[] = [
  * the fee engine (lib/leadRevenue.ts) also reads. Not legal advice:
  * docs/OWNER-CHECKLIST.md item 33 asks for a lawyer's review before selling.
  */
+import type { IndustrySlug } from '../../../worker/src/lib/industryPages';
 import { GROWTH_TERMS_PATH, TRADE_GROWTH_OFFER as G, dollars, percent } from '../../../worker/src/lib/offers';
 
 export const GROWTH_TERMS_UPDATED = '26 October 2026';
@@ -436,7 +438,7 @@ export const REFUNDS: LegalSection[] = [
     ],
   },
   {
-    id: 'services', title: 'Done-for-you services',
+    id: 'services', title: 'Done-for-you services', service: 'hvac',
     body: [
       'The Growth service has its own terms: its setup fee is not refundable once setup work has started, and its fees follow the Growth Service Terms (/growth-service-terms).',
     ],

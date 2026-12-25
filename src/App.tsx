@@ -1,4 +1,5 @@
 import { featureReady } from './services/features';
+import { serviceShown } from './components/Site/siteFeatures';
 import { canJoinAffiliate } from './services/nativeApp';
 import Incubated from './components/shared/Incubated';
 import { useState, useEffect, lazy, Suspense, type ComponentType } from 'react';
@@ -277,7 +278,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
   const isEditor = location.pathname.startsWith('/social-creator/editor');
 
   /* The Trust Center is public on every host, signed in or not. */
-  if (['/security', '/changelog', '/privacy', '/delete-account', '/refund-policy', '/cookie-policy', '/terms-of-service', '/affiliate-terms', '/growth-service-terms', '/pricing', '/appsumo'].includes(location.pathname)) {
+  if (['/security', '/changelog', '/privacy', '/delete-account', '/refund-policy', '/cookie-policy', '/terms-of-service', '/affiliate-terms', ...(serviceShown('hvac') ? ['/growth-service-terms'] : []), '/pricing', '/appsumo'].includes(location.pathname)) {
     return (
       <Routes>
         <Route path="/pricing" element={<PricingPage />} />
@@ -292,7 +293,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
         <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
         <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
         <Route path="/affiliate-terms" element={<LegalPage doc="affiliate" />} />
-        <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />
+        {serviceShown('hvac') && <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />}
       </Routes>
     );
   }
@@ -450,7 +451,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
           <Route path="/affiliate-terms" element={<LegalPage doc="affiliate" />} />
-        <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />
+        {serviceShown('hvac') && <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />}
           {/*
            * Every other Routes block in this file has a catch-all; this one did
            * not, and the result was a screen that looked broken rather than
@@ -884,7 +885,7 @@ function AppTrees() {
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
           <Route path="/affiliate-terms" element={<LegalPage doc="affiliate" />} />
-        <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />
+        {serviceShown('hvac') && <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />}
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/appsumo" element={<AppSumoPage />} />
           {/* The home page for the site's own addresses; anything else says it
@@ -938,7 +939,7 @@ function AppTrees() {
           <Route path="/cookie-policy" element={<LegalPage doc="cookies" />} />
           <Route path="/terms-of-service" element={<LegalPage doc="terms" />} />
           <Route path="/affiliate-terms" element={<LegalPage doc="affiliate" />} />
-        <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />
+        {serviceShown('hvac') && <Route path="/growth-service-terms" element={<LegalPage doc="growth" />} />}
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/appsumo" element={<AppSumoPage />} />
           <Route path="/login" element={<LoginScreen onAuthed={signedIn} intent="signin" />} />
