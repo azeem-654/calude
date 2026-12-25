@@ -3,8 +3,9 @@
 ## The worldwide business index — asked before every other directory
 
 Since 2026-12-25 a `source: 'free'` search (customers' and the daily finders')
-asks **our own index** first: Overture Maps' open Places data (about 99M
-businesses, licences allow commercial use and storage), packed into files in R2.
+asks **our own index** first: Overture Maps' open Places data (99M records;
+67.4M kept in the first load, 23.2M with an email address; licences allow
+commercial use and storage), packed into files in R2. A load takes ~30 minutes.
 `worker/src/lib/placesIndex.ts` searches it; `scripts/places/build.py` builds
 it (the file formats are at its top: change both sides together).
 

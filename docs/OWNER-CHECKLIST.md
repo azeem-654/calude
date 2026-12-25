@@ -1274,7 +1274,7 @@ hours, plus whenever somebody presses Refresh.
 
 Testing loads itself. **Live needs one press after you promote:** GitHub →
 Actions → **Business index** → Run workflow → target **live**, countries blank.
-It takes a couple of hours and is free (public repository). Until then live
+It takes about half an hour and is free (public repository). Until then live
 searches use the older directories, as today. After that it refreshes itself
 every month. Storage is under 15 GB, well under $1 a month.
 

@@ -6,7 +6,7 @@
  *
  * Every other free directory is asked live, one town at a time, inside
  * somebody else's daily allowance, and none has a category for a plumber.
- * This is about 80 million businesses that can be reached, held by us: a
+ * This is about 67 million businesses that can be reached, held by us: a
  * search is a few range reads of a few kilobytes, with no per-search fee and
  * no quota, and the ones that publish an email address come first.
  *
