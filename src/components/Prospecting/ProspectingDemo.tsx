@@ -56,7 +56,7 @@ const STEPS: FilmStep[] = [
     ],
   },
   {
-    title: 'It searches live',
+    title: 'It finds and checks them',
     caption: 'It searches all businesses that match, reads each one’s website for the address it publishes, and checks every address.',
     crumb: 'AI Prospecting · Results',
     rail: 'prospecting',

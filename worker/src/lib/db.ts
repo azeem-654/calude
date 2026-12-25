@@ -16,6 +16,13 @@ export interface Env {
    * deploy could not create it; the directory then says so.
    */
   LEADS?: D1Database;
+  /**
+   * The worldwide business index (lib/placesIndex.ts): open data packed into
+   * files by scripts/places/build.py. Absent when the deploy could not bind
+   * it, and empty until the places-index workflow has run; either way the
+   * older directories answer.
+   */
+  PLACES?: R2Bucket;
   ASSETS: Fetcher;
   /**
    * AI Video Studio (docs/VIDEO-STUDIO.md). VIDEO is the bucket for source

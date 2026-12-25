@@ -309,7 +309,7 @@ function LeadRowView({ r, s, i, showAll, cols, onRow }: {
         <td className="pp-cell aip-found">
           <span className="pp-label">Found</span>
           {p.foundAt ? (
-            <span className="aip-fresh" title={`Found live at its source on ${whenOf(p.foundAt)}${c?.checkedAt ? `; website read ${whenOf(c.checkedAt)}` : ''}`}>
+            <span className="aip-fresh" title={`Found on ${whenOf(p.foundAt)}${c?.checkedAt ? `; website read ${whenOf(c.checkedAt)}` : ''}`}>
               <span className="aip-live-dot" aria-hidden="true" /> {timeOf(p.foundAt)}
               {c?.live === true && <small className="aip-site-up">site up {timeOf(c.checkedAt)}</small>}
               {c?.live === false && <small className="aip-site-down">site did not answer</small>}

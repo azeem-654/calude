@@ -37,6 +37,7 @@ import { trialForWorkspace } from '../lib/trial';
 import { REGISTER_ATTRIBUTION, installRegisterKey, markRegisterKey, searchRegister } from '../lib/companiesHouse';
 import { rateLimit } from '../lib/rateLimit';
 import { sourceRefusal } from '../lib/sourcePolicyStore';
+import { PLACES_ATTRIBUTION, PLACES_TOKEN, searchPlaces } from '../lib/placesIndex';
 import { GEOAPIFY_ATTRIBUTION, installGeoKey, markGeoKey, searchGeoapify } from '../lib/geoapify';
 import {
   KEY_FAULT, NO_KEY_PROSPECTS, PAGE_TOKEN_RE, markInstallKey, meterPlaces, placesBudget, placesKeyFor, searchBusinesses,
@@ -159,6 +160,19 @@ export async function handleProspects(req: Request, env: Env): Promise<Response>
       for (const b of [{ what: 'free-prospects-hour', max: 40, windowSeconds: 3600 }, { what: 'free-prospects-day', max: 200, windowSeconds: 86_400 }]) {
         const v = await rateLimit(env, { ...b, who: accountId });
         if (!v.allowed) return fail(`That is a lot of searches — try again in ${Math.max(1, Math.ceil(v.retryAfter / 60))} minutes.`, 429, { code: 'rate_limited' });
+      }
+      /* Our own index first: the whole world, no quota, the ones with an email
+         address at the top. A trade or place it does not know, or a country
+         not loaded yet, goes on to the directories below as before. A page
+         token says which of them the search began in, so "more" stays there. */
+      const token = String(d.pageToken ?? '');
+      if (!token || PLACES_TOKEN.test(token)) {
+        const r = await searchPlaces(env, trade, place, token);
+        if (r.ok && (r.prospects.length || token)) {
+          return json({ success: true, source: 'free', prospects: r.prospects, cached: false, nextPageToken: r.next, attribution: PLACES_ATTRIBUTION, fetchedAt, asOf: r.asOf, where: r.where });
+        }
+        /* Another directory cannot read this token; starting it again would show page one twice. */
+        if (token) return fail('The next page could not be read. Try again in a minute.');
       }
       const geo = await installGeoKey(env);
       if (geo) {

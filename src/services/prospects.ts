@@ -45,6 +45,8 @@ export interface Prospect {
   category: string;
   lat: number;
   lon: number;
+  /** Two-letter country, when the source says. */
+  country?: string;
   rating?: number | null;
   ratingCount?: number | null;
   mapsUrl?: string;
@@ -169,7 +171,15 @@ export interface SearchResult {
   field: string;
   /** What the server changed about the question, in its words — a whole state searched at its largest town. */
   note?: string;
+  /** The day the business details were published (`2026-12-16`), when they come from our own index. */
+  asOf?: string;
+  /** The place it searched, in full: "Kent" is in England and in Washington state. */
+  where?: string;
 }
+
+/** `2026-12-16` → "16 Dec 2026". A date with no time, so read as UTC or it slips a day in the Americas. */
+export const dayOf = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export async function searchProspects(
   q: { source: ProspectSource | 'auto'; trade?: string; place?: string; query?: string; pageToken?: string; fresh?: boolean },
@@ -188,6 +198,8 @@ export async function searchProspects(
     code: String(d.code ?? ''),
     field: String(d.field ?? ''),
     note: String(d.note ?? ''),
+    asOf: /^\d{4}-\d\d-\d\d$/.test(String(d.asOf ?? '')) ? String(d.asOf) : '',
+    where: String(d.where ?? ''),
   };
 }
 

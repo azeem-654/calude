@@ -33,6 +33,10 @@ export function sourceLabel(answered: ProspectSource | ''): string {
         : 'OpenStreetMap';
 }
 
+/** A row from our own index says so itself: one screen can hold rows of two directories. */
+const OPEN_DATA = 'Business directory (Overture Maps)';
+const fromIndex = (p: Prospect) => p.ref.startsWith('overture:');
+
 /**
  * The address a prospect will be imported with: published on the map, on its
  * own site, or by a named person Hunter saw published — the first of those a
@@ -100,7 +104,7 @@ export function prospectRows(
       /* The stamp says what made the row, so a list full of found businesses
          can still be told apart from people who asked to hear from you — which
          is the distinction the sending rules turn on. */
-      source: `${p.library ? LICENSED : from} · ${what}`,
+      source: `${p.library ? LICENSED : fromIndex(p) ? OPEN_DATA : from} · ${what}`,
       createdAt: now,
       lastActivity: now,
       value: 0,

@@ -1,0 +1,76 @@
+name: Business index
+
+# Builds the worldwide business index (scripts/places/build.py) from Overture
+# Maps' latest monthly release and uploads it to R2. Nothing here touches a
+# database or a customer's data.
+#
+#   Run workflow     load testing or live, all countries or some
+#   scripts/places/LOAD changed on staging   loads testing
+#   monthly          refreshes whichever of the two is already loaded
+#                    (build.py --if-newer); a site never loaded is left alone
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which site's index to load
+        type: choice
+        options: [testing, live]
+        default: testing
+      countries:
+        description: Country codes, comma separated (blank for every country)
+        default: ''
+  push:
+    branches: [staging]
+    paths: [scripts/places/LOAD]
+  schedule:
+    - cron: '17 3 24 * *'
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["testing","live"]' || github.event_name == 'push' && '["testing"]' || format('["{0}"]', inputs.target)) }}
+    # One load at a time per site: two would delete each other's files.
+    concurrency:
+      group: places-index-${{ matrix.target }}
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: ${{ matrix.target == 'live' && 'crmpro-places' || 'crmpro-staging-places' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -q duckdb==2.0.1 pyarrow==27.0.0 shapely==2.2.0 numpy==2.5.5 requests==2.34.2
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Make the bucket if it is not there
+        if: github.event_name != 'schedule'
+        run: npx --yes wrangler@4 r2 bucket create "$BUCKET" || echo "It is already there."
+
+      - name: Build and upload
+        env:
+          COUNTRIES: ${{ inputs.countries }}
+        run: |
+          python scripts/places/build.py --out "$RUNNER_TEMP/index" --bucket "$BUCKET" --countries "$COUNTRIES" \
+            ${{ github.event_name == 'schedule' && '--if-newer' || '' }}
+          python -c "
+          import json, os
+          c = json.load(open(os.environ['RUNNER_TEMP'] + '/index/current.json'))
+          t = sorted(c['countries'].items(), key=lambda x: -x[1]['rows'])
+          print(f\"Release {c['release']}: {len(t)} countries, {sum(v['rows'] for _, v in t):,} businesses\n\n| Country | Businesses | With an email |\n|---|---|---|\")
+          for k, v in t[:40]: print(f\"| {k} | {v['rows']:,} | {v['emails']:,} |\")
+          " >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Nothing was built." >> "$GITHUB_STEP_SUMMARY"

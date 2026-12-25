@@ -111,7 +111,7 @@ export default function FirstLeads({ trades, places, perDay, onCorrect, onAdd }:
     const sorted = [...r.prospects].sort((a, b) => Number(!!b.website || !!b.email) - Number(!!a.website || !!a.email));
     const first = sorted.slice(0, SHOW);
     setRows(first); setTotal(r.prospects.length); setNote(r.note ?? '');
-    mark('search', { state: 'done', detail: r.prospects.length ? `${r.prospects.length} found live${r.prospects.length > SHOW ? ` — the first ${SHOW} below` : ''}` : 'Nothing listed for that just now' });
+    mark('search', { state: 'done', detail: r.prospects.length ? `${r.prospects.length} found${r.prospects.length > SHOW ? ` — the first ${SHOW} below` : ''}` : 'Nothing listed for that just now' });
     if (!first.length) { mark('read', { state: 'todo' }); mark('check', { state: 'todo' }); return; }
 
     mark('read', { state: 'now' });
@@ -163,7 +163,7 @@ export default function FirstLeads({ trades, places, perDay, onCorrect, onAdd }:
         <span className="np-eyebrow" style={{ color: '#5b46e5' }}><Sparkles size={13} /> YOUR AI AUTOPILOT HAS STARTED</span>
         <h2 className="wz-title" style={{ marginTop: 4 }}>Your first <span className="wz-accent">leads</span></h2>
         <p style={{ margin: '8px 0 0', fontSize: 14.5, color: '#6b7280', lineHeight: 1.55 }}>
-          Found live, right now — the same search it will run every day, adding up to {perDay || '20'} new prospects a day.
+          Found just now, by the same search it will run every day, adding up to {perDay || '20'} new prospects a day.
           Check they are the kind of business you want before going on.
         </p>
       </div>

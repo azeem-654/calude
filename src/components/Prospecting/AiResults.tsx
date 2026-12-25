@@ -20,6 +20,7 @@ import {
   AlertTriangle, BadgeCheck, Building2, CheckCircle2, Clock, Globe, Lightbulb, Loader, Mail, MapPin, Phone,
   ShieldCheck, Sparkles, Target, TrendingUp, Users,
 } from 'lucide-react';
+import { dayOf } from '../../services/prospects';
 import type { ProspectSearch, Step } from './useProspectSearch';
 import type { LeadRow } from './AiParts';
 
@@ -115,12 +116,12 @@ export function ProgressCard({ s, sources }: { s: ProspectSearch; sources: strin
         <b>{pct}%</b>
       </div>
       <div className="aip-progress-what">
-        <b>{running ? `Searching for ${what}…` : s.error ? `The search for ${what} stopped` : `Searched live for ${what}`}</b>
+        <b>{running ? `Searching for ${what}…` : s.error ? `The search for ${what} stopped` : `Searched for ${what}`}</b>
         <span>
           <Clock size={11} /> {running
             ? `Started ${clock(s.startedAt)} · ${secs}s so far`
             : s.restoredAt ? `Saved search · found ${stamp(s.fetchedAt || s.restoredAt)}`
-              : s.fetchedAt ? `Fetched live at ${stamp(s.fetchedAt)}` : ''}
+              : s.fetchedAt ? `Found at ${stamp(s.fetchedAt)}${s.asOf ? ` · business details as of ${dayOf(s.asOf)}` : ''}` : ''}
         </span>
       </div>
       <ol className="aip-timeline">
@@ -163,7 +164,7 @@ export function KpiRow({ s, rows }: { s: ProspectSearch; rows: LeadRow[] }) {
   const delta = s.prevCount !== null && s.prevCount !== undefined ? all.length - s.prevCount : null;
   const cards = [
     { Icon: Building2, tone: 'violet', n: all.length, label: 'Businesses found',
-      sub: delta === null ? `Fetched live ${clock(s.fetchedAt)}` : delta === 0 ? 'Same as last time' : `${delta > 0 ? '+' : ''}${delta} vs last time`, up: (delta ?? 0) > 0 },
+      sub: delta === null ? `Found at ${clock(s.fetchedAt)}` : delta === 0 ? 'Same as last time' : `${delta > 0 ? '+' : ''}${delta} vs last time`, up: (delta ?? 0) > 0 },
     { Icon: Mail, tone: 'green', n: emails, label: 'Email addresses',
       sub: verified ? `${verified} verified mailbox${verified === 1 ? '' : 'es'}` : checked ? `${pct(takes, checked)} take mail` : 'Not checked yet' },
     { Icon: Phone, tone: 'blue', n: phones, label: 'Phone numbers', sub: `${pct(phones, all.length)} of results` },

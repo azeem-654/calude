@@ -111,7 +111,7 @@ export const AGENT_SOURCES: Record<string, AgentSource> = {
      does not offer it for writing posts (see `editorChoices`). */
   directory: {
     label: 'Business directories',
-    hint: 'Searched live every day for the kinds of business and the places this business workspace prospects in — set on its Prospects tab.',
+    hint: 'Searched every day for the kinds of business and the places this business workspace prospects in — set on its Prospects tab.',
     needsUrl: false,
     finderOnly: true,
   },
@@ -625,7 +625,7 @@ export function previewStep(node: WorkflowNode, contact = SAMPLE_CONTACT): StepP
         headline: `Finds up to ${Number(c('perDay')) || 20} new prospects a day: ${c('trades') || 'the kinds of business set'} in ${c('places') || 'the places set'}.`,
         blocked: '',
         notes: [
-          'It searches live, reads each business\'s website for the address it publishes, checks it, and adds the new ones to this business workspace\'s audience. It sends nothing.',
+          'It searches, reads each business\'s website for the address it publishes, checks it, and adds the new ones to this business workspace\'s audience. It sends nothing.',
           'Your outreach is proposed to them in batches of 20, and each batch waits for your approval.',
           'Change what it looks for, and where, on the business workspace\'s Prospects tab.',
         ],

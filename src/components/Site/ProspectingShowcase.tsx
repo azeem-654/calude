@@ -112,7 +112,7 @@ function TradeRow({ items, reverse }: { items: Trade[]; reverse?: boolean }) {
 /* What a search says as it runs — beside the screens on a wide window. */
 /* No counts: a number floating beside the screens reads as somebody's result. */
 const CHIPS = [
-  { icon: Search, title: 'Found live', sub: 'For example, realtors in Richmond, Virginia' },
+  { icon: Search, title: 'Found', sub: 'For example, realtors in Richmond, Virginia' },
   { icon: Globe, title: 'Websites read', sub: 'The address each one publishes' },
   { icon: ShieldCheck, title: 'Addresses checked', sub: 'Format, domain and mail server, before you send' },
   { icon: CalendarClock, title: 'New leads every day', sub: 'As many as you choose, into an AI Autopilot business workspace' },
@@ -130,7 +130,7 @@ export default function ProspectingShowcase() {
       eyebrow="AI Prospecting"
       title={<>Say who to sell to. <em>Get leads you can reach — every day.</em></>}
       body={<>One sentence finds the businesses, reads the email address each one publishes on its own website, and
-        checks it before you send. <b>Every lead is found live, the moment you ask</b> — and stamped with when.</>}
+        checks it before you send. <b>Every lead is checked the moment you ask</b> and stamped with when.</>}
       label="AI Prospecting"
       clips={[CLIPS.prospecting]}
       features={PROSPECTING}

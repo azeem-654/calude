@@ -50,7 +50,7 @@ export const CLIPS = {
     'Inside a business workspace: its workflows drawn as they run, each step tried with a dry run, and a new workflow written from a sentence, then switched on.',
     'AI Autopilot, Vine Street Kitchen’s business workspace: its goal, revenue and work at a glance; a workflow’s canvas with every fork labelled Yes or No; steps opened one by one and tried against a sample contact; the workflow opened for editing; then Edit with AI writes a catering-quote workflow from one sentence, it arrives switched off, and is switched on'),
   prospecting: C('clip-prospecting', 'AI Prospecting',
-    'One sentence: it searches live, reads the websites, checks every address — then runs the search every day for a business workspace.',
+    'One sentence: it finds the businesses, reads the websites, checks every address — then runs the search every day for a business workspace.',
     'AI Prospecting: dentists in Richmond, Virginia typed and searched, the stages running, the step-by-step log and totals, the results filtered to addresses that take mail, then the search connected to the Parkway Dental business workspace in five steps — every day, what counts as a lead, the checks, where prospects go — and shown connected'),
   contacts: C('clip-contacts', 'Contacts',
     'Lists for every business workspace, smart filters, checked addresses, contacts sent to AI Autopilot and new prospects found without leaving Contacts.',

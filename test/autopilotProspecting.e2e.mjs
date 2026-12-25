@@ -336,7 +336,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
       await np.getByText('Leeds Dental 1', { exact: true }).waitFor({ timeout: 15_000 }).catch(() => {});
       if (await np.getByRole('region', { name: 'Who it would find today' }).count()) {
         const t = await np.getByRole('region', { name: 'Who it would find today' }).innerText();
-        sawSample = sawSample || (/found live at/.test(t) && /Leeds Dental 1/.test(t));
+        sawSample = sawSample || (/found at/.test(t) && /Leeds Dental 1/.test(t));
       }
     }
     const typeIt = np.getByRole('button', { name: /Type it in/ });
@@ -364,7 +364,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
   await finder.getByRole('region', { name: 'Who it would find today' }).getByText('Leeds Dental 1', { exact: true }).waitFor({ timeout: 15_000 }).catch(() => {});
   const ft = (await finder.count()) ? await finder.innerText() : '';
   ok('the blueprint shows who it finds every day, from the sentence', sawTrades || (/dentists/.test(ft) && /Leeds/.test(ft)), ft.slice(0, 400));
-  ok('…and a live sample of who it would find today', sawSample || (/found live at/.test(ft) && /Leeds Dental 1/.test(ft)), ft.slice(0, 600));
+  ok('…and a live sample of who it would find today', sawSample || (/found at/.test(ft) && /Leeds Dental 1/.test(ft)), ft.slice(0, 600));
   const bp = await np.innerText();
   ok('the blueprint has the daily finder and the opt-in texting workflow', /Find new prospects daily/.test(bp) && /Text the prospects who opt in/.test(bp), bp.slice(0, 1200));
   /* Our booking page, when the project uses it: a preview and the basics, right here. */

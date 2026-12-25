@@ -195,6 +195,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # The worldwide business index (docs/claude/prospecting.md): the bucket
+      # is made the first time; places-index.yml fills it. Never fails the
+      # deploy: unbound, prospect search uses the older directories.
+      - name: Bind the business index bucket
+        run: node scripts/places-bucket.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       # AI Video Studio: the R2 bucket (made the first time), the FFmpeg
       # engine (a Cloudflare Container, rebuilt only when media/ changed) and
       # Workers AI. Never fails the deploy — anything it cannot set up is

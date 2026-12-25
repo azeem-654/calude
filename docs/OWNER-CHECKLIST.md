@@ -1270,6 +1270,17 @@ hours, plus whenever somebody presses Refresh.
 6. Once approved: Reviews → Settings → Review Sources → **Connect Google
    Business Profile** → choose the location. Tick this item off here.
 
+### The worldwide business index on live — added 2026-12-25
+
+Testing loads itself. **Live needs one press after you promote:** GitHub →
+Actions → **Business index** → Run workflow → target **live**, countries blank.
+It takes a couple of hours and is free (public repository). Until then live
+searches use the older directories, as today. After that it refreshes itself
+every month. Storage is under 15 GB, well under $1 a month.
+
+- [ ] Run it once for live after the promotion.
+- [ ] Ask a lawyer about emailing businesses outside the US before selling it as worldwide.
+
 ### 29. AI Video Studio — added 2026-10-09
 
 Long recordings in; a cleaned long video, Shorts, captions, PNG thumbnails and

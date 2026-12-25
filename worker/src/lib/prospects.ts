@@ -65,6 +65,8 @@ export interface Prospect {
   category: string;
   lat: number;
   lon: number;
+  /** Two-letter country, when the source says: whose rules a cold email follows (src/services/emailRules.ts). */
+  country?: string;
   /** From the company register (lib/companiesHouse.ts): the company's number, its page, and its directors. */
   companyNumber?: string;
   registerUrl?: string;

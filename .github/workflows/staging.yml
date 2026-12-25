@@ -103,6 +103,10 @@ jobs:
           npm run test:register
           npm run test:finder
 
+      # The business index: file formats, trades, places, paging, removals.
+      - name: Test the worldwide business index
+        run: npm run test:places
+
       - name: Test the domain search
         run: npm run test:domains
 
@@ -268,6 +272,15 @@ jobs:
       # the deploy — without it the directory says it has no database.
       - name: Bind the lead directory database
         run: node scripts/leads-db.mjs staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The worldwide business index (docs/claude/prospecting.md): the bucket
+      # is made the first time; places-index.yml fills it. Never fails the
+      # deploy: unbound, prospect search uses the older directories.
+      - name: Bind the business index bucket
+        run: node scripts/places-bucket.mjs staging
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

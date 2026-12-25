@@ -52,6 +52,7 @@ test-results/
 .wrangler-appsumo/
 .wrangler-audit/
 .wrangler-autoprospects/
+.wrangler-places/
 .wrangler-leaddir/
 .wrangler-sources/
 .wrangler-isolation/
@@ -83,3 +84,4 @@ graphify-out/
 .claude/settings.local.json
 .wrangler-dz/
 .wrangler-rec/
+worker/test/fixtures/places/rows.json

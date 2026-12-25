@@ -1,0 +1,17 @@
+{
+ "release": "2026-01-01.0",
+ "prefix": "v/2026-01-01.0/",
+ "built": "2026-01-01T00:00:00Z",
+ "countries": {
+  "US": {
+   "rows": 130,
+   "emails": 37,
+   "websites": 90
+  },
+  "GB": {
+   "rows": 225,
+   "emails": 180,
+   "websites": 40
+  }
+ }
+}

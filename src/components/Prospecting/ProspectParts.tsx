@@ -19,6 +19,7 @@ import {
 import type { Prospect } from '../../services/prospects';
 import type { SavedSearch } from '../../services/prospectImport';
 import { loadLists } from '../../services/contactLists';
+import { coldEmailNote } from '../../services/emailRules';
 import type { ListChoice, ProspectSearch } from './useProspectSearch';
 import './prospecting.css';
 
@@ -292,7 +293,7 @@ export function Attribution({ s }: { s: ProspectSearch }) {
   if (!s.attribution || !s.results?.length) return null;
   return (
     <p style={{ margin: 0, fontSize: 10, color: 'var(--pp-faint, #9aa1ad)', textAlign: 'center' }}>
-      {s.answered === 'google' || s.answered === 'register' ? s.attribution : `${s.attribution} · ODbL`}
+      {s.answered === 'google' || s.answered === 'register' || /ODbL/.test(s.attribution) ? s.attribution : `${s.attribution} · ODbL`}
     </p>
   );
 }
@@ -304,10 +305,17 @@ export function Attribution({ s }: { s: ProspectSearch }) {
  * workflow, a project or a campaign — so no door into Contacts words the rule
  * differently, and none skips it.
  */
-export function RuleConfirm({ confirmed, onChange }: { confirmed: boolean; onChange: (on: boolean) => void }) {
-  return (
-    /* Not a disclaimer to click past. It is the rule, and it is the
-       customer's judgement to make rather than ours to imply. */
+export function RuleConfirm({ confirmed, onChange, countries = [] }: {
+  confirmed: boolean;
+  onChange: (on: boolean) => void;
+  /** Where the ticked businesses are: their country's rule on cold email is said above the box. */
+  countries?: (string | undefined)[];
+}) {
+  const note = coldEmailNote(countries);
+  return (<>
+    {note && <Notice text={note} />}
+    {/* Not a disclaimer to click past. It is the rule, and it is the
+       customer's judgement to make rather than ours to imply. */}
     <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', cursor: 'pointer', background: 'var(--pp-soft, #f4f7fb)', borderRadius: 11, padding: '11px 12px' }}>
       <input type="checkbox" checked={confirmed} onChange={e => onChange(e.target.checked)}
         style={{ marginTop: 2, accentColor: ACCENT, cursor: 'pointer', flexShrink: 0 }} />
@@ -317,7 +325,7 @@ export function RuleConfirm({ confirmed, onChange }: { confirmed: boolean; onCha
         asks me to stop. (Clause 3 of the acceptable use policy.)
       </span>
     </label>
-  );
+  </>);
 }
 
 /**
@@ -402,7 +410,7 @@ export function ImportPanel({ s, initial, suggested, onDone, listsVersion = 0 }:
         </label>
       </div>
 
-      <RuleConfirm confirmed={confirmed} onChange={setConfirmed} />
+      <RuleConfirm confirmed={confirmed} onChange={setConfirmed} countries={s.chosen.map(p => p.country)} />
 
       {err && <Notice text={err.text} />}
 

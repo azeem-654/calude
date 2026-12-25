@@ -100,7 +100,7 @@ export default function FinderLive({ projectId, finderId, perDay, trades, places
             {busy ? 'Finding your first prospects now' : added ? `${added} prospect${added === 1 ? '' : 's'} added to this business workspace` : 'Your business workspace is finding its own prospects'}
           </b>
           <span style={{ display: 'block', fontSize: 13, color: '#6b7280', lineHeight: 1.55, marginTop: 2 }}>
-            {trades.join(', ')}{where ? ` in ${where}` : ''} — searched live, each website read for the address it publishes, every address checked.
+            {trades.join(', ')}{where ? ` in ${where}` : ''} — each website read for the address it publishes, every address checked.
           </span>
         </div>
         {/* "Found" only once a search has run here — the build's own save may already have searched, and "0 found" beside 9 added reads as nonsense. */}

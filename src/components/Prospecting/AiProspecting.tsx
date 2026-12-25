@@ -1,6 +1,6 @@
 /**
  * AI Prospecting — say who you want to sell to in a sentence, and get a list
- * of businesses, found live, with addresses that have been checked.
+ * of businesses, with addresses that have been checked.
  *
  * ── Two screens ──
  *
@@ -388,8 +388,8 @@ export default function AiProspecting() {
   const shownSource = (s.searched?.source ?? s.source) as ProspectSource;
   const ShownIcon = SOURCE_ICON[shownSource] ?? SOURCE_ICON.free;
   const sourceTip: Record<ProspectSource, string> = {
-    free: 'Local businesses with phone and website — searched live, yours to keep',
-    osm: 'Local businesses with phone and website — searched live, yours to keep',
+    free: 'Local businesses with phone and website, yours to keep',
+    osm: 'Local businesses with phone and website, yours to keep',
     register: 'Active registered companies (UK), with their directors',
     google: 'The widest coverage, with star ratings and review counts',
   };
@@ -572,14 +572,14 @@ export default function AiProspecting() {
                 <section className="aip-hero-bar">
                   <span className="aip-hero-mark"><Sparkles size={20} /></span>
                   <span className="aip-hero-titles">
-                    <span className="aip-hero-name">AI Prospecting <span className="aip-live-badge"><span className="aip-live-dot" /> Live data</span></span>
-                    <span className="aip-hero-tag">Freshly searched contact details from several sources, checked as it goes.</span>
+                    <span className="aip-hero-name">AI Prospecting <span className="aip-live-badge"><span className="aip-live-dot" /> Checked live</span></span>
+                    <span className="aip-hero-tag">Contact details from several sources, checked as it goes.</span>
                   </span>
                   <span className="aip-bot">
                     <Robot working={working} />
                     <span className="aip-bot-say" aria-live="polite">
                       {working ? `${thinking || 'Working'}…`
-                        : results.length ? `I found ${results.length} live, read ${read.length} website${read.length === 1 ? '' : 's'} and checked ${checked} address${checked === 1 ? '' : 'es'}. Tick the ones you want.`
+                        : results.length ? `I found ${results.length}, read ${read.length} website${read.length === 1 ? '' : 's'} and checked ${checked} address${checked === 1 ? '' : 'es'}. Tick the ones you want.`
                           : s.error ? 'That search stopped — the reason is below.' : 'I\'ll find the businesses, search their websites and verify every contact for you.'}
                     </span>
                   </span>
@@ -629,7 +629,7 @@ export default function AiProspecting() {
                         <span className="aip-pill" aria-live="polite">{results.length} found{s.picked.size > 0 ? ` · ${s.picked.size} ticked` : ''}</span>
                         <span className="aip-muted">· {rows.filter(r => r.email).length} emails · {s.searched?.place} · {s.restoredAt
                           ? <>saved search, found {new Date(s.fetchedAt || s.restoredAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>
-                          : <><span className="aip-live-dot" aria-hidden="true" /> found live {clock(s.fetchedAt)}</>}</span>
+                          : <><span className="aip-live-dot" aria-hidden="true" /> found {clock(s.fetchedAt)}</>}</span>
                       </span>
                       {s.restoredAt && s.searched && (
                         <button type="button" className="aip-chip" disabled={working} onClick={() => void go(askSentence(s.searched!.trade, s.searched!.place, s.searched!.source), s.searched!.source)}

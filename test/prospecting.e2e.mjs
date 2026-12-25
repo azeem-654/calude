@@ -209,16 +209,16 @@ let listId = '';
   await h1.waitFor({ timeout: 8000 }).catch(() => {});
   ok('…and opens the page', await h1.isVisible(), (await page.innerText('body')).slice(0, 300));
   const empty = await page.innerText('body');
-  ok('the new-search screen says what to do, and that every lead is searched live', /Who do you want to sell to\?/.test(empty) && /None yet/.test(empty)
-    && /Every lead is freshly baked — searched live from the internet the moment you ask/.test(empty) && /every result carries the time it was found/.test(empty)
-    && /1\. Find/.test(empty) && /2\. Enrich/.test(empty) && /3\. Verify/.test(empty) && /Live business data/.test(empty), empty.slice(0, 1200));
+  ok('the new-search screen says what to do, and that every lead is checked when asked', /Who do you want to sell to\?/.test(empty) && /None yet/.test(empty)
+    && /Every lead is checked the moment you ask/.test(empty) && /every result carries the time it was found/.test(empty)
+    && /1\. Find/.test(empty) && /2\. Enrich/.test(empty) && /3\. Verify/.test(empty) && /Checked when you ask/.test(empty), empty.slice(0, 1200));
   ok('…in bold', await page.locator('.aip-live-promise strong').count() === 2);
   ok('one sentence box: no kind-of-business or town box, no source tabs',
     await page.locator('[data-field~="prospects.trade"]').count() === 1 && await page.locator('textarea[data-field~="prospects.place"]').count() === 1
     && await page.getByRole('group', { name: 'Where to search' }).count() === 0 && !/Registered companies|With ratings & reviews/.test(await page.locator('.aip-start').innerText()),
     await page.locator('[data-field~="prospects.trade"]').evaluateAll(els => els.map(e => e.tagName).join(',')));
   await page.getByRole('button', { name: 'How it works' }).click();
-  ok('"How it works" explains the steps, the sources and what it will not do', /It searches live/.test(await page.getByRole('dialog', { name: 'How AI Prospecting works' }).innerText()) && /Never LinkedIn/.test(await page.getByRole('dialog', { name: 'How AI Prospecting works' }).innerText()));
+  ok('"How it works" explains the steps, the sources and what it will not do', /It finds the businesses/.test(await page.getByRole('dialog', { name: 'How AI Prospecting works' }).innerText()) && /Never LinkedIn/.test(await page.getByRole('dialog', { name: 'How AI Prospecting works' }).innerText()));
   await page.getByRole('dialog', { name: 'How AI Prospecting works' }).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: /Need ideas\?/ }).click();
   await page.getByRole('dialog', { name: 'Search ideas' }).getByRole('button', { name: /restaurants/ }).first().click();

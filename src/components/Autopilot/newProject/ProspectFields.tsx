@@ -173,7 +173,7 @@ function LiveSample({ trade, place }: { trade: string; place: string }) {
           <>
             {state.note && <span style={{ fontSize: 12, color: '#4c39d1' }}>{state.note}</span>}
             <span style={{ fontSize: 12, color: '#6b7280' }}>
-              {state.total} found live at {time} — the first {state.rows.length} below. Every day it reads their websites for the address each publishes,
+              {state.total} found at {time} — the first {state.rows.length} below. Every day it reads their websites for the address each publishes,
               checks it, and adds the new ones to this business workspace.
             </span>
             <ul className="np-sample-list">

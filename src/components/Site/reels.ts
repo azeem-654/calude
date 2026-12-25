@@ -89,7 +89,7 @@ export const REELS: Record<string, ReelShot[]> = {
     },
     {
       file: 'hero-prospecting',
-      caption: 'AI Prospecting: "real estate agents in Richmond, Virginia" — found live, websites read, every address checked.',
+      caption: 'AI Prospecting: "real estate agents in Richmond, Virginia" — found, websites read, every address checked.',
       alt: 'AI Prospecting results for real estate agents in Richmond, Virginia, with checked email addresses on every row',
     },
     {
@@ -147,7 +147,7 @@ export const REELS: Record<string, ReelShot[]> = {
   prospecting: [
     {
       file: 'hero-prospecting',
-      caption: 'Realtors in Richmond, Virginia: found live, their own websites read, every address checked.',
+      caption: 'Realtors in Richmond, Virginia: found, their own websites read, every address checked.',
       alt: 'AI Prospecting results for real estate agents in Richmond, Virginia',
     },
     {
@@ -259,7 +259,7 @@ export const REELS: Record<string, ReelShot[]> = {
 const NOTES: Record<string, string[]> = {
   'hero-board': ['Each client gets a business workspace that runs on the server, every five minutes', 'Its workflows, what it has made and what it is set up to do', 'You approve what matters — the rest runs itself'],
   'hero-flow': ['A workflow emails, waits and checks for a reply', 'Replies become tasks; the quiet ones get a follow-up', 'Texts go only to people who said yes'],
-  'hero-prospecting': ['Type who you want and where', 'It searches live, reads each business\'s own website and finds its address', 'Every address is checked before it reaches your list'],
+  'hero-prospecting': ['Type who you want and where', 'It finds the businesses, reads each business\'s own website and finds its address', 'Every address is checked before it reaches your list'],
   'hero-daily': ['Set the trades, the towns and how many a day', 'The business workspace finds new businesses every day on its own', 'Only reachable prospects join the audience — then the outreach starts'],
   'hero-dashboard': ['Your day at a glance', 'Meetings, deals in motion and what AI Autopilot did', 'And what is waiting on you, ready to press'],
   'hero-pipeline': ['Every deal in its stage, for every client', 'Values weighted by stage, so the forecast is honest', 'Drag a deal forward the moment it moves'],

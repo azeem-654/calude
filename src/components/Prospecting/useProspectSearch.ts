@@ -8,10 +8,10 @@
  * imported" would drift the first time either changed — and the drift that
  * matters is the import stamp, which is what the sending rules read.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
-  findPeople, googleAvailability, lookupContacts, searchProspects, verifyEmails,
+  dayOf, findPeople, googleAvailability, lookupContacts, searchProspects, verifyEmails,
   type Contactable, type GoogleAvailability, type Prospect, type ProspectSource, type Verdict,
 } from '../../services/prospects';
 import type { Contact } from '../../types';
@@ -90,6 +90,10 @@ export function useProspectSearch(opts: { live?: boolean } = {}) {
   const [results, setResults] = useState<Prospect[] | null>(null);
   const [attribution, setAttribution] = useState('');
   const [cached, setCached] = useState(false);
+  /* The day the business details were published, when our own index answered. */
+  const [asOf, setAsOf] = useState('');
+  /* `ask` writes the step log in the same pass as the search, before the state above has drawn. */
+  const indexRef = useRef({ asOf: '', where: '' });
   const [nextPage, setNextPage] = useState('');
   /* What the shown results were searched for, so "More" and the source stamp
      on an import describe the search that produced them, not the boxes as
@@ -138,7 +142,7 @@ export function useProspectSearch(opts: { live?: boolean } = {}) {
 
   const clear = useCallback(() => {
     setError(''); setErrorCode(''); setErrorField(''); setResults(null); setNextPage(''); setPicked(new Set()); setFound({}); setMoreError('');
-    setChecks({}); setSteps([]); setProgress(null); setRestoredAt('');
+    setChecks({}); setSteps([]); setProgress(null); setRestoredAt(''); setAsOf(''); indexRef.current = { asOf: '', where: '' };
   }, []);
 
   /** Start a new search: nothing shown, nothing typed, the source kept. */
@@ -163,6 +167,7 @@ export function useProspectSearch(opts: { live?: boolean } = {}) {
     setAnswered(r.source);
     setAttribution(r.attribution);
     setCached(r.cached);
+    setAsOf(r.asOf ?? ''); indexRef.current = { asOf: r.asOf ?? '', where: r.where ?? '' };
     setNextPage(r.nextPageToken);
     setSearched(q);
     setHistory(recordSearch({ source: q.source, trade: q.trade, place: q.place, count: r.prospects.length }));
@@ -341,7 +346,7 @@ export function useProspectSearch(opts: { live?: boolean } = {}) {
     step('search', {
       label: fromLibrary ? `Searched ${isInstallOwner() ? 'your lead library' : 'our business contacts database'} for ${a.trade} in ${a.place}` : `Searched for ${a.trade} in ${a.place}`,
       detail: fromLibrary ? `${list.length} with an email address${libMore ? ' — more to load' : ''}`
-        : src === 'register' ? `${list.length} active compan${list.length === 1 ? 'y' : 'ies'}${named ? `, ${named} with their directors named` : ''}` : `${list.length} found`,
+        : src === 'register' ? `${list.length} active compan${list.length === 1 ? 'y' : 'ies'}${named ? `, ${named} with their directors named` : ''}` : `${list.length} found${indexRef.current.where ? ` in ${indexRef.current.where}` : ''}${indexRef.current.asOf ? ` · details as of ${dayOf(indexRef.current.asOf)}` : ''}`,
       state: 'done', badge: where, count: list.length,
     });
     if (!list.length) return { error: '', want: a.want };
@@ -519,7 +524,7 @@ export function useProspectSearch(opts: { live?: boolean } = {}) {
     reading, checking, progress, live, startedAt, fetchedAt, prevCount, restoredAt, restore,
     trade, setTrade, place, setPlace,
     busy, more, enriching, error, errorCode, errorField, sourceNote, moreError,
-    results, attribution, cached, nextPage, searched,
+    results, attribution, cached, asOf, nextPage, searched,
     picked, toggle, pickAll, chosen, found, emailFor,
     search, rerun, loadMore, enrich, importChosen,
     history,

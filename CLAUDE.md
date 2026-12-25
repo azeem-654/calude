@@ -61,7 +61,7 @@ Studio jobs and places phone calls that are due (`VIDEO_CRON`). A scheduled run 
 | Sending email, Platform services, AI phone calls (Twilio voice + Gemini Live, *Telephony*), incoming webhooks & the Google Sheets script (Settings → Webhooks & Sheets), support widget/live help, the Report a problem button and its fixes by Claude Code, the owner's support desk (customers online, direct messages, access with permission, read-only review, emails by plan, unread-reply reminders), phone apps | `docs/claude/platform.md` |
 | Reputation, the booking page, the owner's strategy call | `docs/claude/reputation-booking.md` |
 | Medical billing / RCM (claims, remittances, denials, A/R, prior auth, the practice portal, synthetic vs live patient data) | `docs/claude/rcm.md` |
-| Prospect search, AI Prospecting, Lead library, daily finders, connected searches, contact lists | `docs/claude/prospecting.md` |
+| Prospect search, the worldwide business index (R2, `placesIndex.ts`), AI Prospecting, Lead library, daily finders, connected searches, contact lists | `docs/claude/prospecting.md` |
 | Security, multi-tenancy, secrets, form refusals (`data-field`) | `docs/claude/security.md` |
 | Top bar, dashboard, industry snapshots (`/snapshots`, sign-up industry) | `docs/claude/app-ui.md` |
 | Public site, industry microsites, service pricing (`lib/offers.ts`), its funnel, logo strip | `docs/claude/site.md` |

@@ -46,7 +46,8 @@ function dropAi() {
   const ai = src.indexOf('"ai": { "binding": "AI" },', Math.max(0, from));
   if (ai >= 0) src = src.slice(0, src.lastIndexOf('\n', ai) + 1) + src.slice(src.indexOf('\n', ai) + 1);
 }
-const bucketLine = `"r2_buckets": [{ "binding": "VIDEO", "bucket_name": "${bucket}" }],`;
+/* Its own line inside r2_buckets, which also holds PLACES (scripts/places-bucket.mjs). */
+const bucketLine = `{ "binding": "VIDEO", "bucket_name": "${bucket}" },`;
 /* Staging's services list also holds LIVE_VAULT (lib/liveVault.ts), so there
    MEDIA is its own line inside the array and only that line is dropped. */
 const engineLine = staging

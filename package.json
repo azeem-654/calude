@@ -17,6 +17,8 @@
     "test:emailverify": "npx --yes tsx worker/test/emailVerify.test.mts",
     "test:aiprospecting": "npx --yes tsx test/aiProspecting.test.mts",
     "test:register": "npx --yes tsx worker/test/companiesHouse.test.mts",
+    "test:places": "npx --yes tsx worker/test/placesIndex.test.mts",
+    "test:placesindex": "node test/placesIndex.e2e.mjs",
     "test:finder": "npx --yes tsx worker/test/finderPlan.test.mts",
     "staging:setup": "node scripts/staging-setup.mjs",
     "staging:check": "node scripts/staging-check.mjs",

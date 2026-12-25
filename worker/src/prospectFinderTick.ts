@@ -45,6 +45,7 @@
 import { suppressedSet } from './lib/suppression';
 import { dataGet, dataUpdate, nowIso, type Env } from './lib/db';
 import { findContacts, searchProspects, type Prospect } from './lib/prospects';
+import { PLACES_TOKEN, searchPlaces } from './lib/placesIndex';
 import { creditsToday, installGeoKey, searchGeoapify } from './lib/geoapify';
 import { installRegisterKey, searchRegister } from './lib/companiesHouse';
 import { checkEmails } from './lib/emailVerify';
@@ -505,12 +506,20 @@ async function searchStep(env: Env, f: FinderRow, s: FinderState, job: Extract<J
       if (r.ok) { prospects = r.prospects; next = r.next; via = 'register'; } else error = r.error;
     }
   } else {
-    const geo = await installGeoKey(env);
+    /* Our own index first, as in routes/prospects.ts. A rotation paused half
+       way through another directory's pages finishes them there. */
+    const ours = PLACES_TOKEN.test(job.pageToken);
+    if (!job.pageToken || ours) {
+      const r = await searchPlaces(env, job.trade, job.place, job.pageToken);
+      if (r.ok && (r.prospects.length || ours)) { prospects = r.prospects; next = r.next; via = 'free'; }
+      else if (ours) error = 'the business index could not be read';
+    }
+    const geo = via || error ? null : await installGeoKey(env);
     if (geo && (await creditsToday(env)) < GEO_SHARE) {
       const r = await searchGeoapify(env, geo.key, job.trade, job.place, job.pageToken, true);
       if (r.ok) { prospects = r.prospects; next = r.next; via = 'free'; }
     }
-    if (!via) {
+    if (!via && !error) {
       /* Overpass matches OSM's tags, which are singular. One answer, no pages. */
       const word = job.trade.toLowerCase().split(/\s+/).map(w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
       const r = await searchProspects(env, word, job.place, true);

@@ -559,7 +559,7 @@ const Q: Record<string, Question> = {
   prospectTrades: {
     id: 'prospectTrades', group: 'contacts', type: 'text', need: 'required',
     prompt: 'What kinds of business should it find?',
-    help: 'Searched live every day. Add neighbouring kinds of business to widen the audience.',
+    help: 'Searched every day. Add neighbouring kinds of business to widen the audience.',
     placeholder: 'real estate agents, property managers',
     showIf: { id: 'contactSource', in: ['find'] },
   },
@@ -1274,7 +1274,7 @@ function outreachPart(a: Answers, opts: { page?: boolean } = {}): Partial<Contri
         { id: 'n1', type: 'ai', label: 'Find new prospects', config: { source: 'directory', produces: 'prospects', perDay: String(perDay), trades: trades.join(', '), places: places.join('; ') }, nextId: null },
       ],
       schedule: 'Every day, a few at a time',
-      agents: [{ name: 'Prospecting Agent', role: 'Searches live, reads websites, checks every address, adds the new ones' }],
+      agents: [{ name: 'Prospecting Agent', role: 'Searches, reads websites, checks every address, adds the new ones' }],
       output: { label: 'New prospects', route: '/autopilot' },
       sends: false, channel: 'contacts',
     });
@@ -1304,7 +1304,7 @@ function outreachPart(a: Answers, opts: { page?: boolean } = {}): Partial<Contri
     setup,
     outputs: [
       `A ${one(a.sequenceLength, '5')}-email sequence written from your offer`,
-      source === 'find' ? `Up to ${perDay} new prospects a day, found live and added to this business workspace's audience` : '',
+      source === 'find' ? `Up to ${perDay} new prospects a day, found and added to this business workspace's audience` : '',
       fromList ? 'The sequence sent to the people on the contact list you chose' : '',
       reply === 'draft' ? 'Drafted answers to replies' : '',
       booking !== 'none' ? 'Booked calls from interested people' : '',

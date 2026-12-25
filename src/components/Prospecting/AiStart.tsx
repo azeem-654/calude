@@ -26,7 +26,7 @@
  *
  * ── The promise in bold, and why it is true ──
  *
- * "Freshly searched, live" is the promise because it is the difference a
+ * "Checked the moment you ask" is the promise because it is the difference a
  * customer can feel: a bought list is a database of businesses somebody
  * scraped years ago, half of them closed. This page asks its sources at the
  * moment of the search (`live` in useProspectSearch — every cache skipped),
@@ -212,7 +212,7 @@ export function StartScreen({ s, text, setText, onGo, error, onExample, verifier
       <span className="aip-blob aip-blob-b" aria-hidden="true" />
       <h3 className="aip-hero">Who do you want to sell to?</h3>
       <p className="aip-hero-sub">
-        Say it in a sentence. AI Prospecting finds the businesses live, reads each one's website for the address it
+        Say it in a sentence. AI Prospecting finds the businesses, reads each one's website for the address it
         publishes, and checks every address.
       </p>
       <Composer s={s} text={text} setText={setText} onGo={onGo} error={error} variant="hero" />
@@ -242,16 +242,16 @@ export function StartScreen({ s, text, setText, onGo, error, onExample, verifier
         <div className="aip-live-promise" role="note">
           <span className="aip-live-dot" aria-hidden="true" />
           <span>
-            <strong>Every lead is freshly baked — searched live from the internet the moment you ask.</strong>{' '}
-            Not pulled from a database of leads that has sat for years with nobody knowing who is still trading: each website is
-            read and each address checked right then, and <strong>every result carries the time it was found.</strong>
+            <strong>Every lead is checked the moment you ask.</strong>{' '}
+            Businesses come from directories that are refreshed regularly. Then each website is read and each email address
+            checked right then, so you see who is still answering, and <strong>every result carries the time it was found.</strong>
           </span>
         </div>
         <div className="aip-steps3">
           <div className="aip-step3" data-tone="violet">
             <span className="aip-step3-icon"><Search size={16} /></span>
             <b>1. Find</b>
-            <span>Businesses by trade and town, searched live.</span>
+            <span>Businesses by trade and place, in almost every country.</span>
             <span className="aip-illu aip-illu-find" aria-hidden="true"><i /><i /><i /><MapPin size={13} /><MapPin size={10} /></span>
           </div>
           <div className="aip-step3" data-tone="orange">
@@ -268,7 +268,7 @@ export function StartScreen({ s, text, setText, onGo, error, onExample, verifier
           </div>
         </div>
         <div className="aip-trust">
-          <span><Zap size={16} /><b>Live business data</b><small>Searched when you ask, time-stamped</small></span>
+          <span><Zap size={16} /><b>Checked when you ask</b><small>Websites and addresses, time-stamped</small></span>
           <span><ShieldCheck size={16} /><b>Checked email addresses</b><small>Fewer bounces, a safer domain</small></span>
           <span><Users size={16} /><b>Ready to outreach</b><small>Contact lists, workflows, AI Autopilot, campaigns</small></span>
         </div>
@@ -289,7 +289,7 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
         </div>
         <ol className="aip-how-list">
           <li><b>You say who, in one sentence.</b> "Dentists in Leeds with a website" — the kind of business, the place, and anything to narrow it to ("with a website / an email / a phone"). What it understood is shown under your words before it searches.</li>
-          <li><b>It searches live.</b> All businesses by default; say "registered companies" for the company register with directors, or "with reviews" for businesses with ratings — where those are switched on. Asked at that moment, never a stored list.</li>
+          <li><b>It finds the businesses.</b> All businesses by default; say "registered companies" for the company register with directors, or "with reviews" for businesses with ratings — where those are switched on. Those with an email address come first.</li>
           <li><b>It reads their websites.</b> The address each business chose to publish, from its own pages, right then. Never a guessed firstname@ address.</li>
           <li><b>It checks every address.</b> Format, domain and mail server; with a verifier connected, whether the mailbox exists. Each result is tagged with the day it was checked — Contact verified (the mailbox answered), Contact checked (domain and mail server), Risky, Invalid.</li>
           <li><b>You choose where they go.</b> Tick them and save them to a contact list in Contacts, or add them to a workflow, an AI Autopilot business workspace or an email campaign. Nobody is emailed until you start something that emails.</li>

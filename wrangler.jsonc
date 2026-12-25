@@ -102,7 +102,10 @@
   // checked by scripts/video-bindings.mjs before each deploy, which takes out
   // any it cannot satisfy — Video Studio then says which part needs setting
   // up, and nothing else is held back.
-  "r2_buckets": [{ "binding": "VIDEO", "bucket_name": "crmpro-video" }],
+  "r2_buckets": [
+    { "binding": "VIDEO", "bucket_name": "crmpro-video" },
+    { "binding": "PLACES", "bucket_name": "crmpro-places" }
+  ],
   "services": [{ "binding": "MEDIA", "service": "crmpro-media" }],
   "ai": { "binding": "AI" },
 
@@ -226,7 +229,10 @@
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLine"] }, { "tag": "v2", "new_sqlite_classes": ["LiveLine"] }],
 
       // Its own bucket and engine, never the live ones (scripts/video-bindings.mjs).
-      "r2_buckets": [{ "binding": "VIDEO", "bucket_name": "crmpro-staging-video" }],
+      "r2_buckets": [
+        { "binding": "VIDEO", "bucket_name": "crmpro-staging-video" },
+        { "binding": "PLACES", "bucket_name": "crmpro-staging-places" }
+      ],
       // MEDIA: its own engine. LIVE_VAULT: the live Worker's AI keys, so a key
       // added once on live answers here too (lib/liveVault.ts) — an RPC
       // entrypoint with no URL; only the AI keys cross, never the database.

@@ -1,5 +1,44 @@
 <!-- Moved from CLAUDE.md, word for word: read this before working on prospect search, ai prospecting, the lead library, daily finders and connected searches. -->
 
+## The worldwide business index — asked before every other directory
+
+Since 2026-12-25 a `source: 'free'` search (customers' and the daily finders')
+asks **our own index** first: Overture Maps' open Places data (about 99M
+businesses, licences allow commercial use and storage), packed into files in R2.
+`worker/src/lib/placesIndex.ts` searches it; `scripts/places/build.py` builds
+it (the file formats are at its top: change both sides together).
+
+- **Order**: Lead library → index → Geoapify → Overpass. The index answers
+  nothing (a `code`: `no_index`, `no_country`, `no_category`, `not_found`,
+  `too_wide`, `unreadable`) rather than guess, and the older directories below
+  then run as before. A page token `pl:<n>` keeps "more" on the index.
+- **Email first**: every record has a tier (email / website / phone only), and a
+  search shows all of tier 0 before tier 1. Those with a website and no
+  email go through the usual website read.
+- **Trades**: `SAID` (what people call a trade) then the categories' own names. A
+  code in `SAID` must exist: `test:places` checks them against
+  `worker/test/fixtures/places/categories.txt` (the real list).
+- **Places**: our own name list with simplified boundaries (ODbL). A
+  qualifier that fits no candidate is a refusal, not ignored. A whole state or
+  country is one search.
+- **Buckets**: `PLACES` = `crmpro-places` / `crmpro-staging-places`, made by
+  `scripts/places-bucket.mjs` on deploy, filled by **Actions → Business
+  index** (`places-index.yml`): by hand, by changing `scripts/places/LOAD` on
+  `staging`, and monthly for a site already loaded. `current.json` names the
+  live release and is written last; Overture keeps only two releases.
+- **Dated, not "live"**: a row is as of the release (`asOf`, shown in the step
+  log and progress card). Websites and addresses are still checked at the time
+  of the search. So the screens say "checked the moment you ask", never
+  "searched live" or "not from a database": do not bring those words back.
+- **Removals**: the owner's "Remove a person who asks" (`ld_removed`) covers the
+  index too; if that list cannot be read, no addresses are shown.
+- **Cold-email rules follow the recipient's country**:
+  `src/services/emailRules.ts` puts a note over the import box (`RuleConfirm`)
+  for countries that generally require consent. It warns; it does not block, and
+  the daily finders do not read it.
+- `npm run test:places` (pure, on a fixture built by the real builder from
+  invented rows: `worker/test/fixtures/places/make.py` says how to rebuild it).
+
 ## Prospect search — the free directory first, Google Maps on the owner's key
 
 **The free directory is the default** (`source: 'free'`; the AI Sales Agent
