@@ -1272,13 +1272,12 @@ hours, plus whenever somebody presses Refresh.
 
 ### The worldwide business index on live — added 2026-12-25
 
-Testing loads itself. **Live needs one press after you promote:** GitHub →
-Actions → **Business index** → Run workflow → target **live**, countries blank.
-It takes about half an hour and is free (public repository). Until then live
-searches use the older directories, as today. After that it refreshes itself
-every month. Storage is under 15 GB, well under $1 a month.
+Loaded on both sites on 2026-12-25: 67.4M businesses, 23.2M with an email
+address. Both refresh themselves every month (GitHub → Actions → **Business
+index**; it can also be run by hand). Storage is under 15 GB a site, well under
+$1 a month.
 
-- [ ] Run it once for live after the promotion.
+- [x] Run it once for live after the promotion (2026-12-25).
 - [ ] Ask a lawyer about emailing businesses outside the US before selling it as worldwide.
 
 ### 29. AI Video Studio — added 2026-10-09
