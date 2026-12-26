@@ -35,7 +35,8 @@ export function sourceLabel(answered: ProspectSource | ''): string {
 
 /** A row from our own index says so itself: one screen can hold rows of two directories. */
 const OPEN_DATA = 'Business directory (Overture Maps)';
-const fromIndex = (p: Prospect) => p.ref.startsWith('overture:');
+const FOURSQUARE = 'Business directory (Foursquare)';
+const openData = (p: Prospect) => (p.ref.startsWith('overture:') ? OPEN_DATA : p.ref.startsWith('foursquare:') ? FOURSQUARE : '');
 
 /**
  * The address a prospect will be imported with: published on the map, on its
@@ -100,11 +101,13 @@ export function prospectRows(
       status: 'prospect',
       /* Tagged with where and what, because a list of 40 businesses with no
          label is unusable a week later. */
-      tags: ['prospect search', p.category, emailTag(v), p.companyNumber ? 'company register' : '', p.library ? 'business contacts database' : ''].filter(Boolean),
+      tags: ['prospect search', p.category, emailTag(v), p.companyNumber ? 'company register' : '', p.library ? 'business contacts database' : '',
+        /* So the less sure ones can be left out of a campaign later, in one click. */
+        p.doubt === 'closed' ? 'may have closed' : p.doubt ? 'older email' : ''].filter(Boolean),
       /* The stamp says what made the row, so a list full of found businesses
          can still be told apart from people who asked to hear from you — which
          is the distinction the sending rules turn on. */
-      source: `${p.library ? LICENSED : fromIndex(p) ? OPEN_DATA : from} · ${what}`,
+      source: `${p.library ? LICENSED : openData(p) || from} · ${what}`,
       createdAt: now,
       lastActivity: now,
       value: 0,

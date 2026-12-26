@@ -510,7 +510,7 @@ async function searchStep(env: Env, f: FinderRow, s: FinderState, job: Extract<J
        way through another directory's pages finishes them there. */
     const ours = PLACES_TOKEN.test(job.pageToken);
     if (!job.pageToken || ours) {
-      const r = await searchPlaces(env, job.trade, job.place, job.pageToken);
+      const r = await searchPlaces(env, job.trade, job.place, job.pageToken, true);
       if (r.ok && (r.prospects.length || ours)) { prospects = r.prospects; next = r.next; via = 'free'; }
       else if (ours) error = 'the business index could not be read';
     }

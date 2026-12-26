@@ -92,6 +92,14 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     ok('importing says what UK rules ask', /In the UK, companies can be emailed/.test(d) && /Clause 3/.test(d), d.slice(-900));
     await page.screenshot({ path: 'test-results/places-import.png' });
   }
+  await page.getByRole('button', { name: 'Start a new search' }).first().click();
+  await page.getByLabel('Who to look for').fill('plumbers in Leeds');
+  await page.keyboard.press('Enter');
+  await page.getByText('Old Pipes 1').first().waitFor({ timeout: 40_000 }).catch(() => {});
+  const m = await page.innerText('body');
+  ok('an address with a doubt says so', /May have closed/.test(m) && /Email from 2024/.test(m), m.slice(0, 1500));
+  await page.getByText('May have closed').first().scrollIntoViewIfNeeded().catch(() => {});
+  await page.screenshot({ path: `test-results/places-doubt-${width}.png` });
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok('no sideways scroll', over <= 0, over);
 }

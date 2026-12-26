@@ -67,6 +67,9 @@ export interface Prospect {
   lon: number;
   /** Two-letter country, when the source says: whose rules a cold email follows (src/services/emailRules.ts). */
   country?: string;
+  /** From the business index: Overture doubts it still exists, or the address was last refreshed on `seen`. */
+  doubt?: 'closed' | 'older';
+  seen?: string;
   /** From the company register (lib/companiesHouse.ts): the company's number, its page, and its directors. */
   companyNumber?: string;
   registerUrl?: string;

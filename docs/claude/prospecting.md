@@ -13,8 +13,22 @@ it (the file formats are at its top: change both sides together).
   nothing (a `code`: `no_index`, `no_country`, `no_category`, `not_found`,
   `too_wide`, `unreadable`) rather than guess, and the older directories below
   then run as before. A page token `pl:<n>` keeps "more" on the index.
-- **Email first**: every record has a tier (email / website / phone only), and a
-  search shows all of tier 0 before tier 1. Those with a website and no
+- **Two sources since 2026-12-26**: Overture, and the addresses only
+  **Foursquare Open Source Places** has (Apache-2.0; the February 2025 release
+  republished on Source Cooperative, rows refreshed since 2018). Its categories
+  become Overture's through `scripts/places/foursquare_categories.json`, learned
+  from businesses in both. Its newer releases need an account: the owner's.
+- **Addresses with a doubt** (tier 3, `Prospect.doubt`): `closed` = Overture is
+  under 40% sure the business still exists; `older` = Foursquare's, with the year
+  (`seen`). They are shown after the sure ones, marked in the results, tagged on
+  import (`may have closed`, `older email`), and **never** given to the daily
+  finders, the wizard's first leads or the AI Sales Agent, which write to people
+  with nobody looking first. Left out altogether: Foursquare rows older than 2018
+  (28% of their domains take no mail, against 10% of Overture's; long-abandoned
+  mailboxes become spam traps), closed businesses, and rows with no
+  category (nothing to find them by).
+- **Email first**: every record has a tier (email / website / doubtful email /
+  phone only), and a search shows all of one before the next. Those with a website and no
   email go through the usual website read.
 - **Trades**: `SAID` (what people call a trade) then the categories' own names. A
   code in `SAID` must exist: `test:places` checks them against
@@ -25,7 +39,9 @@ it (the file formats are at its top: change both sides together).
 - **Buckets**: `PLACES` = `crmpro-places` / `crmpro-staging-places`, made by
   `scripts/places-bucket.mjs` on deploy, filled by **Actions → Business
   index** (`places-index.yml`): by hand, by changing `scripts/places/LOAD` on
-  `staging`, and monthly for a site already loaded. `current.json` names the
+  `staging`, and monthly for a site already loaded. Change what is kept or
+  how → raise `FORMAT` in `build.py`, so the new files are built beside the old
+  and swapped in at the end; deploy the Worker that reads them first. `current.json` names the
   live release and is written last; Overture keeps only two releases.
 - **Dated, not "live"**: a row is as of the release (`asOf`, shown in the step
   log and progress card). Websites and addresses are still checked at the time

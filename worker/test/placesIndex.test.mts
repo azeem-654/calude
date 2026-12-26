@@ -39,7 +39,7 @@ const leads = (gone: string[] | Error) => ({
   } }) }),
 });
 const env = (o: Record<string, unknown> = {}) => ({ PLACES: bucket, ...o }) as unknown as Env;
-const PRE = 'v/2026-01-01.0/';
+const PRE = 'v/2026-01-01.0-2/';
 
 /* ── The two halves agree ── */
 /* fnv('leeds') % SHARDS, printed by build.py. */
@@ -78,19 +78,27 @@ for (const [t, want] of [
 /* ── Searches ── */
 {
   forgetPlaces(); reads = 0;
-  const all: { name: string; email: string; website: string; ref: string }[] = [];
+  const all: { name: string; email: string; website: string; ref: string; phone: string; doubt?: string; seen?: string }[] = [];
   let token = ''; let pages = 0; let first = 0; let cold = 0;
   do {
     const r = await searchPlaces(env(), 'dentists', 'Leeds', token);
     if (!pages) { first = r.prospects.length; cold = reads; ok('says when the details were published, and where', r.ok && r.asOf === '2026-01-01' && r.cc === 'GB', r); }
     all.push(...r.prospects as never[]); token = r.next; pages++;
   } while (token && pages < 20);
-  ok('every dentist in Leeds, over several pages', all.length === 195 && pages > 1, [all.length, pages]);
+  ok('every dentist in Leeds, over several pages', all.length === 198 && pages > 1, [all.length, pages]);
   ok('nobody twice', new Set(all.map(p => p.ref)).size === all.length);
   ok('nobody from Bradford next door', !all.some(p => /Bradford/.test(p.name)));
   ok('orthodontists are dentists', all.some(p => /Braces/.test(p.name)));
-  const kind = all.map(p => (p.email ? 0 : p.website ? 1 : 2));
-  ok('an email address first, then a website, then a phone', kind.every((k, i) => !i || k >= kind[i - 1]) && kind[0] === 0 && kind.at(-1) === 2);
+  const kind = all.map(p => (p.doubt ? 2 : p.email ? 0 : p.website ? 1 : 3));
+  ok('an email address first, then a website, then a doubtful address, then a phone', kind.every((k, i) => !i || k >= kind[i - 1]) && kind[0] === 0 && kind.at(-1) === 3);
+  const maybe = all.filter(p => p.doubt);
+  ok('the doubtful ones say why', maybe.length === 3 && maybe.filter(p => p.doubt === 'closed').length === 2 && maybe.some(p => p.doubt === 'older' && p.seen === '2024-03-01' && p.ref.startsWith('foursquare:')), maybe);
+  ok('…and an address already held is not there twice', new Set(all.map(p => p.email).filter(Boolean)).size === all.filter(p => p.email).length);
+  const braces = all.filter(p => p.name === 'Leeds Braces 1');
+  ok('a sure business takes the address its less sure copy has', braces.length === 1 && !!braces[0].email && !braces[0].doubt, braces);
+  const sure: { doubt?: string }[] = []; token = '';
+  do { const r = await searchPlaces(env(), 'dentists', 'Leeds', token, true); sure.push(...r.prospects); token = r.next; } while (token);
+  ok('the daily finders get none of them', sure.length === 195 && sure.every(p => !p.doubt), sure.length);
   ok('a page is a page', first >= 60 && first <= 140, first);
   ok('a first search is a handful of reads', cold <= 14, cold);
 }
@@ -131,7 +139,7 @@ forgetPlaces();
 }
 {
   const s = await placesStatus(env());
-  ok('the status counts what is loaded', s?.countries === 2 && s.businesses === 355 && s.emails === 217, s);
+  ok('the status counts what is loaded', s?.countries === 2 && s.businesses === 360 && s.emails === 223, s);
 }
 
 /* ── The country's rule on cold email ── */

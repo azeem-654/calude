@@ -15,7 +15,8 @@
  *  1. `matchTrade`   "estate agents" → the category paths that mean it
  *  2. `resolvePlace` "Leeds" → a country and a boundary, from our own name list
  *  3. the country's records for those categories → the members whose box
- *     touches the boundary, email tier first, then websites, then phones
+ *     touches the boundary, email tier first, then websites, then the addresses
+ *     with a doubt about them, then phones
  *  4. members read four at a time until there is a page; each row is tested
  *     against the boundary itself
  *
@@ -36,9 +37,9 @@
 import type { Env } from './db';
 import type { Prospect } from './prospects';
 
-/* The places are CDLA-Permissive and Apache, which ask for nothing here; the
+/* The places are CDLA-Permissive and Apache (Foursquare's asks to be named); the
    names and boundaries a search is matched against are OpenStreetMap's. */
-export const PLACES_ATTRIBUTION = 'Overture Maps Foundation, © OpenStreetMap contributors';
+export const PLACES_ATTRIBUTION = 'Overture Maps Foundation, Foursquare, © OpenStreetMap contributors';
 
 /** A page stops growing at this many rows. A member holds up to 80. */
 const PAGE = 60;
@@ -448,17 +449,23 @@ function inFull(p: Place): string {
 
 export const PLACES_TOKEN = /^pl:\d{1,7}$/;
 
+const UNSURE = 3;
+/** What is shown before what: email, website, an address with a doubt, phone. */
+const ORDER = [0, 1, 3, 2];
+
 interface Member { tier: number; rank: number; part: number; off: number; len: number; path: string }
 
 function toProspect(line: string, path: string): { p: Prospect; region: string } | null {
-  const [id, name, email, phone, website, street, town, postcode, region, lat, lon] = line.split('\t');
+  const [id, name, email, phone, website, street, town, postcode, region, lat, lon, note = ''] = line.split('\t');
   if (!id || !name) return null;
   /* Written in an address where people write it, and nowhere else: nobody in Leeds is in "ENG". */
   const state = /^(US|CA|AU)-/.test(region) ? region.slice(3) : '';
   return {
     region,
     p: {
-      ref: `overture:${id}`, source: 'free', name, email, phone,
+      ...(note === 'u' ? { doubt: 'closed' as const } : note[0] === 'f' ? { doubt: 'older' as const, seen: note.slice(1) } : {}),
+      /* Foursquare's ids are 24 characters, Overture's 32. */
+      ref: `${id.length === 24 ? 'foursquare' : 'overture'}:${id}`, source: 'free', name, email, phone,
       website: website && !/^https?:\/\//i.test(website) ? `https://${website}` : website,
       address: [street, town, [state, postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ').slice(0, 200),
       category: path.slice(path.lastIndexOf('/') + 1).replace(/_/g, ' '),
@@ -467,10 +474,15 @@ function toProspect(line: string, path: string): { p: Prospect; region: string }
   };
 }
 
-export async function searchPlaces(env: Env, trade: string, place: string, pageToken = ''): Promise<PlacesSearch> {
+/**
+ * `sureOnly` leaves out the addresses with a doubt about them. The daily
+ * finders ask for that: what they find is written to with nobody looking first,
+ * and bounces are paid for with the customer's sending reputation.
+ */
+export async function searchPlaces(env: Env, trade: string, place: string, pageToken = '', sureOnly = false): Promise<PlacesSearch> {
   if (!env.PLACES) return no('no_index');
   try {
-    return await run(env.PLACES as unknown as PlacesBucket, trade, place, pageToken, env);
+    return await run(env.PLACES as unknown as PlacesBucket, trade, place, pageToken, env, sureOnly);
   } catch (e) {
     /* A bucket having a bad minute is not the customer's problem: the
        directories that were here before it still answer. */
@@ -479,7 +491,7 @@ export async function searchPlaces(env: Env, trade: string, place: string, pageT
   }
 }
 
-async function run(b: PlacesBucket, trade: string, place: string, pageToken: string, env: Env): Promise<PlacesSearch> {
+async function run(b: PlacesBucket, trade: string, place: string, pageToken: string, env: Env, sureOnly: boolean): Promise<PlacesSearch> {
   const cur = await current(b);
   if (!cur) return no('no_index');
   const at = cur.prefix;
@@ -491,7 +503,8 @@ async function run(b: PlacesBucket, trade: string, place: string, pageToken: str
   if (!cur.countries[where.cc]) return no('no_country');
 
   const man = await remembered(`${at}${where.cc}`, 3_600_000, () => whole<{ g: Group[] }>(b, `${at}${where.cc}.json`));
-  const groups = (man?.g ?? []).filter(g => nodes.some(n => g[0] === n || g[0].startsWith(`${n}/`)));
+  const groups = (man?.g ?? [])
+    .filter(g => !(sureOnly && g[1] === UNSURE) && nodes.some(n => g[0] === n || g[0].startsWith(`${n}/`)));
   const asOf = cur.release.slice(0, 10);
   const none: PlacesSearch = { ok: true, prospects: [], next: '', code: '', asOf, cc: where.cc, where: inFull(where) };
   if (!groups.length) return none;
@@ -522,7 +535,7 @@ async function run(b: PlacesBucket, trade: string, place: string, pageToken: str
       const rank = where.box && !where.region
         ? km(where, { lat: Math.min(Math.max(where.lat, box[0]), box[2]), lon: Math.min(Math.max(where.lon, box[1]), box[3]) })
         : wide / v.getUint16(o + 24, true);
-      members.push({ tier: g[1], rank, off: v.getUint32(o + 16, true), len: v.getUint32(o + 20, true), part: v.getUint16(o + 26, true), path: g[0] });
+      members.push({ tier: ORDER.indexOf(g[1]), rank, off: v.getUint32(o + 16, true), len: v.getUint32(o + 20, true), part: v.getUint16(o + 26, true), path: g[0] });
     }
   }
   /* The order is the same for every page of a search, which is all a page

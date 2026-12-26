@@ -47,6 +47,9 @@ export interface Prospect {
   lon: number;
   /** Two-letter country, when the source says. */
   country?: string;
+  /** From the business index: Overture doubts it still exists, or the address was last refreshed on `seen`. */
+  doubt?: 'closed' | 'older';
+  seen?: string;
   rating?: number | null;
   ratingCount?: number | null;
   mapsUrl?: string;
@@ -60,6 +63,16 @@ export interface Prospect {
   foundAt?: string;
   /** From the install owner's own Lead library (their licensed files), not a directory search. */
   library?: boolean;
+}
+
+/** What to say about a row the business index is less sure of; null for the rest. */
+export function doubtOf(p: Pick<Prospect, 'doubt' | 'seen'>): { label: string; why: string } | null {
+  if (p.doubt === 'closed') return { label: 'May have closed', why: 'The directory is not sure this business still exists. The address is more likely to bounce.' };
+  if (p.doubt === 'older') {
+    const year = (p.seen ?? '').slice(0, 4);
+    return { label: year ? `Email from ${year}` : 'Older email', why: `This address was last refreshed ${year ? `in ${year}` : 'some time ago'}, so it is more likely to bounce.` };
+  }
+  return null;
 }
 
 export interface Contactable {

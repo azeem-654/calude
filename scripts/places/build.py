@@ -33,18 +33,27 @@ is written after each country's files are up, so a half-finished load only
 ever means fewer countries.
 
 Tier 0 has an email address, 1 a website that can be read for one, 2 a phone.
+Tier 3 has an email address too, but a doubt with it, in a twelfth column:
+`u` Overture is under 40% sure the business still exists; `f2024-03-01` the
+address is Foursquare's, last refreshed on that day. A search shows them after
+the ones without a doubt, marked, and the daily finders never use them.
 
 ── What is left out ──
 
 Permanently closed; confidence under 0.4 (Overture's own estimate that the
-place exists); no category; nothing to contact it by; the same name with the
-same phone. Links to a social network are not kept as the website: they cannot
+place exists) unless there is an email address; no category; nothing to
+contact it by; the same name with the same phone. From Foursquare: anything
+not refreshed since 2018 (of 600 domains each, 89% still took mail for 2022 on,
+85% for 2018-2021 and 72% before; Overture's own are at 90%, doubtful or not),
+and an address Overture already has. Links to a social network are not kept as the website: they cannot
 be read for an address, and the screen would offer to try.
 
 ── Licences ──
 
 Places: CDLA-Permissive-2.0, Apache-2.0 and CC0 by source; commercial use and
-storage allowed. Place names and boundaries (divisions): ODbL, from
+storage allowed. Foursquare Open Source Places: Apache-2.0, the February 2025
+release as republished on Source Cooperative (their newer ones need an account
+and its terms accepted, which is the owner's to do). Place names and boundaries (divisions): ODbL, from
 OpenStreetMap and others, used here only to look a place up; the Worker
 returns the credit with every answer.
 """
@@ -54,6 +63,10 @@ import numpy as np
 
 SRC = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/'
 CHUNK = 80                  # lines in one member: one read shows about a page
+FORMAT = 2                  # a change to what is kept or how: the same release is then built again beside the old one
+FSQ = 'https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/'
+FSQ_KEYS = 'fused/fsq-os-places/2025-02-06/places/'
+FSQ_SINCE = '2018-01-01'
 PART = 240 * 1024 * 1024    # one file; Cloudflare's upload API takes 300 MB
 SHARDS = 16384
 ENTRY = struct.Struct('<iiiiIIHH')  # minLat minLon maxLat maxLon (1e-6 deg), offset, length, lines, part
@@ -111,11 +124,11 @@ class Parts:
 
 # ── Reading Overture ──────────────────────────────────────────────────────
 
-def listing(prefix):
+def listing(prefix, src=SRC):
     import requests
     out, token = [], ''
     while True:
-        r = requests.get(SRC, params={'list-type': 2, 'prefix': prefix, **({'continuation-token': token} if token else {})}, timeout=60)
+        r = requests.get(src, params={'list-type': 2, 'prefix': prefix, **({'continuation-token': token} if token else {})}, timeout=60)
         r.raise_for_status()
         out += re.findall(r'<Key>([^<]*)</Key>', r.text)
         m = re.search(r'<NextContinuationToken>([^<]*)', r.text)
@@ -134,11 +147,11 @@ def latest_release():
     return rel[-1]
 
 
-def fetch(key, to):
+def fetch(key, to, src=SRC):
     import requests
     for n in range(5):
         try:
-            with requests.get(SRC + key, stream=True, timeout=60) as r:
+            with requests.get(src + key, stream=True, timeout=60) as r:
                 r.raise_for_status()
                 want = int(r.headers['Content-Length'])
                 with open(to, 'wb') as f:
@@ -173,35 +186,87 @@ def stage_places(release, work, countries):
         p = coming.popleft().result()
         d = duck('10GB', tmp=work)
         d.sql(f"""copy (
-          select * exclude (web, em, addresses), addresses[1].country cc,
+          select *, case when conf < 0.4 then 'u' else '' end note from (select * exclude (web, em, addresses), addresses[1].country cc,
                  case when regexp_full_match(em, '{EMAIL.strip('^$').replace("'", "''")}') then em else '' end email,
                  coalesce(web, '') website
           from (select replace(id, '-', '') id, names.primary "name", array_to_string(taxonomy.hierarchy, '/') path,
                   coalesce(phones[1], '') phone, addresses[1].freeform street, addresses[1].locality town, addresses[1].postcode postcode,
-                  addresses[1].region region, confidence conf, bbox.ymin lat, bbox.xmin lon, addresses,
+                  addresses[1].region region, coalesce(confidence, 0) conf, bbox.ymin lat, bbox.xmin lon, addresses,
                   lower(trim(coalesce(emails[1], ''))) em,
                   list_filter(websites, lambda x: not regexp_matches(lower(x), '{SOCIAL}'))[1] web
                 from '{p}'
-                where operating_status is distinct from 'permanently_closed' and confidence >= 0.4
+                where operating_status is distinct from 'permanently_closed'
                   and addresses[1].country is not null and len(taxonomy.hierarchy) > 0 and names.primary is not null {where})
-          where email <> '' or website <> '' or phone <> ''
+          ) where email <> '' or (conf >= 0.4 and (website <> '' or phone <> ''))
         ) to '{work}/places' (format parquet, partition_by (cc), overwrite_or_ignore, filename_pattern 'f{i}_{{i}}')""")
         d.close()
         os.remove(p)
         log(f'staged {i + 1}/{len(keys)}')
 
 
+def stage_foursquare(work, countries):
+    """Foursquare's addresses that Overture does not have, with its categories in Overture's words."""
+    cats = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'foursquare_categories.json')))
+    keys = [k for k in listing(FSQ_KEYS, FSQ) if re.search(r'/\d+\.parquet$', k)]
+    if len(keys) < 50:
+        raise SystemExit(f'Foursquare: only {len(keys)} files at {FSQ_KEYS}')
+    where = f"and country in ({','.join(repr(c) for c in countries)})" if countries else ''
+    os.makedirs(f'{work}/fsq', exist_ok=True)
+
+    def one(i):
+        p = f'{work}/fsq-in{i}.parquet'
+        fetch(keys[i], p, FSQ)
+        d = duck('2GB', 2, f'{work}/fsq{i}')
+        d.sql(f"""copy (select fsq_place_id id, name, fsq_category_labels[1] label, coalesce(tel, '') phone, address street, locality town, postcode,
+              region, latitude lat, longitude lon, country cc, lower(trim(email)) email,
+              case when regexp_matches(lower(coalesce(website, '')), '{SOCIAL}') then '' else coalesce(website, '') end website, left(date_refreshed, 10) seen
+            from '{p}' where date_closed is null and date_refreshed >= '{FSQ_SINCE}' and email is not null and name is not null
+              and country is not null and latitude is not null {where}) to '{work}/fsq/{i}.parquet' (format parquet)""")
+        d.close()
+        os.remove(p)
+    with cf.ThreadPoolExecutor(4) as ex:
+        list(ex.map(one, range(len(keys))))
+    d = duck('9GB', tmp=work)
+    d.execute('create table cats (label varchar, path varchar)')
+    d.executemany('insert into cats values (?, ?)', list(cats.items()))
+    n = d.sql(f"""copy (
+        select f.id, f.name, c.path, f.phone, f.street, f.town, f.postcode, case when length(f.region) between 2 and 3 and f.cc in ('US', 'CA', 'AU') then f.cc || '-' || upper(f.region) else '' end region,
+          0.3::double conf, f.lat, f.lon, f.cc, f.email, f.website, 'f' || f.seen note
+        from '{work}/fsq/*.parquet' f join cats c using (label)
+        where regexp_full_match(f.email, '{EMAIL.strip('^$').replace("'", "''")}')
+          and f.email not in (select email from read_parquet('{work}/places/*/*.parquet', hive_partitioning=false) where email <> '')
+        qualify row_number() over (partition by f.email order by f.seen desc, f.id) = 1
+      ) to '{work}/places' (format parquet, partition_by (cc), overwrite_or_ignore, filename_pattern 'fsq_{{i}}')""")
+    log(f"Foursquare adds {d.sql(f"select count(*) from read_parquet('{work}/places/*/fsq_*.parquet')").fetchone()[0]:,} addresses")
+    d.close()
+
+
 # ── One country ───────────────────────────────────────────────────────────
 
 SORTED = """
-with a as (
-  select *, case when email <> '' then 0 when website <> '' then 1 else 2 end tier,
+with x as (
+  select *, lower("name") || chr(9) || case when length(regexp_replace(phone, '[^0-9]', '', 'g')) >= 7
+    then right(regexp_replace(phone, '[^0-9]', '', 'g'), 9) else id end k
+  from read_parquet('{files}', union_by_name=true)
+),
+-- One business, one row: the surest record of it, which takes the email address
+-- a less sure copy of it has. An address from Foursquare keeps its date.
+gave as (select k, arg_max(email, conf) email, arg_max(note, conf) note from x where email <> '' group by k),
+one as (
+  select x.* replace (case when x.email <> '' then x.email else coalesce(gave.email, '') end as email,
+                      case when x.note = '' and x.email = '' and gave.note like 'f%' then gave.note else x.note end as note)
+  from x left join gave using (k)
+  qualify row_number() over (partition by x.k order by x.note = '' desc, x.email <> '' desc, x.conf desc, x.id) = 1
+),
+a as (
+  select *, case when note <> '' then 3 when email <> '' then 0 when website <> '' then 1 else 2 end tier,
     cast((lat + 90) / 180 * 65535 as ubigint) y0, cast((lon + 180) / 360 * 65535 as ubigint) x0
-  from read_parquet('{files}')
-  qualify row_number() over (partition by lower("name"), case when phone <> '' then phone else id end order by conf desc, id) = 1
+  from one
+  where note = '' or email not in (select email from one where note = '' and email <> '')
+  qualify note = '' or row_number() over (partition by note <> '', email order by conf desc, id) = 1
 )
 select path, tier, lat, lon,
-  concat_ws(chr(9), id, {clean}, printf('%.5f', lat), printf('%.5f', lon)) line
+  concat_ws(chr(9), id, {clean}, printf('%.5f', lat), printf('%.5f', lon)) || case when note <> '' then chr(9) || note else '' end line
 from a order by path, tier, spread(y0) * 2 + spread(x0), id
 """
 COLS = [('"name"', 160), ('email', 160), ('phone', 40), ('website', 300), ('street', 160), ('town', 80), ('postcode', 16), ('region', 10)]
@@ -222,7 +287,7 @@ def pack_country(args):
     reader = d.sql(SORTED.format(files=files, clean=CLEAN)).to_arrow_reader(50_000)
     parts, idx, groups = Parts(f'{out}/{cc}'), bytearray(), []
     key, lines, lat, lon = None, [], [], []
-    total = [0, 0, 0]
+    total = [0, 0, 0, 0]
     n = 0
 
     def flush():
@@ -423,12 +488,12 @@ def main():
     os.makedirs(work, exist_ok=True)
     fx = json.load(open(a.fixture)) if a.fixture else None
     release = fx['release'] if fx else a.release or latest_release()
-    prefix = f'v/{release}/'
+    prefix = f'v/{release}-{FORMAT}/'
     out = f'{a.out}/{prefix}'.rstrip('/')
     os.makedirs(out, exist_ok=True)
     bucket = Bucket(a.bucket) if a.bucket else None
     now = bucket.get_json('current.json') if bucket else None
-    if a.if_newer and (not now or now['release'] >= release):
+    if a.if_newer and (not now or now['release'] > release or now['prefix'] == prefix):
         return log(f"nothing to do: the bucket holds {now['release'] if now else 'nothing yet (load it by hand first)'}, Overture has {release}")
     log('release', release)
     want = [c.strip().upper() for c in a.countries.split(',') if c.strip()]
@@ -437,13 +502,14 @@ def main():
         import duckdb
         d = duckdb.connect()
         os.makedirs(f'{work}/places', exist_ok=True)
-        cols = ['id', 'name', 'path', 'cc', 'phone', 'street', 'town', 'postcode', 'region', 'conf', 'lat', 'lon', 'email', 'website']
+        cols = ['id', 'name', 'path', 'cc', 'phone', 'street', 'town', 'postcode', 'region', 'conf', 'lat', 'lon', 'email', 'website', 'note']
         for cc in sorted({r['cc'] for r in fx['places']}):
             os.makedirs(f'{work}/places/cc={cc}', exist_ok=True)
             json.dump([{c: r.get(c, '') for c in cols if c != 'cc'} for r in fx['places'] if r['cc'] == cc], open(f'{work}/{cc}.json', 'w'))
             d.sql(f"copy (select * from read_json('{work}/{cc}.json')) to '{work}/places/cc={cc}/f.parquet'")
     elif not glob.glob(f'{work}/places/*'):
         stage_places(release, work, want)
+        stage_foursquare(work, want)
 
     d = duck('8GB', tmp=work)
     cats = d.sql(f"select path, count(*) n from read_parquet('{work}/places/*/*.parquet') group by 1 order by 1").fetchall()
@@ -457,7 +523,7 @@ def main():
     current = {'release': release, 'prefix': prefix, 'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'countries': {}}
     if fx:
         current['built'] = release[:10] + 'T00:00:00Z'
-    if now and now['release'] == release:
+    if now and now['prefix'] == prefix:
         current['countries'] = now['countries']
     if bucket:
         for f in [f'{out}/cats.json', *glob.glob(f'{out}/gaz.*')]:
@@ -471,7 +537,7 @@ def main():
 
     def finish(r):
         cc, total, files = r
-        current['countries'][cc] = {'rows': sum(total), 'emails': total[0], 'websites': total[1]}
+        current['countries'][cc] = {'rows': sum(total), 'emails': total[0] + total[3], 'websites': total[1], 'unsure': total[3]}
         if bucket:
             for f in files:
                 bucket.put(prefix + os.path.basename(f), file=f)
@@ -479,9 +545,9 @@ def main():
             # A newer release replaces the old one only once every country is
             # in, so customers never lose a country mid-refresh. A first load
             # (or more of the same release) goes live country by country.
-            if not now or now['release'] == release:
+            if not now or now['prefix'] == prefix:
                 bucket.put('current.json', data=json.dumps(current))
-        log(cc, f'{sum(total):,} businesses, {total[0]:,} with an email')
+        log(cc, f'{sum(total):,} businesses, {total[0] + total[3]:,} with an email, {total[3]:,} of them less sure')
 
     if have and size(have[0]) > 300e6:   # one very large country has the machine to itself
         finish(pack_country((have[0], f'{work}/places/cc={have[0]}/*.parquet', out, work, '9GB')))

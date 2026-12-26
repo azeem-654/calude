@@ -107,6 +107,8 @@ export default function FirstLeads({ trades, places, perDay, onCorrect, onAdd }:
       }
       if (!live()) return;
     }
+    /* The daily run leaves out addresses the index is unsure of (searchPlaces' sureOnly), so this does. */
+    r = { ...r, prospects: r.prospects.filter(p => !p.doubt) };
     /* Businesses with a website first: those are the ones an address can be read from. */
     const sorted = [...r.prospects].sort((a, b) => Number(!!b.website || !!b.email) - Number(!!a.website || !!a.email));
     const first = sorted.slice(0, SHOW);

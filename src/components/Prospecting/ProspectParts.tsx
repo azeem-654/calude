@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle, ExternalLink, Globe, Loader, Mail, MapPin, Phone, Search, Star, UserPlus, Bookmark, X, Clock,
 } from 'lucide-react';
-import type { Prospect } from '../../services/prospects';
+import { doubtOf, type Prospect } from '../../services/prospects';
 import type { SavedSearch } from '../../services/prospectImport';
 import { loadLists } from '../../services/contactLists';
 import { coldEmailNote } from '../../services/emailRules';
@@ -232,6 +232,7 @@ function Row({ p, s }: { p: Prospect; s: ProspectSearch }) {
           </span>
         )}
         {p.temporarilyClosed && <span style={{ fontSize: 11, color: 'var(--pp-warn-ink, #b45309)', fontWeight: 700, marginLeft: 8 }}>Temporarily closed</span>}
+        {doubtOf(p) && <span title={doubtOf(p)!.why} style={{ fontSize: 11, color: 'var(--pp-warn-ink, #b45309)', fontWeight: 700, marginLeft: 8 }}>{doubtOf(p)!.label}</span>}
         <span className="pp-sub">{p.category}{p.category && p.address ? ' · ' : ''}{p.address}</span>
         {p.mapsUrl && (
           <a href={p.mapsUrl} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}

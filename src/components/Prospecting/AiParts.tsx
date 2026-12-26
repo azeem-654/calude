@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { findSuppression } from '../../services/deliverability';
 import { sameBusiness } from '../../services/prospectImport';
-import type { Prospect, Verdict } from '../../services/prospects';
+import { doubtOf, type Prospect, type Verdict } from '../../services/prospects';
 import {
   SCORE_RULE, checkLabel, leadScore, personFor, verdictSentence, addressesOf,
 } from '../../services/aiProspecting';
@@ -236,6 +236,7 @@ function LeadRowView({ r, s, i, showAll, cols, onRow }: {
                   <BadgeCheck size={10} /> Registered company
                 </a>
               )}
+              {doubtOf(p) && <span className="aip-tag" data-t="blocked" title={doubtOf(p)!.why}>{doubtOf(p)!.label}</span>}
               {r.known && <span className="aip-tag" data-t="known" title="Already in Contacts — saving puts them on the list rather than adding them twice">In Contacts</span>}
             </span>
           </span>

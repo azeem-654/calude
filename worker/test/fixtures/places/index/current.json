@@ -1,17 +1,19 @@
 {
  "release": "2026-01-01.0",
- "prefix": "v/2026-01-01.0/",
+ "prefix": "v/2026-01-01.0-2/",
  "built": "2026-01-01T00:00:00Z",
  "countries": {
   "US": {
    "rows": 130,
    "emails": 37,
-   "websites": 90
+   "websites": 90,
+   "unsure": 0
   },
   "GB": {
-   "rows": 225,
-   "emails": 180,
-   "websites": 40
+   "rows": 230,
+   "emails": 186,
+   "websites": 40,
+   "unsure": 5
   }
  }
 }

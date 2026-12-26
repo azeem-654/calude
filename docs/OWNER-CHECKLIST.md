@@ -1278,7 +1278,12 @@ index**; it can also be run by hand). Storage is under 15 GB a site, well under
 $1 a month.
 
 - [x] Run it once for live after the promotion (2026-12-25).
-- [ ] Ask a lawyer about emailing businesses outside the US before selling it as worldwide.
+- [x] Ask a lawyer about emailing businesses outside the US (the owner,
+      2026-12-26: the lawyer said these may be emailed). Worth having in writing,
+      naming the countries.
+- [ ] Optional: a free Foursquare account, so the index can use their newest
+      release instead of February 2025's (Hugging Face → `foursquare/fsq-os-places`
+      → accept their terms → a read token).
 
 ### 29. AI Video Studio — added 2026-10-09
 

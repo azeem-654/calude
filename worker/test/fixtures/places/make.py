@@ -32,6 +32,18 @@ add('US', 'US-TX', 'Austin', 30.27, -97.74, PLUMB, 'Austin Plumbing', 3)
 add('US', 'US-LA', 'Shreveport', 32.52, -93.75, ROOF, 'Shreveport Roofing', 10, email=True)
 add('US', 'US-VA', 'Richmond', 37.54, -77.44, ROOF, 'Richmond Roofing', 7, email=True)
 
+# Three with a doubt, one Leeds Dental 1 already has the address of, and a second record of Leeds Braces 1 that brings its email.
+add('GB', 'GB-ENG', 'Leeds', 53.80, -1.55, DENT, 'Maybe Dental', 4, email=True)
+for r, note in zip(rows[-4:], ['u', 'u', 'f2024-03-01', 'u']):
+    r.update(note=note, conf=0.3)
+rows[-2]['id'] = rows[-2]['id'][8:]
+rows[-1]['email'] = 'hello@leedsdental1.example.com'
+add('GB', 'GB-ENG', 'Leeds', 53.80, -1.55, ORTHO, 'Leeds Braces', 1, email=True)
+rows[-1].update(note='u', conf=0.2, phone=next(r['phone'] for r in rows if r['name'] == 'Leeds Braces 1'))
+add('GB', 'GB-ENG', 'Leeds', 53.80, -1.55, PLUMB, 'Old Pipes', 2, email=True)   # nobody but these, for the screen
+rows[-2].update(note='u', conf=0.3)
+rows[-1].update(note='f2024-03-01', conf=0.3)
+
 
 def box(a, b, c, d):   # south west north east, as build.py writes a ring: 1e-4 degrees, longitude first, deltas
     p = [(b, a), (d, a), (d, c), (b, c)]

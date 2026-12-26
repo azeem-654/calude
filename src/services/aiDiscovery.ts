@@ -171,7 +171,7 @@ export const googlePlaces: DiscoverySource = {
     return {
       ok: true,
       source: 'google-places',
-      businesses: r.prospects.slice(0, limit).map(p => ({
+      businesses: r.prospects.filter(p => !p.doubt).slice(0, limit).map(p => ({
         id: p.placeId || p.ref,
         name: p.name,
         address: p.address || undefined,

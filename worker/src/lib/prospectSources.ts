@@ -38,7 +38,7 @@ export interface SourcePolicy {
   why?: string;
 }
 export const SOURCE_POLICY: Record<SourceId, SourcePolicy> = {
-  free: { label: 'Business directories', automate: true, keep: true, licence: 'Overture Maps Foundation; OpenStreetMap contributors (ODbL)' },
+  free: { label: 'Business directories', automate: true, keep: true, licence: 'Overture Maps Foundation; Foursquare; OpenStreetMap contributors (ODbL)' },
   osm: { label: 'Business directories', automate: true, keep: true, licence: 'OpenStreetMap contributors (ODbL)' },
   register: { label: 'Verified business directories', automate: true, keep: true, licence: 'Companies House (Open Government Licence)' },
   google: {
