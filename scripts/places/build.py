@@ -167,6 +167,7 @@ def fetch(key, to, src=SRC):
 
 def duck(mem='5GB', threads=4, tmp='.'):
     import duckdb
+    os.makedirs(f'{tmp}/duck', exist_ok=True)     # it makes its own folder, but not the one above
     d = duckdb.connect()
     d.sql(f"set memory_limit='{mem}'; set threads={threads}; set temp_directory='{tmp}/duck'; set preserve_insertion_order=false; set enable_progress_bar=false")
     return d
@@ -237,7 +238,7 @@ def stage_foursquare(work, countries):
           and f.email not in (select email from read_parquet('{work}/places/*/*.parquet', hive_partitioning=false) where email <> '')
         qualify row_number() over (partition by f.email order by f.seen desc, f.id) = 1
       ) to '{work}/places' (format parquet, partition_by (cc), overwrite_or_ignore, filename_pattern 'fsq_{{i}}')""")
-    log(f"Foursquare adds {d.sql(f"select count(*) from read_parquet('{work}/places/*/fsq_*.parquet')").fetchone()[0]:,} addresses")
+    log(f"Foursquare adds {d.sql(f"select count(*) from read_parquet('{work}/places/*/fsq_*.parquet')").fetchall()[0][0]:,} addresses")
     d.close()
 
 
