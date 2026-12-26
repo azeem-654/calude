@@ -104,7 +104,7 @@ export const SEO_PAGES: SeoPage[] = [
     h1: 'AI marketing automation that asks before it sends',
     card: 'Describe what you want. The AI drafts the workflows and waits for your yes before it contacts anybody.',
     intro: [
-      'Most automation tools give you an empty canvas. AI Autopilot starts from a sentence, such as "follow up every quote that goes quiet", and drafts the whole workflow for you to read.',
+      'Many automation tools give you an empty canvas. AI Autopilot starts from a sentence, such as "follow up every quote that goes quiet", and drafts the whole workflow for you to read.',
       'Nothing that emails or texts a customer goes out until you approve it, unless you decide otherwise for that business workspace.',
     ],
     blocks: [
@@ -623,7 +623,7 @@ export const SEO_PAGES: SeoPage[] = [
     h1: 'Quote follow-up emails: what to send and when',
     card: 'Five short messages for a quote that has gone quiet, and the day to send each one.',
     intro: [
-      'A quote that goes quiet is usually not a no. The customer is comparing, waiting for a partner, or has forgotten. A short message at the right time brings a lot of them back. Here are five, with the day to send each.',
+      'A quote that goes quiet is not always a no. The customer may be comparing, waiting for a partner, or may have forgotten. A short message at the right time gives them an easy way back. Here are five, with the day to send each.',
     ],
     blocks: [
       { h: 'The schedule' },
@@ -647,7 +647,7 @@ export const SEO_PAGES: SeoPage[] = [
       { title: 'Day 14', copy: 'Subject: Your quote is valid until [date]\n\nHi [Name],\n\nA quick note that the price I gave you holds until [date], because [the supplier\'s price changes then].\n\nIf the total is the problem, tell me the figure you had in mind. I may be able to do it in two stages.\n\n[Your name]' },
       { h: 'Day 30: ask for the no' },
       { title: 'Day 30', copy: 'Subject: Shall I close your quote?\n\nHi [Name],\n\nI have not heard from you, so I will close your quote for the [job] on Friday. That is completely fine.\n\nIf you went with somebody else, one line on why would help me. If you still want it done, reply "keep it open".\n\n[Your name]' },
-      { p: 'The last one often gets the most replies, because saying no is finally easy. Some of those replies are a yes.' },
+      { p: 'Do not skip the last one. It makes saying no easy, and it gives a customer who still wants the job a reason to answer.' },
       { h: 'Three habits that help more than wording' },
       { ul: [
         '**Send the quote the same day.** The first clear quote sets what the others are compared with.',
@@ -670,7 +670,7 @@ export const SEO_PAGES: SeoPage[] = [
     h1: 'Missed appointment messages that bring people back',
     card: 'What to send after a no-show, and the reminders that prevent the next one.',
     intro: [
-      'Most people who miss an appointment forgot, and then feel awkward about it. The longer you wait, the more awkward it gets. A kind message in the first hour is the one that gets them rebooked.',
+      'Somebody who misses an appointment may simply have forgotten, and then feel awkward about it. The longer you wait, the more awkward it gets. So send a kind message in the first hour, with an easy way to rebook.',
     ],
     blocks: [
       { h: 'Within the hour: a text' },
@@ -688,7 +688,7 @@ export const SEO_PAGES: SeoPage[] = [
         ['At booking', 'Confirmation with the date, place, price and a link to change it'],
         ['The day before', 'A reminder that asks for something: "Reply YES to confirm, or change it here"'],
         ['One or two hours before', 'A short text with the address and where to park'],
-      ], note: 'Make it as easy to move an appointment as it is to miss one. A person who can reschedule in two taps will usually do that.' },
+      ], note: 'Make it as easy to move an appointment as it is to miss one. A person who can reschedule in two taps has less reason to stay away.' },
       { h: 'A fair no-show policy' },
       { title: 'Policy wording', copy: 'Please tell us at least [24] hours ahead if you need to change your appointment. If you miss it without telling us, we may ask for a deposit to book the next one. We know that emergencies happen, so just talk to us.' },
       { p: 'Show it when people book, not after they miss. Check the consumer rules where you are before you charge a fee.' },
@@ -812,7 +812,7 @@ export const SEO_PAGES: SeoPage[] = [
       { p: 'Each country has its own. Read about [the UK and the US](/guides/cold-email-rules-uk) or [Canada](/guides/cold-email-rules-canada) before you send.' },
     ],
     faq: [
-      { q: 'How many should I send a day?', a: 'Ten good ones, written for the building, are better than a hundred that are all the same. They are also far less likely to land in spam.' },
+      { q: 'How many should I send a day?', a: 'Ten good ones, written for the building, are better than a hundred that are all the same. They also give people less reason to mark you as spam.' },
       { q: 'What if they already have a cleaner?', a: 'Nearly all of them do. Offer a price to compare, or ask when the contract ends.' },
       { q: 'What subject line should I use?', a: 'Name the building or the company, and the job: "Office cleaning at Hart Lane". Leave out capitals, exclamation marks and the word "free".' },
     ],
