@@ -64,6 +64,8 @@ jobs:
       - name: Build and upload
         env:
           COUNTRIES: ${{ inputs.countries }}
+          # Foursquare's newest release; without it, their February 2025 one.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python scripts/places/build.py --out "$RUNNER_TEMP/index" --bucket "$BUCKET" --countries "$COUNTRIES" \
             ${{ github.event_name == 'schedule' && '--if-newer' || '' }}

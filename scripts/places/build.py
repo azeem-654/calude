@@ -51,9 +51,11 @@ be read for an address, and the screen would offer to try.
 ── Licences ──
 
 Places: CDLA-Permissive-2.0, Apache-2.0 and CC0 by source; commercial use and
-storage allowed. Foursquare Open Source Places: Apache-2.0, the February 2025
-release as republished on Source Cooperative (their newer ones need an account
-and its terms accepted, which is the owner's to do). Place names and boundaries (divisions): ODbL, from
+storage allowed. Foursquare Open Source Places: Apache-2.0. With HF_TOKEN set
+(the owner's Hugging Face account, which has accepted Foursquare's terms) it is
+their newest monthly release; without it, the February 2025 one as republished
+on Source Cooperative. A token that is refused stops the load: quietly going
+back to the old copy would look like a refresh and be a step backwards. Place names and boundaries (divisions): ODbL, from
 OpenStreetMap and others, used here only to look a place up; the Worker
 returns the credit with every answer.
 """
@@ -66,7 +68,12 @@ CHUNK = 80                  # lines in one member: one read shows about a page
 FORMAT = 2                  # a change to what is kept or how: the same release is then built again beside the old one
 FSQ = 'https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/'
 FSQ_KEYS = 'fused/fsq-os-places/2025-02-06/places/'
+FSQ_HF = 'https://huggingface.co/'
+FSQ_REPO = 'datasets/foursquare/fsq-os-places'
 FSQ_SINCE = '2018-01-01'
+# Reported by people or by Foursquare and not settled yet. `duplicate` is not
+# here: copies are matched further down, and the other copy may be flagged too.
+FSQ_FLAGS = ['closed', 'delete', 'doesnt_exist', 'privatevenue', 'inappropriate']
 PART = 240 * 1024 * 1024    # one file; Cloudflare's upload API takes 300 MB
 SHARDS = 16384
 ENTRY = struct.Struct('<iiiiIIHH')  # minLat minLon maxLat maxLon (1e-6 deg), offset, length, lines, part
@@ -147,11 +154,11 @@ def latest_release():
     return rel[-1]
 
 
-def fetch(key, to, src=SRC):
+def fetch(key, to, src=SRC, headers=None):
     import requests
     for n in range(5):
         try:
-            with requests.get(src + key, stream=True, timeout=60) as r:
+            with requests.get(src + key, stream=True, timeout=60, headers=headers) as r:
                 r.raise_for_status()
                 want = int(r.headers['Content-Length'])
                 with open(to, 'wb') as f:
@@ -205,24 +212,59 @@ def stage_places(release, work, countries):
         log(f'staged {i + 1}/{len(keys)}')
 
 
-def stage_foursquare(work, countries):
+def foursquare_release():
+    """(day, source, files, headers) of the newest Foursquare release this run may read. The day is '' for the February 2025 copy."""
+    import requests
+    token = os.environ.get('HF_TOKEN', '').strip()
+    if not token:
+        return '', FSQ, [k for k in listing(FSQ_KEYS, FSQ) if re.search(r'/\d+\.parquet$', k)], None
+    headers = {'Authorization': f'Bearer {token}'}
+    # Asked first: the list below answers a wrong token as it would nobody.
+    if requests.get(f'{FSQ_HF}api/whoami-v2', headers=headers, timeout=60).status_code == 401:
+        sys.exit('Hugging Face does not accept HF_TOKEN: it was mistyped, deleted or has expired.')
+
+    def tree(path):
+        r = requests.get(f'{FSQ_HF}api/{FSQ_REPO}/tree/main/{path}', headers=headers, timeout=60)
+        r.raise_for_status()
+        return [x['path'] for x in r.json()]
+    # The newest whole one: a release is listed while it is still being uploaded.
+    for rel in sorted((p for p in tree('release') if re.search(r'/dt=\d{4}-\d\d-\d\d$', p)), reverse=True)[:3]:
+        files = [p for p in tree(f'{rel}/places/parquet') if p.endswith('.parquet')]
+        if len(files) >= 50:
+            break
+    else:
+        sys.exit('Foursquare: none of the last three releases is complete.')
+    # The list is public and the files are not, so ask for one now, not after an hour of Overture.
+    r = requests.get(f'{FSQ_HF}{FSQ_REPO}/resolve/main/{files[0]}', headers={**headers, 'Range': 'bytes=0-3'}, timeout=60)
+    if r.status_code in (401, 403):
+        sys.exit("Hugging Face knows HF_TOKEN but will not give it Foursquare's files: accept their terms on "
+                 'huggingface.co/datasets/foursquare/fsq-os-places with the same account, or give the token access to public gated repositories.')
+    r.raise_for_status()
+    return rel[-10:], f'{FSQ_HF}{FSQ_REPO}/resolve/main/', files, headers
+
+
+def stage_foursquare(work, countries, source):
     """Foursquare's addresses that Overture does not have, with its categories in Overture's words."""
     cats = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'foursquare_categories.json')))
-    keys = [k for k in listing(FSQ_KEYS, FSQ) if re.search(r'/\d+\.parquet$', k)]
+    day, src, keys, headers = source
     if len(keys) < 50:
-        raise SystemExit(f'Foursquare: only {len(keys)} files at {FSQ_KEYS}')
+        raise SystemExit(f'Foursquare: only {len(keys)} files at {src}')
+    log('Foursquare release', day or '2025-02-06 (no HF_TOKEN)')
     where = f"and country in ({','.join(repr(c) for c in countries)})" if countries else ''
     os.makedirs(f'{work}/fsq', exist_ok=True)
 
     def one(i):
         p = f'{work}/fsq-in{i}.parquet'
-        fetch(keys[i], p, FSQ)
+        fetch(keys[i], p, src, headers)
         d = duck('2GB', 2, f'{work}/fsq{i}')
+        # Added in June 2025, so the older copy has no such column.
+        flagged = 'unresolved_flags' in d.sql(f"select * from '{p}' limit 0").columns
+        sound = f"and not coalesce(list_has_any(unresolved_flags, {FSQ_FLAGS}), false)" if flagged else ''
         d.sql(f"""copy (select fsq_place_id id, name, fsq_category_labels[1] label, coalesce(tel, '') phone, address street, locality town, postcode,
               region, latitude lat, longitude lon, country cc, lower(trim(email)) email,
-              case when regexp_matches(lower(coalesce(website, '')), '{SOCIAL}') then '' else coalesce(website, '') end website, left(date_refreshed, 10) seen
-            from '{p}' where date_closed is null and date_refreshed >= '{FSQ_SINCE}' and email is not null and name is not null
-              and country is not null and latitude is not null {where}) to '{work}/fsq/{i}.parquet' (format parquet)""")
+              case when regexp_matches(lower(coalesce(website, '')), '{SOCIAL}') then '' else coalesce(website, '') end website, left(date_refreshed::varchar, 10) seen
+            from '{p}' where date_closed is null and date_refreshed::varchar >= '{FSQ_SINCE}' and email is not null and name is not null
+              and country is not null and latitude is not null {sound} {where}) to '{work}/fsq/{i}.parquet' (format parquet)""")
         d.close()
         os.remove(p)
     with cf.ThreadPoolExecutor(4) as ex:
@@ -230,7 +272,9 @@ def stage_foursquare(work, countries):
     d = duck('9GB', tmp=work)
     d.execute('create table cats (label varchar, path varchar)')
     d.executemany('insert into cats values (?, ?)', list(cats.items()))
-    n = d.sql(f"""copy (
+    rows, known = d.sql(f"select count(*), count(c.path) from '{work}/fsq/*.parquet' f left join cats c using (label)").fetchall()[0]
+    log(f'Foursquare: {rows:,} with an address, {known:,} in a category we know')
+    d.sql(f"""copy (
         select f.id, f.name, c.path, f.phone, f.street, f.town, f.postcode, case when length(f.region) between 2 and 3 and f.cc in ('US', 'CA', 'AU') then f.cc || '-' || upper(f.region) else '' end region,
           0.3::double conf, f.lat, f.lon, f.cc, f.email, f.website, 'f' || f.seen note
         from '{work}/fsq/*.parquet' f join cats c using (label)
@@ -489,7 +533,10 @@ def main():
     os.makedirs(work, exist_ok=True)
     fx = json.load(open(a.fixture)) if a.fixture else None
     release = fx['release'] if fx else a.release or latest_release()
-    prefix = f'v/{release}-{FORMAT}/'
+    # Foursquare's day is part of the name: a newer one is then a new index beside
+    # the live one, not files changed under a search that is reading them.
+    fsq = None if fx else foursquare_release()
+    prefix = f"v/{release}-{FORMAT}{'-f' + fsq[0] if fsq and fsq[0] else ''}/"
     out = f'{a.out}/{prefix}'.rstrip('/')
     os.makedirs(out, exist_ok=True)
     bucket = Bucket(a.bucket) if a.bucket else None
@@ -510,7 +557,7 @@ def main():
             d.sql(f"copy (select * from read_json('{work}/{cc}.json')) to '{work}/places/cc={cc}/f.parquet'")
     elif not glob.glob(f'{work}/places/*'):
         stage_places(release, work, want)
-        stage_foursquare(work, want)
+        stage_foursquare(work, want, fsq)
 
     d = duck('8GB', tmp=work)
     cats = d.sql(f"select path, count(*) n from read_parquet('{work}/places/*/*.parquet') group by 1 order by 1").fetchall()

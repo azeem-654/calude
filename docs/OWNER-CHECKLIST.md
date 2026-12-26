@@ -1282,8 +1282,14 @@ $1 a month.
       2026-12-26: the lawyer said these may be emailed). Worth having in writing,
       naming the countries.
 - [ ] Optional: a free Foursquare account, so the index can use their newest
-      release instead of February 2025's (Hugging Face → `foursquare/fsq-os-places`
-      → accept their terms → a read token).
+      release instead of February 2025's. The loader is ready and only waits for
+      the token. (1) Sign up at huggingface.co/join and confirm the email.
+      (2) huggingface.co/datasets/foursquare/fsq-os-places → fill in the form,
+      choose *Commercial*, tick *I agree* (this also lets Foursquare use the
+      company's name and logo in its marketing). (3) huggingface.co/settings/tokens
+      → a new **Read** token. (4) GitHub → the repository's Settings → Secrets and
+      variables → Actions → *New repository secret*, named `HF_TOKEN`. Then load
+      testing and compare the email count with 31.1 million before live.
 
 ### 29. AI Video Studio — added 2026-10-09
 

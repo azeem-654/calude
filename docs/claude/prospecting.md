@@ -15,10 +15,13 @@ it (the file formats are at its top: change both sides together).
   `too_wide`, `unreadable`) rather than guess, and the older directories below
   then run as before. A page token `pl:<n>` keeps "more" on the index.
 - **Two sources since 2026-12-26**: Overture, and the addresses only
-  **Foursquare Open Source Places** has (Apache-2.0; the February 2025 release
-  republished on Source Cooperative, rows refreshed since 2018). Its categories
+  **Foursquare Open Source Places** has (Apache-2.0, rows refreshed since 2018).
+  With the `HF_TOKEN` GitHub secret the load takes their newest monthly release
+  from Hugging Face and leaves out rows flagged closed or not real; without it,
+  the February 2025 release republished on Source Cooperative. A refused token
+  stops the load. Its categories
   become Overture's through `scripts/places/foursquare_categories.json`, learned
-  from businesses in both. Its newer releases need an account: the owner's.
+  from businesses in both. The account is the owner's.
 - **Addresses with a doubt** (tier 3, `Prospect.doubt`): `closed` = Overture is
   under 40% sure the business still exists; `older` = Foursquare's, with the year
   (`seen`). They are shown after the sure ones, marked in the results, tagged on
