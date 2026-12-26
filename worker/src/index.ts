@@ -152,11 +152,13 @@ import { handleUserAvatar } from './routes/userAvatar';
 import { handleNetwork } from './routes/network';
 import { GROWTH_TERMS_PATH } from './lib/offers';
 import { PAGE_ALIASES, industryFor, isSiteHost, robotsTxt, servicesPublic, sitemapXml, speaksAsUs } from './lib/industryPages';
-import { NOT_FOUND_HEAD, brandPath, headFor, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
+import { NOT_FOUND_HEAD, brandPath, headFor, isAppOnlyPath, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
+import { homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from './lib/seo/render';
+import { isSeoPath, seoPath } from './lib/seoPaths';
 import { markGated, stagingGate } from './lib/stagingGate';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { readInstallKeys } from './lib/aiPool';
-import { rewriteHostHead, rewriteIndustryHead, rewritePageHead } from './lib/industryHead';
+import { rewriteAppHead, rewriteHostHead, rewriteIndustryHead, rewritePageHead, withSiteWords } from './lib/industryHead';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -456,9 +458,33 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
      the platform, as they always did. */
   if ((url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') && isSiteHost(url.hostname)) {
     const xml = url.pathname === '/sitemap.xml';
-    return new Response(xml ? sitemapXml(servicesPublic(url.hostname)) : robotsTxt(), {
+    return new Response(xml ? sitemapXml(servicesPublic(url.hostname), seoLastmod) : robotsTxt(), {
       headers: { 'Content-Type': xml ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
     });
+  }
+
+  /* The written pages — features, the comparison, the guides — are finished
+     HTML from here (lib/seo). On the site, the testing copy (behind its lock)
+     and a developer's machine; the app's address sends them to the site. */
+  if ((req.method === 'GET' || req.method === 'HEAD') && isSeoPath(url.pathname) && speaksAsUs(url.hostname)) {
+    const path = seoPath(url.pathname);
+    if (url.hostname.toLowerCase() === 'app.protectedcentral.com') return Response.redirect(`https://protectedcentral.com${path}`, 301);
+    if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 301);
+    const html = seoHtml(path);
+    if (html) {
+      return new Response(req.method === 'HEAD' ? null : html, {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=600',
+          /* public/_headers covers files, not a page the Worker writes. */
+          'Content-Security-Policy': "script-src 'self' https://static.cloudflareinsights.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'SAMEORIGIN',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        },
+      });
+    }
   }
 
   /* The public site: its own head for each page, and a real 404 for an
@@ -482,7 +508,13 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
     const head = known ? headFor(url.pathname) : NOT_FOUND_HEAD;
     if (head) {
       const res = await env.ASSETS.fetch(req);
-      if ((res.headers.get('content-type') ?? '').includes('text/html')) return rewritePageHead(res, head, url.pathname, !known);
+      if ((res.headers.get('content-type') ?? '').includes('text/html')) {
+        const page = rewritePageHead(res, head, url.pathname, !known);
+        const at = seoPath(url.pathname);
+        if (at === '/') return withSiteWords(page, { words: homeFirstPaint(), jsonLd: homeJsonLd() });
+        if (at === '/pricing') return withSiteWords(page, { words: pricingFirstPaint() });
+        return known ? withSiteWords(page, {}) : page;
+      }
       return res;
     }
   }
@@ -505,6 +537,12 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
         }
         return res;
       }
+    }
+    /* The app's own address: kept out of search results (lib/industryHead.ts),
+       except the pages it serves for customers, which are theirs to have found. */
+    if (h === 'app.protectedcentral.com' && (req.method === 'GET' || req.method === 'HEAD') && isAppOnlyPath(url.pathname)) {
+      const res = await env.ASSETS.fetch(req);
+      return (res.headers.get('content-type') ?? '').includes('text/html') ? rewriteAppHead(res, url.pathname === '/' ? null : headFor(url.pathname), seoPath(url.pathname)) : res;
     }
     /* Not ours: static assets and the SPA fallback are the platform's job. */
     return env.ASSETS.fetch(req);

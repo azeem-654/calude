@@ -10,7 +10,7 @@ ok('…and so are the growth service terms (owner, 2026-12-25)', ['/growth-servi
 ok('…and pages on the testing site', ['/hvac', '/medical-billing', '/ecommerce-management-services'].every(p => isKnownPublicPath(p, 'testing.protectedcentral.com')));
 ok('…with or without a trailing slash, in any case', isKnownPublicPath('/Pricing/') && isKnownPublicPath('/privacy/'));
 ok('booking, shop, reports, forms, sign-in callbacks and files are known', ['/book/strategy-call', '/shop/tees', '/p/abc', '/f/form', '/auth/google', '/favicon.ico', '/logo.svg', '/.well-known/security.txt', '/appsumo', '/ecommerce'].every(p => isKnownPublicPath(p, 'localhost')));
-ok('a mistyped or retired address is not', !isKnownPublicPath('/pricng') && !isKnownPublicPath('/features') && !isKnownPublicPath('/contacts'));
+ok('a mistyped or retired address is not', !isKnownPublicPath('/pricng') && !isKnownPublicPath('/feature') && !isKnownPublicPath('/contacts'));
 ok('only the live public host does this', isPublicSiteHost('protectedcentral.com') && isPublicSiteHost('www.protectedcentral.com') && !isPublicSiteHost('app.protectedcentral.com') && !isPublicSiteHost('localhost') && !isPublicSiteHost('testing.protectedcentral.com'));
 ok('each public page has its own title and description', ['/pricing', '/privacy', '/refund-policy', '/cookie-policy', '/terms-of-service', '/security'].every(p => { const h = headFor(p); return !!h && h.title.includes('Protected Central') && h.description.length > 30; }));
 ok('titles are not shared', new Set(['/pricing', '/privacy', '/terms-of-service'].map(p => headFor(p)!.title)).size === 3);
