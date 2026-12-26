@@ -30,6 +30,7 @@ ok('"Read next" names real pages', SEO_PAGES.every(p => p.next.length > 0 && p.n
 /* docs/INCUBATOR.md: none of these may be offered on a public page. */
 const ours = SEO_PAGES.filter(p => p.kind === 'feature').map(p => words(html(p.path))).join(' ') + words(homeFirstPaint()) + words(pricingFirstPaint());
 ok('nothing in the incubator is offered', !/office mode|AI Shorts|online shop|WhatsApp|talk live/i.test(ours), ours.match(/office mode|AI Shorts|online shop|WhatsApp|talk live/gi));
+ok('GoHighLevel is not named as a competitor (owner, 2026-12-26)', !/high\s?level/i.test([...SEO_PATHS.map(html), homeFirstPaint(), pricingFirstPaint(), homeJsonLd()].join('')));
 ok('the home page is readable with no script', /<h1>/.test(homeFirstPaint()) && homeFirstPaint().includes('/features/ai-prospecting') && words(homeFirstPaint()).split(/\s+/).length > 150);
 ok('the sitemap lists them with their dates', SEO_PATHS.every(p => sitemapXml(false, seoLastmod).includes(`<loc>https://protectedcentral.com${p}</loc><lastmod>20`)));
 ok('no customer can take these names', !brandNameFree('guides') && !brandNameFree('features'));

@@ -1,6 +1,6 @@
 /**
- * The addresses of the public site's written pages: features, one comparison
- * and the guides (lib/seo/content.ts holds their words).
+ * The addresses of the public site's written pages: features and the
+ * guides (lib/seo/content.ts holds their words).
  *
  * Only the addresses, in a file of their own, because publicPages.ts — which
  * the browser app imports for its routing — has to know they exist, and must
@@ -16,7 +16,6 @@ export const SEO_PATHS: readonly string[] = [
   '/features/email-campaigns',
   '/features/booking-pages',
   '/features/white-label-crm',
-  '/compare/gohighlevel-alternative',
   '/compare/crm-and-lead-generation-tools',
   '/guides/find-businesses-without-a-website',
   '/guides/newly-registered-companies-uk',
