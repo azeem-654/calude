@@ -838,7 +838,8 @@ export default function SiteHome() {
             <a href="#find" onClick={e => { e.preventDefault(); openWizard(); }}>Find my solution</a>
             <a href="/security">Security &amp; privacy</a>
             <a href="/changelog">What’s new</a>
-            <a href={`mailto:${SUPPORT_EMAIL}`}>Support: {SUPPORT_EMAIL}</a>
+            {/* May break after the @, so the address fits a narrow column. */}
+            <a href={`mailto:${SUPPORT_EMAIL}`}>Support: {SUPPORT_EMAIL.split('@')[0]}@<wbr />{SUPPORT_EMAIL.split('@')[1]}</a>
             <a href="/privacy">Privacy policy</a>
             <a href="/terms-of-service">Terms of service</a>
             <a href="/terms">Acceptable use</a>
