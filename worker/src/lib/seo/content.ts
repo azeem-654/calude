@@ -66,7 +66,7 @@ export const SEO_PAGES: SeoPage[] = [
     card: 'Type who you sell to in one sentence and get businesses with the contact email each one lists.',
     intro: [
       'Tell Protected Central who you want to reach in one sentence, for example "commercial cleaners in Denver". It searches open business directories first, then reads the websites of the businesses that have no address listed there.',
-      'It does not guess addresses from a name and a pattern, and it does not scrape LinkedIn.',
+      'It does not guess addresses from a name and a pattern.',
     ],
     blocks: [
       { clip: 'clip-prospecting', alt: 'AI Prospecting in Protected Central: dentists in Richmond, Virginia searched, with the results filtered to addresses that accept mail', cap: 'The real app, in a sample workspace with example data.' },
@@ -84,7 +84,6 @@ export const SEO_PAGES: SeoPage[] = [
       { p: 'Connect a search to a business workspace and it runs daily. New businesses are added, and anybody already in your contacts or on your do-not-email list is skipped. New prospects wait in small batches for your approval before anything is sent to them.' },
       { h: 'What it will not do' },
       { ul: [
-        'It will not collect data from LinkedIn.',
         'It will not invent an address when none is listed or published. You can still see the phone number or website that was found.',
         'It will not email a new prospect until you approve the batch.',
       ] },
