@@ -238,7 +238,7 @@ const CAPABILITIES: { group: string; icon: IconLike; items: string[] }[] = [
      "what it does" cannot list what it does not do yet. */
   ...(featureReady('prospects') ? [{
     group: 'Prospect', icon: Search,
-    items: ['AI Prospecting from one sentence', 'Business directories & Google Maps', 'The emails businesses publish', 'Email verification', 'Daily prospecting on AI Autopilot'],
+    items: ['AI Prospecting from one sentence', 'Open business directories', 'Contact emails, checked', 'Email verification', 'Daily prospecting on AI Autopilot'],
   }] : []),
   /* The online shop is in the incubator (docs/INCUBATOR.md): listed only where it is on. */
   { group: 'Convert', icon: MousePointerClick, items: ['Funnels', 'Websites', 'Forms & surveys', 'Booking pages', ...(featureReady('online-shop') ? ['Online shop & checkout'] : [])] },
