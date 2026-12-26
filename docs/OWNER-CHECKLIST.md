@@ -1272,7 +1272,7 @@ hours, plus whenever somebody presses Refresh.
 
 ### The worldwide business index on live — added 2026-12-25
 
-Loaded on both sites on 2026-12-25: 67.4M businesses, 23.2M with an email
+Loaded on both sites on 2026-12-26: 74.2M businesses, 31.1M with an email
 address. Both refresh themselves every month (GitHub → Actions → **Business
 index**; it can also be run by hand). Storage is under 15 GB a site, well under
 $1 a month.
