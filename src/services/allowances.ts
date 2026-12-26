@@ -15,7 +15,7 @@ import { API_BASE } from './apiBase';
 import { sessionToken } from './auth';
 import { getActiveAccountId } from './tenancy';
 import {
-  INCLUDED, PLAN_DEFS, TRIAL_LIMITS, type Limits, type MeterId, type MeterReading, type PlanDef, type StandingKind,
+  INCLUDED, PLAN_DEFS, TRIAL_LIMITS, plansOnSale, type Limits, type MeterId, type MeterReading, type PlanDef, type StandingKind,
   featureLines as everyLine, comparison as everyGroup, CUSTOM_OFFER as everyOffer, type CompareGroup,
 } from '../../worker/src/lib/allowances';
 import { featureReady } from './features';
@@ -58,7 +58,7 @@ async function call<T = Record<string, unknown>>(action: string, extra: Record<s
 export interface PlanTable { plans: PlanDef[]; trial: { name: string; limits: Limits }; included: string[]; changed: string[] }
 
 /** What the table says before the server has answered — the same numbers unless the owner changed some. */
-export const DEFAULT_TABLE: PlanTable = { plans: PLAN_DEFS, trial: { name: 'Free trial', limits: TRIAL_LIMITS }, included: INCLUDED, changed: [] };
+export const DEFAULT_TABLE: PlanTable = { plans: plansOnSale(PLAN_DEFS, featureReady('payg')), trial: { name: 'Free trial', limits: TRIAL_LIMITS }, included: INCLUDED, changed: [] };
 
 let table: Promise<PlanTable | null> | null = null;
 

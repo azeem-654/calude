@@ -127,7 +127,11 @@ export interface PaymentEvent {
   paymentRef?: string;
   /** A refund or a dispute of an earlier payment: how much of how much, and
    *  the invoice it was for when the processor says. */
-  reversal?: { why: 'refund' | 'dispute'; reversedCents: number; ofCents: number; invoiceRef: string };
+  reversal?: {
+    why: 'refund' | 'dispute'; reversedCents: number; ofCents: number; invoiceRef: string;
+    /** The processor's id for the checkout it was paid through, when the event names it (Creem). */
+    checkoutRef?: string;
+  };
   /** The delivery address, when the processor collected one. */
   shipping?: {
     name: string; line1: string; line2: string; city: string;

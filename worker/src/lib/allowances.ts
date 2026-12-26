@@ -163,15 +163,17 @@ export type Limits = Record<MeterId, number>;
  * except that yearly is no longer offered to new buyers; a yearly Growth
  * subscription still renews (LEGACY_CENTS).
  */
-export type PlanKey = 'starter' | 'growth' | 'scale' | 'pro' | 'custom' | 'agency' | 'appsumo_1' | 'appsumo_2' | 'appsumo_3';
-export const PLAN_KEYS: PlanKey[] = ['starter', 'growth', 'scale', 'pro', 'custom', 'agency', 'appsumo_1', 'appsumo_2', 'appsumo_3'];
+export type PlanKey = 'starter' | 'growth' | 'scale' | 'pro' | 'custom' | 'agency' | 'appsumo_1' | 'appsumo_2' | 'appsumo_3' | 'payg';
+export const PLAN_KEYS: PlanKey[] = ['starter', 'growth', 'scale', 'pro', 'custom', 'agency', 'appsumo_1', 'appsumo_2', 'appsumo_3', 'payg'];
 
 /**
  * `self` is bought at checkout; `custom` is agreed and given by hand; `legacy`
  * is kept for who has it; `deal` is reached only by redeeming codes bought on
  * a marketplace (AppSumo, routes/appsumo.ts) — never on a card or at checkout.
+ * `usage` has no monthly price: its work is paid for from credit (CREDIT
+ * below), and it exists only where the Worker's PAYG variable is "on".
  */
-export type PlanKind = 'self' | 'custom' | 'legacy' | 'deal';
+export type PlanKind = 'self' | 'custom' | 'legacy' | 'deal' | 'usage';
 
 export interface PlanDef {
   id: PlanKey;
@@ -367,7 +369,100 @@ export const PLAN_DEFS: PlanDef[] = [
       agent_steps: 600,
     },
   },
+  {
+    /* Pay as you go (owner, 2026-12-26: "follow the payment plans like
+       eXplee"; testing only). No monthly price. A meter with a price in
+       CREDIT.price reads unlimited here because credit is what limits it
+       (lib/allowanceStore.ts). The rest are free with the plan and cost the
+       operator, so they are capped. No clients and no login address: that is
+       what the two monthly plans are for. Phone minutes, Chrome steps and
+       video are 0, because none is released to customers. */
+    id: 'payg', name: 'Pay as you go', kind: 'usage', color: '#0e7490',
+    tagline: 'One business that wants customers. No monthly fee: you pay for each AI email sent.',
+    monthlyCents: 0, annualCents: 0,
+    support: 'In-app help: chat and tickets',
+    limits: {
+      autopilot_projects: 1, workflows_per_project: 12, sub_accounts: 0,
+      ai_requests: UNLIMITED, social_posts: UNLIMITED, blog_articles: UNLIMITED, ai_emails: 300,
+      prospects_found: 2_000,
+      long_videos: 0, ai_shorts: 0, video_minutes: 0, render_minutes: 0, video_storage_gb: 5,
+      login_addresses: 0,
+      hosted_emails: 50,
+      voice_minutes: 0,
+      agent_steps: 0,
+    },
+  },
 ];
+
+/* ── Credit ──────────────────────────────────────────────────────────────────
+ *
+ * One credit is one US cent. Pay as you go spends it on everything the AI
+ * makes; the two monthly plans on sale spend it only on AI-written emails past
+ * the month's allowance. Bought first, never charged after: nobody can send
+ * and then fail to pay (docs/PRICING.md, "Pay as you go").
+ *
+ * What an email costs on each, exactly:
+ *   pay as you go   an AI-written campaign email, when it is SENT to a person.
+ *                   Writing the campaign and the line researched from each
+ *                   person's website are inside that price. A campaign the
+ *                   customer wrote themselves costs nothing to send: it goes
+ *                   from their own mailbox.
+ *   monthly plans   an email WRITTEN past the month's allowance, which is what
+ *                   the allowance has always counted. Sending stays free.
+ */
+export const CREDIT = {
+  /** Credits for one sent AI email (pay as you go), or one written past a monthly plan's allowance. */
+  email: 4,
+  /** What each other meter costs on pay as you go. */
+  price: { ai_requests: 1, social_posts: 1, blog_articles: 10 } as Partial<Record<MeterId, number>>,
+  /** What can be bought, in US cents, which is also the number of credits. Under $10, card fees take too much of it. */
+  packs: [1_000, 3_000, 5_000, 10_000],
+  /** The daily budget a new customer starts with ($5) and what they may set ($1 to $500). */
+  dailyBudget: 500, minBudget: 100, maxBudget: 50_000,
+  /** Reply drafts a month at no charge; past it a draft is one credit, like any AI request. */
+  freeReplies: 300,
+} as const;
+
+/**
+ * The free start: $30 of credit, once per person or business (owner,
+ * 2026-12-26). It is real money to the operator — an email costs $0.003 to
+ * $0.024 — so until a first purchase the account is held to these. Together
+ * they keep an account that never pays to about $11 when it spends the credit
+ * on emails, and under $18 at the very worst (docs/PRICING.md has the sum).
+ */
+export const FREE_START = {
+  credits: 3_000,
+  /** Days the free credit can be spent for. */
+  days: 30,
+  /** Credits a day before a first purchase, whatever budget is set: 50 emails, which is also a safe pace for a new mailbox. */
+  perDay: 200,
+  /** Businesses found in all, before a first purchase: enough for 750 emails at two or three each. */
+  prospects: 300,
+  /** Free starts the whole install gives in a UTC day. A flood of new accounts stops here. */
+  installPerDay: 20,
+  /** Free starts one network address may claim in 30 days. */
+  perAddress: 2,
+} as const;
+
+/** May this plan spend credit on AI emails past its month? The two on sale. */
+export const extraEmailsOnCredit = (planId: string): boolean => planDef(planId)?.kind === 'self';
+
+/** Credits as money: 4 → "$0.04", 3000 → "$30". */
+export const creditMoney = (credits: number): string => `${credits < 0 ? '−' : ''}$${dollars(Math.abs(credits))}`;
+
+/**
+ * The plans as they are sold where pay as you go is on: Advanced and Scale are
+ * offered to agencies, under names that say so, and pay as you go joins them.
+ * Where it is off, the table is exactly what it was and pay as you go is not in it.
+ * Ids, prices and allowances never change here. (The legacy plan `agency` was
+ * also called "Agency"; it is on no card and nobody is on it.)
+ */
+export function plansOnSale(plans: PlanDef[], payg: boolean): PlanDef[] {
+  if (!payg) return plans.filter(p => p.kind !== 'usage');
+  return plans.map(p => p.id === 'growth' ? { ...p, name: 'Agency', tagline: 'An agency with up to five clients: your brand, your price, every client in a workspace of their own.' }
+    : p.id === 'scale' ? { ...p, name: 'Agency Plus', tagline: 'A bigger agency: up to 40 clients, and six times the emails and AI.' }
+      : p);
+}
 
 /** The deal plan a number of stacked AppSumo codes reaches: 1 → tier 1 … 3 or more → tier 3. */
 export const APPSUMO_MAX_CODES = 3;

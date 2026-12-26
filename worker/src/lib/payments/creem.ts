@@ -452,6 +452,7 @@ export const creem: PaymentProvider = {
         customer?: { id?: string; email?: string } | string; product?: { price?: number; currency?: string };
         last_transaction?: Txn; last_transaction_id?: string; status?: string;
         transaction?: { id?: string; amount?: number } | string; refund_amount?: number; amount?: number;
+        checkout?: { id?: string } | string;
       };
     };
     try { ev = JSON.parse(rawBody); } catch { return null; }
@@ -526,6 +527,9 @@ export const creem: PaymentProvider = {
         ofCents: Number((typeof o.transaction === 'object' ? o.transaction?.amount : undefined) ?? o.order?.amount ?? 0),
         reversedCents: Number(o.refund_amount ?? o.amount ?? (typeof o.transaction === 'object' ? o.transaction?.amount : undefined) ?? 0),
         invoiceRef: '',
+        /* Named so a refunded credit purchase is found: a checkout.completed
+           event carries no transaction id to have stored (lib/credit.ts). */
+        checkoutRef: String((typeof o.checkout === 'string' ? o.checkout : o.checkout?.id) ?? ''),
       }
       : undefined;
     return {

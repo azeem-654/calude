@@ -20,6 +20,9 @@
  */
 import { processScheduled, processSequences, syncTracking } from './contactEmail';
 import { campaignSendGate } from './aiSendCap';
+import { featureReady } from './features';
+import { fetchAllowances } from './allowances';
+import { writtenByAi } from './credit';
 import type { Contact } from '../types';
 import type { EmailSequence } from '../types/marketing';
 
@@ -123,7 +126,12 @@ export async function runDueWork(api: DueWorkApi): Promise<DueWorkReport> {
     const scheduledSent = await processScheduled(api.contacts);
     /* The campaign controls say "50 emails a day". This is what makes that
        a limit rather than a number on a screen. */
-    const sequenceSent = await processSequences(api.contacts, api.sequences, campaignSendGate(api.contacts));
+    /* On pay as you go an email the AI wrote is paid for as it is sent, and only
+       the server can do that — so those are left to its run, minutes later.
+       Nobody is charged twice and nothing goes out uncharged from a tab. */
+    const payg = featureReady('payg') && (await fetchAllowances())?.planId === 'payg';
+    const gate = campaignSendGate(api.contacts);
+    const sequenceSent = await processSequences(api.contacts, api.sequences, payg ? (c, s) => !writtenByAi(s) && gate(c, s) : gate);
     await syncTracking();
     try { localStorage.setItem(LAST_RUN_KEY, String(now())); } catch { /* not fatal */ }
     return { ran: true, scheduledSent, sequenceSent };

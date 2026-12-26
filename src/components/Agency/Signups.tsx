@@ -21,6 +21,8 @@ import {
 import { useApp } from '../../context/AppContext';
 import SiteFunnel from './SiteFunnel';
 import PlanLimits from './PlanLimits';
+import CreditAdmin from './CreditAdmin';
+import { featureReady } from '../../services/features';
 import { isInstallOwner } from '../../services/moderation';
 import {
   loadSignups, messageCustomers, saveCustomerSettings, sendDigestNow, type CustomerSettings, type Signup,
@@ -236,6 +238,7 @@ export default function Signups() {
 
       {/* What each package allows — the numbers the site's price cards and every refusal read. */}
       <PlanLimits />
+      {featureReady('payg') && <CreditAdmin />}
 
       {/* ── Compose ── */}
       {composeOpen && (

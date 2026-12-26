@@ -32,7 +32,9 @@
  * gets paid for everybody.
  */
 import { addr, body, fail, json } from '../lib/http';
-import { LEGACY_CENTS, PLAN_CURRENCY, SOLD_PLANS, limitsFor, planByAmount, soldAt } from '../lib/allowances';
+import { LEGACY_CENTS, PLAN_CURRENCY, PLAN_DEFS, SOLD_PLANS, limitsFor, planByAmount, plansOnSale, soldAt } from '../lib/allowances';
+import { creditOn, creditPaid, creditReversed } from '../lib/credit';
+import { CREDIT_REFERENCE, creditHeld, fallToPayg } from './credit';
 import { loadOverrides } from '../lib/allowanceStore';
 import {
   agencyBucketFor, canAccess, dataGet, dataPut, installSecret, nowIso, userFromToken, type Env, type SessionUser,
@@ -90,6 +92,8 @@ const PLAN_CENTS: Record<string, { name: string; cents: number; annualCents: num
      and a legacy plan is renewed, never bought again. */
   SOLD_PLANS().map(p => [p.id, { name: p.name, cents: p.monthlyCents, annualCents: p.annualCents }]),
 );
+/** The name a buyer sees at checkout: the one on the card they pressed (allowances.ts `plansOnSale`). */
+const planName = (env: Env, id: string) => plansOnSale(PLAN_DEFS, creditOn(env)).find(p => p.id === id)?.name ?? PLAN_CENTS[id].name;
 
 async function loadRow(env: Env): Promise<Row | null> {
   return env.DB.prepare('SELECT provider, credentials, provider_ref, status, last_error FROM crm_install_providers WHERE kind = ?')
@@ -291,8 +295,8 @@ export async function handleBilling(req: Request, env: Env): Promise<Response> {
       for (const [planId, p] of Object.entries(PLAN_CENTS)) {
         for (const interval of (p.annualCents ? ['month', 'year'] : ['month']) as ('month' | 'year')[]) {
           const amountCents = interval === 'year' ? p.annualCents : p.cents;
-          const r = await provider.ensurePlan(current.key, { planName: p.name, amountCents, currency: PLAN_CURRENCY, interval }, contextFor(env, await loadRow(env)));
-          plans.push({ planId, name: p.name, interval, amountCents, ok: r.ok, created: r.created, error: r.ok ? '' : r.error });
+          const r = await provider.ensurePlan(current.key, { planName: planName(env, planId), amountCents, currency: PLAN_CURRENCY, interval }, contextFor(env, await loadRow(env)));
+          plans.push({ planId, name: planName(env, planId), interval, amountCents, ok: r.ok, created: r.created, error: r.ok ? '' : r.error });
         }
       }
       const bad = plans.filter(x => !x.ok);
@@ -312,7 +316,7 @@ export async function handleBilling(req: Request, env: Env): Promise<Response> {
     const interval = d.interval === 'year' && plan.annualCents ? 'year' as const : 'month' as const;
     const r = await provider.subscribe(current.key, {
       reference: `owner-test-${planId}-${interval}`,
-      planName: plan.name,
+      planName: planName(env, planId),
       amountCents: interval === 'year' ? plan.annualCents : plan.cents,
       interval, currency: PLAN_CURRENCY,
       email: user.email,
@@ -381,7 +385,7 @@ export async function handleBilling(req: Request, env: Env): Promise<Response> {
          sent "Advanced plan — <business name>": every customer would have
          made a new product in the operator's Creem catalogue, and none of the
          products made ahead (`prepare_plans`) would ever have been used. */
-      planName: plan.name,
+      planName: planName(env, planId),
       amountCents,
       interval,
       currency,
@@ -462,11 +466,13 @@ async function applyPlan(
     .bind(accountId).first<{ owner_email: string }>();
   if (!owner?.owner_email) return;
   if (status === 'cancelled') {
-    await env.DB.prepare("DELETE FROM crm_plans WHERE owner_email = ? AND source NOT IN ('manual', 'default', 'appsumo')")
+    await env.DB.prepare("DELETE FROM crm_plans WHERE owner_email = ? AND source NOT IN ('manual', 'default', 'appsumo', 'payg')")
       .bind(owner.owner_email).run();
     /* An AppSumo buyer who also subscribed, then cancelled, falls back to the
        lifetime tier they bought — not to nothing (routes/appsumo.ts). */
     await applyAppsumoTier(env, owner.owner_email).catch(() => null);
+    /* Somebody with credit left keeps the use of it, on pay as you go. */
+    await fallToPayg(env, owner.owner_email).catch(() => null);
     return;
   }
   if (status !== 'active') return;
@@ -541,6 +547,27 @@ export async function handleBillingWebhook(req: Request, env: Env): Promise<Resp
     const { officeBillEvent } = await import('./office');
     await officeBillEvent(env, event);
     return new Response('ok', { status: 200 });
+  }
+  /* Credit (lib/credit.ts) is a one-time payment too: never a plan, and no
+     commission is earned on it. */
+  if (event.reference.startsWith(CREDIT_REFERENCE)) {
+    if (event.kind === 'paid') {
+      const r = await creditPaid(env, event.reference.slice(CREDIT_REFERENCE.length), {
+        amountCents: event.amountCents, currency: event.currency, paymentRef: event.paymentRef, sessionId: event.sessionId,
+      });
+      if (r === 'held') await creditHeld(env, event.reference.slice(CREDIT_REFERENCE.length), event);
+      return new Response('ok', { status: 200 });
+    }
+    if (!event.reversal) return new Response('ok', { status: 200 });
+  }
+  if (event.reversal) {
+    const mine = await creditReversed(env, {
+      orderId: event.reference.startsWith(CREDIT_REFERENCE) ? event.reference.slice(CREDIT_REFERENCE.length) : '',
+      paymentRef: event.paymentRef, checkoutRef: event.reversal.checkoutRef,
+      reversedCents: event.reversal.reversedCents, ofCents: event.reversal.ofCents, soFar: provider.id === 'stripe',
+      eventKey: event.eventId || event.paymentRef || '',
+    }).catch(() => false);   // a database before 0130 has no credit to reverse
+    if (mine) return new Response('ok', { status: 200 });
   }
   if (event.kind === 'paid' && event.reference) {
     const { markSetupPaid } = await import('./setup');

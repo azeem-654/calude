@@ -26,8 +26,9 @@
  */
 import { nowIso, planFor, resellLimitFor, type Env } from './db';
 import { trialFor, type TrialState } from './trial';
+import { charge, creditOn, creditRefusal, giveBack, reserve, walletOf, type Wallet } from './credit';
 import {
-  callerPlan, METERS, OWNER_LIMITS, TRIAL_NAME, UNLIMITED, cleanLimit, effectivePlans, isPlanKey, limitsFor, meterOf, periodEnd, periodFor, periodOf,
+  CREDIT, FREE_START, callerPlan, creditMoney, extraEmailsOnCredit, plansOnSale, METERS, OWNER_LIMITS, TRIAL_NAME, UNLIMITED, cleanLimit, effectivePlans, isPlanKey, limitsFor, meterOf, periodEnd, periodFor, periodOf,
   refusalText, upgradeFor, verdict, type Limits, type MeterId, type MeterReading, type Overrides, type PlanDef, type StandingKind,
 } from './allowances';
 
@@ -78,7 +79,7 @@ export async function ownerEmailOf(env: Env, accountId: string): Promise<string 
 
 export async function standingOf(env: Env, accountId: string): Promise<Standing> {
   const over = await loadOverrides(env);
-  const plans = effectivePlans(over);
+  const plans = plansOnSale(effectivePlans(over), creditOn(env));
   const email = await ownerEmailOf(env, accountId);
   const trial = email ? await trialFor(env, email).catch(() => null) : null;
   const kind: StandingKind = trial?.kind === 'owner' ? 'owner'
@@ -88,7 +89,9 @@ export async function standingOf(env: Env, accountId: string): Promise<Standing>
   /* planFor's default for anybody without a row is the entry plan — the safe
      direction for a default to be wrong in. */
   const p = email ? await planFor(env.DB, email).catch(() => ({ planId: 'starter' })) : { planId: 'starter' };
-  const planId = isPlanKey(p.planId) ? p.planId : 'starter';
+  /* Pay as you go exists only where it is switched on: a row for it anywhere
+     else is held to the entry plan, never read as a plan with no limits. */
+  const planId = isPlanKey(p.planId) && (p.planId !== 'payg' || creditOn(env)) ? p.planId : 'starter';
   const planName = kind === 'owner' ? 'Install owner'
     : kind === 'trial' || kind === 'ended' ? TRIAL_NAME
       : plans.find(x => x.id === planId)?.name ?? 'Starter';
@@ -183,6 +186,97 @@ export async function usedOf(env: Env, st: Standing, accountId: string, meter: M
   }
 }
 
+/* ── Credit (lib/credit.ts) ── */
+
+/** What one of this costs in credit on this plan; 0 when the plan's own allowance covers it. */
+export function creditPrice(env: Env, st: Standing, meter: MeterId): number {
+  return creditOn(env) && st.kind === 'plan' && st.planId === 'payg' ? CREDIT.price[meter] ?? 0 : 0;
+}
+
+/** Everything ever found, for the free start's own limit on finding businesses. */
+async function everUsed(env: Env, subscriber: string, meter: MeterId): Promise<number> {
+  const r = await env.DB.prepare('SELECT COALESCE(SUM(units), 0) AS n FROM crm_usage WHERE subscriber = ? AND meter = ?')
+    .bind(subscriber, meter).first<{ n: number }>().catch(() => null);
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * What pay as you go adds to the plan's own check, for one meter: the price in
+ * credit, and what somebody who has never paid is held to. null: nothing to
+ * add — ask the plan's allowance as usual.
+ */
+async function paygCheck(env: Env, st: Standing, meter: MeterId, need: number): Promise<Allowed | Refused | null> {
+  if (!creditOn(env) || st.kind !== 'plan' || st.planId !== 'payg') return null;
+  const m = meterOf(meter)!;
+  const no = (message: string, used: number, limit: number): Refused => ({
+    ok: false, code: 'allowance', meter, used, limit, planId: st.planId, planName: st.planName, upgrade: null, resetsAt: '', message, standing: st,
+  });
+  const price = creditPrice(env, st, meter);
+  if (price) {
+    const w = await walletOf(env, st.subscriber);
+    const why = creditRefusal(w, price * need);
+    return why ? no(why, w.spentToday, w.budget) : { ok: true, left: Math.floor(w.available / price), standing: st };
+  }
+  /* Free with the plan, but each costs the operator: while nobody has paid,
+     only as far as the free start goes. */
+  if (meter === 'prospects_found' || meter === 'ai_emails') {
+    const w = await walletOf(env, st.subscriber);
+    if (w.state === 'none' || w.state === 'over') return no(creditRefusal(w, 1), 0, 0);
+    if (meter === 'prospects_found' && w.state === 'free') {
+      const found = await everUsed(env, st.subscriber, meter);
+      const left = FREE_START.prospects - found;
+      if (need > left) return no(`The free start finds ${FREE_START.prospects} businesses and has found ${found}. Add credit in Plan & billing and it carries on, up to ${st.limits[meter].toLocaleString('en-US')} ${m.one}s a month at no charge.`, found, FREE_START.prospects);
+      return { ok: true, left, standing: st };
+    }
+  }
+  return null;
+}
+
+/** How many AI emails past the month this plan's credit covers. 0 on a plan that has none. */
+async function extraEmails(env: Env, st: Standing): Promise<{ n: number; wallet: Wallet | null }> {
+  if (!creditOn(env) || st.kind !== 'plan' || !extraEmailsOnCredit(st.planId)) return { n: 0, wallet: null };
+  const w = await walletOf(env, st.subscriber);
+  return { n: Math.floor(w.available / CREDIT.email), wallet: w };
+}
+
+/* ── The price of an email sent (pay as you go) ── */
+
+/**
+ * Records made by the AI, by their `source` stamp (src/types/provenance.ts).
+ * `marketing-campaign` is not one: it is the customer's own words, scheduled.
+ */
+const AI_MADE = new Set(['autopilot', 'business-wizard', 'content-plan', 'video-campaign', 'video-studio', 'ai-sales-agent', 'business-flow', 'ai-staff']);
+
+/**
+ * Is this campaign email one the AI wrote? By who made the campaign, or by a
+ * line researched for each person. One the customer wrote is theirs, goes from
+ * their own mailbox, and costs nothing to send.
+ */
+export const writtenByAi = (e: { origin?: string; ofAutopilot?: boolean; researched?: boolean }): boolean =>
+  !!e.researched || !!e.ofAutopilot || AI_MADE.has(String(e.origin ?? ''));
+
+export interface EmailFare {
+  /** Pay for one email about to be sent. '' when it is paid for; otherwise why it waits. */
+  pay(ref: string): Promise<string>;
+  /** It was not sent after all. */
+  back(ref: string, why: string): Promise<void>;
+}
+
+/** How this workspace pays for the AI emails it sends, or null when its plan does not charge for sending. */
+export async function emailFare(env: Env, accountId: string): Promise<EmailFare | null> {
+  if (!creditOn(env)) return null;
+  const st = await standingOf(env, accountId);
+  if (st.kind !== 'plan' || st.planId !== 'payg') return null;
+  const key = (ref: string) => `email:${accountId}:${ref}`;
+  return {
+    async pay(ref) {
+      if (await reserve(env, { subscriber: st.subscriber, workspace: accountId, ref: key(ref), cost: CREDIT.email, what: 'email' })) return '';
+      return creditRefusal(await walletOf(env, st.subscriber), CREDIT.email) || 'The credit for this email could not be taken just now. It is tried again on the next run.';
+    },
+    async back(ref, why) { await giveBack(env, key(ref), why).catch(() => undefined); },
+  };
+}
+
 /* ── The check ── */
 
 export interface Allowed { ok: true; left: number; standing: Standing }
@@ -206,12 +300,15 @@ export async function check(
   opts: { projectId?: string; standing?: Standing } = {},
 ): Promise<Allowed | Refused> {
   const st = opts.standing ?? await standingOf(env, accountId);
+  const onCredit = await paygCheck(env, st, meter, need);
+  if (onCredit) return onCredit;
   let limit = st.limits[meter];
   if (meter === 'sub_accounts' && st.kind !== 'owner') limit = (await subAccounts(env, st)).limit;
   if (limit === UNLIMITED) return { ok: true, left: UNLIMITED, standing: st };
   const used = await usedOf(env, st, accountId, meter, opts.projectId);
   const v = verdict(used, limit, need);
-  if (v.ok) return { ok: true, left: v.left, standing: st };
+  const extra = meter === 'ai_emails' ? await extraEmails(env, st) : { n: 0, wallet: null };
+  if (v.ok || need <= v.left + extra.n) return { ok: true, left: v.left + extra.n, standing: st };
   const m = meterOf(meter)!;
   const up = upgradeFor(meter, st, st.plans);
   const upgrade = up ? { id: up.id, name: up.name, limit: up.limits[meter] } : null;
@@ -219,7 +316,8 @@ export async function check(
   return {
     ok: false, code: 'allowance', meter, used, limit, planId: st.kind === 'plan' ? st.planId : st.kind,
     planName: st.planName, upgrade, resetsAt, standing: st,
-    message: refusalText(m, used, limit, st.planName, upgrade, resetsAt),
+    message: refusalText(m, used, limit, st.planName, upgrade, resetsAt)
+      + (extra.wallet ? ` Or add credit in Plan & billing: extra AI emails are ${creditMoney(CREDIT.email)} each.` : ''),
   };
 }
 
@@ -253,13 +351,42 @@ export async function record(
   env: Env, accountId: string, meter: MeterId, ref: string, units = 1, standing?: Standing,
 ): Promise<boolean> {
   try {
-    const subscriber = standing?.subscriber ?? (await ownerEmailOf(env, accountId)) ?? `ws:${accountId}`;
+    const st = creditOn(env) ? standing ?? await standingOf(env, accountId) : standing;
+    const subscriber = st?.subscriber ?? (await ownerEmailOf(env, accountId)) ?? `ws:${accountId}`;
     const r = await env.DB.prepare(
       `INSERT INTO crm_usage (meter, ref, subscriber, account_id, period, units, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(meter, ref) DO NOTHING`,
     ).bind(meter, `${accountId}:${ref}`.slice(0, 300), subscriber, accountId, periodFor(meterOf(meter)), units, nowIso()).run();
-    return (r.meta?.changes ?? 0) > 0;
+    const fresh = (r.meta?.changes ?? 0) > 0;
+    if (fresh && st && creditOn(env)) await chargeFor(env, st, accountId, meter, ref, units);
+    return fresh;
   } catch { return false; }
+}
+
+/**
+ * What a thing just counted costs in credit: its price on pay as you go, or,
+ * on a monthly plan, the AI emails that went past the month. `free` in the ref
+ * is an AI request whose price is already in what it made (aiBudget `inside`).
+ */
+async function chargeFor(env: Env, st: Standing, accountId: string, meter: MeterId, ref: string, units: number): Promise<void> {
+  const price = creditPrice(env, st, meter);
+  const key = `${meter}:${accountId}:${ref}`;
+  if (price) {
+    if (!ref.startsWith(FREE_REF)) await charge(env, { subscriber: st.subscriber, workspace: accountId, ref: key, cost: price * units, what: meter });
+    return;
+  }
+  if (meter !== 'ai_emails' || st.kind !== 'plan' || !extraEmailsOnCredit(st.planId) || st.limits.ai_emails === UNLIMITED) return;
+  const now = await usedOf(env, st, accountId, meter);
+  const past = Math.min(units, Math.max(0, now - st.limits.ai_emails));
+  if (past > 0) await charge(env, { subscriber: st.subscriber, workspace: accountId, ref: key, cost: past * CREDIT.email, what: meter });
+}
+
+/** The start of a ref for an AI request that is counted but costs no credit. */
+export const FREE_REF = 'ai-in-';
+
+/** An AI request's credit back, when the request itself is given back (lib/ai.ts aiRefund). */
+export async function creditBack(env: Env, accountId: string, meter: MeterId, ref: string): Promise<void> {
+  if (creditOn(env)) await giveBack(env, `${meter}:${accountId}:${ref}`, 'It failed, so nothing was charged').catch(() => undefined);
 }
 
 /** Was this thing already counted? */

@@ -25,9 +25,10 @@
 import { addr, body, fail, json } from '../lib/http';
 import { nowIso, userFromToken, workspaceAccess, type Env, type SessionUser } from '../lib/db';
 import {
-  INCLUDED, PLAN_KEYS, TRIAL_LIMITS, TRIAL_NAME, cleanLimit, effectivePlans, limitsFor, meterOf, applyOverrides, planDef, type MeterId,
+  INCLUDED, PLAN_KEYS, TRIAL_LIMITS, plansOnSale, TRIAL_NAME, cleanLimit, effectivePlans, limitsFor, meterOf, applyOverrides, planDef, type MeterId,
 } from '../lib/allowances';
 import { check, loadOverrides, readAll, refusalBody } from '../lib/allowanceStore';
+import { creditOn } from '../lib/credit';
 import { rateLimit } from '../lib/rateLimit';
 import { origin, recordAuthEvent } from '../lib/audit';
 
@@ -62,7 +63,7 @@ const esc = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 async function table(env: Env) {
   const over = await loadOverrides(env);
   return {
-    plans: effectivePlans(over),
+    plans: plansOnSale(effectivePlans(over), creditOn(env)),
     trial: { name: TRIAL_NAME, limits: applyOverrides(TRIAL_LIMITS, over.trial) },
     included: INCLUDED,
     changed: Object.keys(over),
@@ -163,7 +164,7 @@ export async function handleAllowances(req: Request, env: Env): Promise<Response
         await recordAuthEvent(env, { email: user.email, kind: 'operator_plan_removed', detail: `Took back the plan given by hand to ${email}`, ...origin(req) });
         return json({ success: true });
       }
-      if (!planDef(planId)) return fail('Choose one of the plans.', 200, { field: 'grant.plan' });
+      if (!planDef(planId) || (planId === 'payg' && !creditOn(env))) return fail('Choose one of the plans.', 200, { field: 'grant.plan' });
       /* The sub-accounts it allows, stored on the row like a paid plan's. */
       const sub = limitsFor('plan', planId, await loadOverrides(env)).sub_accounts;
       await env.DB.prepare(

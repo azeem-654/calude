@@ -32,6 +32,21 @@ A feature newly incubated gets a card there too, if the owner wants it shown.
 
 ## In the incubator (testing site only)
 
+### `payg` — pay as you go and credit (since 2026-12-26)
+
+No monthly fee, $0.04 for each AI-written email sent, $30 of free credit, and
+the two monthly plans offered to agencies as **Agency** ($97) and **Agency
+Plus** ($297). Modelled on Explee at the owner's word. Rules:
+`docs/claude/money.md`, *Credit*; costs: `docs/PRICING.md`, *Pay as you go*.
+Two switches: this name, and `PAYG` on the Worker (staging's vars only).
+
+To try it on testing: Workspace → Sign-ups & trials → **Pay as you go** →
+*Make a test customer*, sign in with it in a private window, Plan & billing.
+Credit can be given there too. Buying needs Creem's **test** key connected on
+the testing site; a live key is refused there.
+
+Before release: the list at the end of that PRICING.md section.
+
 ### `protron-live` — talking live with Protron (since 2026-11-14)
 
 Real-time speech-to-speech (`services/protron/live.ts`, `/api/live.php`): the

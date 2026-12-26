@@ -29,6 +29,7 @@ import { loadSmsConfig, sendSms } from './lib/sms';
 import { optInLink, prospectSmsBlock } from './lib/smsConsent';
 import { canSend, cannotSendReason, CAN_SEND_SQL, deliver, fromAddressOf } from './lib/deliver';
 import { suppressedSet, unsubscribeUrl, withUnsubscribe } from './lib/suppression';
+import { emailFare, writtenByAi, type EmailFare } from './lib/allowanceStore';
 
 /* Keys the browser syncs up. Same names it uses locally. */
 const ENROLL_KEY = 'crm_sequence_enrollments';
@@ -79,7 +80,7 @@ export function isPersonStep(step: { type?: string } | undefined): boolean {
   const t = String(step?.type ?? '');
   return t === 'phone_call' || t.startsWith('li_');
 }
-interface Sequence { id: string; name: string; status: string; steps: Step[] }
+interface Sequence { id: string; name: string; status: string; steps: Step[]; source?: { origin?: string } }
 interface Contact { id: string; name?: string; firstName?: string; lastName?: string; email?: string; phone?: string; company?: string; jobTitle?: string; status?: string }
 
 /** The per-run ceiling. A workspace with a huge backlog is spread over ticks
@@ -170,6 +171,10 @@ async function runAccount(env: Env, accountId: string, report: TickReport): Prom
   let biz: Business | null = null;
   /* Read once per run, on the first email step: who has said stop. */
   let optedOut: Set<string> | null = null;
+  /* Pay as you go: undefined until asked, null when this plan does not charge for sending. */
+  let fare: EmailFare | null | undefined;
+  let waiting = 0;
+  let waitingWhy = '';
   for (const enr of due) {
     if (sentHere >= MAX_SENDS_PER_ACCOUNT) {
       note(report, accountId, 'Reached this run\'s limit; the rest go on the next tick.');
@@ -214,6 +219,27 @@ async function runAccount(env: Env, accountId: string, report: TickReport): Prom
     /* A sequence someone paused mid-flight must not keep sending. */
     if (seq.status === 'paused') continue;
 
+    /*
+     * On pay as you go an email the AI wrote is paid for here: before the AI
+     * researches a line for it and before it is sent, keyed by this person and
+     * this step so an interrupted run cannot charge twice. With no credit, or
+     * with today's budget used, the step is held where it is, not passed over:
+     * the person gets it when there is credit.
+     */
+    let paidRef = '';
+    if (!isSms && writtenByAi({ origin: seq.source?.origin, researched: hasResearch(step.body ?? '') })) {
+      if (fare === undefined) fare = await emailFare(env, accountId);
+      if (fare) {
+        optedOut ??= await suppressedSet(env, accountId);
+        if (!optedOut.has(target.toLowerCase())) {
+          const ref = `seq:${enr.id}:${enr.currentStep}`;
+          const why = await fare.pay(ref);
+          if (why) { waiting += 1; waitingWhy = why; continue; }
+          paidRef = ref;
+        }
+      }
+    }
+
     if (!biz) biz = await businessFor(env, accountId, null, mailbox?.from.name ?? '');
     /* Their own opt-in link, only when the step asks for it. */
     let person: Person = (step.body ?? '').includes('smsOptInLink') ? { ...contact, smsOptInLink: await optInLink(env, accountId, contact.id) } : contact;
@@ -223,7 +249,7 @@ async function runAccount(env: Env, accountId: string, report: TickReport): Prom
     if (unsub) person = { ...person, unsubscribeUrl: unsub };
     /* The researched opening, only for an email step that has a place for it. */
     if (!isSms && hasResearch(step.body ?? '')) {
-      const r = await researchFor(env, accountId, { ...(contact as unknown as Record<string, unknown>), email: target }, { myCompany: biz.myCompany, offer: biz.offer ?? '' });
+      const r = await researchFor(env, accountId, { ...(contact as unknown as Record<string, unknown>), email: target }, { myCompany: biz.myCompany, offer: biz.offer ?? '', paid: !!paidRef });
       person = { ...person, personalOpener: r.opener, theirChallenge: r.challenge };
     }
     const html = textToHtml(personalise(step.body ?? '', person, biz));
@@ -277,6 +303,8 @@ async function runAccount(env: Env, accountId: string, report: TickReport): Prom
         out = { ok: r.ok, error: r.error };
       }
     }
+
+    if (paidRef && !out.ok) await fare?.back(paidRef, `Not sent: ${out.error}`);
 
     const stepNo = enr.currentStep;
     /* Advance whether or not the send succeeded.
@@ -359,6 +387,7 @@ async function runAccount(env: Env, accountId: string, report: TickReport): Prom
     await dataPut(env.DB, accountId, EMAILS_KEY, JSON.stringify(emails.slice(0, 2000)));
   }
 
+  if (waiting) note(report, accountId, `${waiting} email${waiting === 1 ? ' is' : 's are'} waiting for credit. ${waitingWhy}`);
   if (touched) await dataPut(env.DB, accountId, ENROLL_KEY, JSON.stringify(enrolments));
 }
 

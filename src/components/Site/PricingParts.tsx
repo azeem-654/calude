@@ -20,6 +20,8 @@ import { BILLING_TERMS, hasYearly } from './pricingTerms';
    from the one bundle; with each page loaded on its own, the parts bring it. */
 import './site.css';
 import { featureReady } from '../../services/features';
+import { PaygCard } from './PaygPricing';
+import { PAYG_ON, paygComparison, paygNote, releasedLines } from './paygTerms';
 import {
   CARD_PLANS, COMPARE_NOTES, CUSTOM_OFFER, DEFAULT_TABLE, annualSaving, comparison, dollars, featureLines, fetchPlans,
   type Cell, type PlanDef, type PlanTable,
@@ -66,18 +68,19 @@ export function PlanCards({ table, yearly: askedYearly = false, customHref, onCu
 }) {
   const plans = CARD_PLANS(table.plans);
   const yearly = askedYearly && hasYearly(table);
-  const groups = siteComparison(plans);
+  const groups = PAYG_ON ? paygComparison(table, siteComparison) : siteComparison(plans);
   const [open, setOpen] = useState<string>('');
   const signup = appHref('/signup');
 
   return (
-    <div className={`dc-plans dc-plans-4${plans.length === 3 ? ' dc-plans-3' : ''}`} data-testid="plan-cards">
+    <div className={`dc-plans dc-plans-4${plans.length === 3 && !PAYG_ON ? ' dc-plans-3' : ''}`} data-testid="plan-cards">
+      {PAYG_ON && <PaygCard table={table} />}
       {plans.map(p => {
         const custom = p.kind === 'custom';
         const shown = open === p.id;
         return (
-          <div key={p.id} data-plan={p.id} className={`dc-plan${p.featured ? ' featured' : ''}${custom ? ' dc-plan-custom' : ''}`}>
-            {p.featured && <span className="dc-plan-flag">Most popular</span>}
+          <div key={p.id} data-plan={p.id} className={`dc-plan${p.featured && !PAYG_ON ? ' featured' : ''}${custom ? ' dc-plan-custom' : ''}`}>
+            {p.featured && !PAYG_ON && <span className="dc-plan-flag">Most popular</span>}
             <h3>{p.name}</h3>
             {custom
               ? <div className="dc-plan-price dc-plan-talk">Let’s talk</div>
@@ -85,7 +88,7 @@ export function PlanCards({ table, yearly: askedYearly = false, customHref, onCu
             <p className="dc-plan-tag">
               {!custom && yearly ? `Saves $${dollars(annualSaving(p))} a year · ` : ''}{p.tagline}
             </p>
-            <ul>{(custom ? CUSTOM_OFFER : featureLines(p)).map(f => <li key={f}><Check size={12} /> {f}</li>)}</ul>
+            <ul>{(custom ? CUSTOM_OFFER : PAYG_ON ? releasedLines(featureLines(p)) : featureLines(p)).map(f => <li key={f}><Check size={12} /> {f}</li>)}</ul>
 
             <button type="button" className="dc-plan-more" aria-expanded={shown} aria-controls={`pd-${p.id}`}
               onClick={() => setOpen(shown ? '' : p.id)}>
@@ -108,7 +111,7 @@ export function PlanCards({ table, yearly: askedYearly = false, customHref, onCu
 
             {custom
               ? <a className="dc-btn dc-btn-outline" href={customHref} onClick={e => { if (onCustom) { e.preventDefault(); onCustom(); } }}>Tell us what you need <ArrowRight size={14} /></a>
-              : <a className={`dc-btn ${p.featured ? 'dc-btn-primary' : 'dc-btn-outline'}`} href={signup} {...cross(signup)} onClick={() => track('trial_cta_clicked')}>Start free <ArrowRight size={14} /></a>}
+              : <a className={`dc-btn ${p.featured && !PAYG_ON ? 'dc-btn-primary' : 'dc-btn-outline'}`} href={signup} {...cross(signup)} onClick={() => track('trial_cta_clicked')}>Start free <ArrowRight size={14} /></a>}
             <small className="dc-plan-note">{custom ? 'A reply from a person, by email' : '7 days free · No card required'}</small>
             {!custom && <small className="dc-plan-note dc-plan-terms" data-testid="plan-terms">{BILLING_TERMS}</small>}
           </div>
@@ -124,10 +127,11 @@ export function PlanCards({ table, yearly: askedYearly = false, customHref, onCu
  * a switcher above it.
  */
 export function ComparisonTable({ table }: { table: PlanTable }) {
-  const plans = CARD_PLANS(table.plans);
-  const groups = siteComparison(plans);
-  const [pick, setPick] = useState<string>(plans.find(p => p.featured)?.id ?? plans[0].id);
-  const price = (p: PlanDef) => (p.kind === 'custom' ? 'Let’s talk' : `$${dollars(p.monthlyCents)}/mo`);
+  const payg = PAYG_ON ? table.plans.filter(p => p.kind === 'usage') : [];
+  const plans = [...payg, ...CARD_PLANS(table.plans)];
+  const groups = PAYG_ON ? paygComparison(table, siteComparison) : siteComparison(plans);
+  const [pick, setPick] = useState<string>(payg[0]?.id ?? plans.find(p => p.featured)?.id ?? plans[0].id);
+  const price = (p: PlanDef) => (p.kind === 'custom' ? 'Let’s talk' : p.kind === 'usage' ? 'No monthly fee' : `$${dollars(p.monthlyCents)}/mo`);
 
   return (
     <div className="pc-compare" data-compare>
@@ -159,7 +163,7 @@ export function ComparisonTable({ table }: { table: PlanTable }) {
           </tbody>
         ))}
       </table>
-      <ul className="pc-notes">{COMPARE_NOTES.map(n => <li key={n}>{n}</li>)}</ul>
+      <ul className="pc-notes">{[...COMPARE_NOTES, ...(PAYG_ON ? [paygNote] : [])].map(n => <li key={n}>{n}</li>)}</ul>
     </div>
   );
 }

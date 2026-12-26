@@ -75,6 +75,13 @@ export interface Env {
    * money can be taken for it on live by a request that skips the menu.
    */
   OFFICE_MODE?: string;
+  /**
+   * "on" switches on pay as you go and credit (lib/credit.ts): the free start,
+   * buying credit, and spending it. Staging sets it; live leaves it unset until
+   * the owner releases the `payg` incubator switch, so no plan can be started
+   * and no money taken by a request that skips the screen.
+   */
+  PAYG?: string;
   /** The testing site's lock (lib/stagingGate.ts): a committed hash, or a `user:password` secret that wins over it. Live sets neither. */
   /** Web phones (lib/webPhone.ts): the journey's calls carried to web pages. Testing only; unset, they are not offered. */
   CALL_LINES?: DurableObjectNamespace;

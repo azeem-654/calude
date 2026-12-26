@@ -561,7 +561,7 @@ export default function SiteHome() {
           <a className="ind-strip-card ind-strip-soft" href="#pricing">
             <span className="dc-tile-icon"><LayoutDashboard size={16} /></span>
             <b>CRM &amp; automation software</b>
-            <span>Self-serve subscriptions: Advanced, Scale or Custom — you run it yourself.</span>
+            <span>{featureReady('payg') ? 'Pay as you go, or a monthly plan for agencies. You run it yourself.' : 'Self-serve subscriptions: Advanced, Scale or Custom — you run it yourself.'}</span>
             <i>See software pricing <ArrowRight size={13} /></i>
           </a>
           {serviceShown('ecommerce') && <a className="ind-strip-card" href={INDUSTRY_PAGES.ecommerce.path}>

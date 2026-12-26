@@ -18,9 +18,10 @@ import { LogoMark } from '../shared/Logo';
 import { appHref, isCrossOrigin, siteOrigin } from '../../services/hosts';
 import { usePageTitle } from '../../services/pageTitle';
 import { headFor } from '../../../worker/src/lib/publicPages';
-import { CARD_PLANS, isUnlimited, sendEnquiry, type EnquiryNeed } from '../../services/allowances';
+import { CARD_PLANS, CREDIT, FREE_START, creditMoney, isUnlimited, sendEnquiry, type EnquiryNeed } from '../../services/allowances';
 import { BillingToggle, ComparisonTable, PlanCards, usePlanTable } from './PricingParts';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
+import { PAYG_ON } from './paygTerms';
 import { servicesPublic } from '../../../worker/src/lib/industryPages';
 import { anyServiceShown } from './siteFeatures';
 import './site.css';
@@ -29,7 +30,7 @@ import { featureReady } from '../../services/features';
 const cross = (href: string) => (isCrossOrigin(href) ? { rel: 'noopener' as const } : {});
 
 const NEEDS: { id: EnquiryNeed; label: string }[] = [
-  { id: 'limits', label: 'Higher allowances than Scale' },
+  { id: 'limits', label: PAYG_ON ? 'Higher allowances than Agency Plus' : 'Higher allowances than Scale' },
   { id: 'setup', label: 'Done-for-you setup' },
   { id: 'integrations', label: 'A custom integration' },
   { id: 'invoice', label: 'Invoiced billing' },
@@ -51,7 +52,15 @@ export default function PricingPage() {
     if (window.location.hash === '#custom') setTimeout(() => formRef.current?.scrollIntoView({ block: 'start' }), 60);
   }, []);
 
-  const faq: { q: string; a: string }[] = [
+  /* Pay as you go changes three of the answers and adds two; the rest hold for every plan. */
+  const paygFaq: { q: string; a: string }[] = [
+    { q: 'How does pay as you go work?', a: `You add credit, from ${creditMoney(CREDIT.packs[0])}, and it is spent as you use it. An email the AI writes and sends for you costs ${creditMoney(CREDIT.email)}. Finding businesses and drafting replies are free within the plan’s limits. When the credit or your daily budget is used, emails wait; your card is never charged by itself.` },
+    { q: `Who gets the free ${creditMoney(FREE_START.credits)}?`, a: `Each person or business, once, after connecting the mailbox they will send from. It lasts ${FREE_START.days} days and spends up to ${creditMoney(FREE_START.perDay)} a day, which is about ${FREE_START.perDay / CREDIT.email} emails, a safe pace for a new mailbox. No card is asked for.` },
+    { q: 'How am I billed on Agency and Agency Plus?', a: `${sold.map(p => `${p.name} is $${(p.monthlyCents / 100).toLocaleString('en-US')} a month`).join(' and ')}, or yearly at ten months’ price, in US dollars. The first charge is when you choose the plan, and it renews until you cancel. Taxes, if any apply, are shown at checkout.` },
+    { q: 'What happens when I reach an allowance?', a: `That one thing waits, and the app says which allowance it is and how much is used. AI-written emails can carry on at ${creditMoney(CREDIT.email)} each if you have added credit. Nothing is charged unless you add it. Monthly allowances start again on the 1st.` },
+    { q: 'Can I change plan?', a: 'Yes. You can move from pay as you go to Agency or Agency Plus in Plan & billing at any time, and your credit stays yours. Once you are on a monthly plan, write to us with the form below and we move you.' },
+  ];
+  const everyFaq: { q: string; a: string }[] = [
     { q: 'Is there a free trial?', a: `Yes — 7 days, and no card is asked for. The trial has its own allowance (${table.trial.limits.autopilot_projects} AI Autopilot business workspaces, ${featureReady('video-studio') ? `${table.trial.limits.ai_shorts} AI Shorts, ` : ''}${table.trial.limits.social_posts} social posts, ${table.trial.limits.prospects_found} prospects found), enough to build a real project and see it work.` },
     { q: 'What happens when the trial ends?', a: 'The AI and the automations stop until you choose a plan. Everything you made stays in your workspace, and you can download all of it from Settings at any time.' },
     { q: 'How am I billed?', a: `Monthly, in US dollars: ${sold.map(p => `${p.name} $${(p.monthlyCents / 100).toLocaleString('en-US')} a month`).join(', ')}. The first charge is at the end of the 7-day trial, when you choose a plan in Plan & billing, and the plan renews each month until you cancel. Taxes, if any apply, are shown at checkout.` },
@@ -61,6 +70,8 @@ export default function PricingPage() {
     { q: 'Can I change plan?', a: 'Choose a larger plan from Plan & billing before you subscribe, or, once subscribed, write to us with the form below and we move you.' },
     { q: 'Who sees my card?', a: 'Nobody here. You pay on the payment provider’s own secure checkout; this app never sees or stores your card.' },
   ];
+  const replaced = new Set(['How am I billed?', ...paygFaq.map(f => f.q)]);
+  const faq = PAYG_ON ? [...paygFaq, ...everyFaq.filter(f => !replaced.has(f.q))] : everyFaq;
 
   return (
     <div className="dc pcp">
@@ -76,11 +87,19 @@ export default function PricingPage() {
         <a className="tc-back" href={home}><ArrowLeft size={14} /> Back to the site</a>
         <div className="dc-chapter-head pcp-head">
           <span className="dc-eyebrow">Software plans</span>
-          <h1 className="tc-h1">Advanced, Scale, <em>or Custom.</em></h1>
-          <p>
-            Every number below is what the product holds you to — not an estimate — and every plan is white-label.
-            7 days free, no card required; then {BILLING_CLAUSE}.
-          </p>
+          {PAYG_ON ? <>
+            <h1 className="tc-h1">Pay for the emails you send. <em>No monthly fee.</em></h1>
+            <p>
+              Start with {creditMoney(FREE_START.credits)} of free credit, then {creditMoney(CREDIT.email)} an email. Agencies that run
+              clients under their own brand have two monthly plans, free for 7 days with no card.
+            </p>
+          </> : <>
+            <h1 className="tc-h1">Advanced, Scale, <em>or Custom.</em></h1>
+            <p>
+              Every number below is what the product holds you to — not an estimate — and every plan is white-label.
+              7 days free, no card required; then {BILLING_CLAUSE}.
+            </p>
+          </>}
         </div>
         {/* Points at the managed services, so it goes where they go (siteFeatures.ts). */}
         {anyServiceShown() && <p className="pcp-service" data-testid="pricing-service-note">
@@ -111,7 +130,7 @@ export default function PricingPage() {
         </section>
 
         <section id="white-label" className="pcp-sec">
-          <h2 className="pcp-h2">White-label, on every plan</h2>
+          <h2 className="pcp-h2">{PAYG_ON ? 'White-label, on Agency and Agency Plus' : 'White-label, on every plan'}</h2>
           <p className="pcp-lead">Your clients see your business, not ours. What that means here:</p>
           <div className="tc-grid">
             <div className="tc-card">
@@ -162,8 +181,8 @@ export default function PricingPage() {
         <section id="custom" className="pcp-sec" ref={formRef}>
           <h2 className="pcp-h2">Custom plans</h2>
           <p className="pcp-lead">
-            For more than Scale allows, or something it does not do. Tell us what you need; a person reads it and
-            replies by email, or book a strategy call. A Custom plan starts from everything in Scale and raises what
+            For more than {PAYG_ON ? 'Agency Plus' : 'Scale'} allows, or something it does not do. Tell us what you need; a person reads it and
+            replies by email, or book a strategy call. A Custom plan starts from everything in {PAYG_ON ? 'Agency Plus' : 'Scale'} and raises what
             you need; its price is agreed with you in writing.
           </p>
           <EnquiryForm />

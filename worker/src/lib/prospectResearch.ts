@@ -25,6 +25,8 @@ export interface ResearchContext {
   /** Who is writing and what they offer, so the challenge is one the offer answers. */
   myCompany: string;
   offer: string;
+  /** The email this is for has been paid for on pay as you go, and this line is inside its price. */
+  paid?: boolean;
 }
 
 function parseJson(text: string): Record<string, unknown> | null {
@@ -57,7 +59,7 @@ export async function researchFor(
   if (!site) return remember(NONE, 'no website for this address');
 
   /* Not remembered: a budget or a missing key is about now, not about them. */
-  if (await aiBudget(env, accountId)) return NONE;
+  if (await aiBudget(env, accountId, ctx.paid ? { inside: 'email' } : {})) return NONE;
   const key = await loadAiKey(env, accountId);
   if (!key) return NONE;
 

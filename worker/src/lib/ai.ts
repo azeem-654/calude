@@ -19,7 +19,8 @@ import { installSecret, type Env } from './db';
 import { fingerprint, hasInstallKeys, installPool, remember, withFailover, type Attempt } from './aiPool';
 import { isOpenRouterKey, askOpenRouter, verifyOpenRouterKey, adoptOpenRouterBase } from './openrouter';
 import { TRIAL_ENDED_MESSAGE, trialForWorkspace } from './trial';
-import { take as takeAllowance } from './allowanceStore';
+import { FREE_REF, creditBack, record as countAllowance, standingOf, take as takeAllowance } from './allowanceStore';
+import { creditOn, takeFreeReply, walletOf } from './credit';
 import { cleanJob, jobMayFinish, jobTouch } from './aiJobs';
 import { chainFor, guessTask, taskOf, type AiTask } from './aiTasks';
 import { adoptUsageEnv, capRefusal, freeFirst, recordAiUse, usageEnv } from './aiUsage';
@@ -834,6 +835,30 @@ export async function trialRefusal(env: Env, accountId: string): Promise<string 
 }
 
 /**
+ * AI work whose price on pay as you go is already in something else, so the
+ * request itself is not charged as well:
+ *   made    a post, an article or a campaign, charged for (or counted) as what it is
+ *   email   the line researched for one email, inside the email's price
+ *   reply   a reply draft: free, up to CREDIT.freeReplies a month
+ * On every other plan these are AI credits as they always were.
+ */
+export type Inside = 'made' | 'email' | 'reply';
+
+/** True when this is pay as you go and the request is inside another price: counted, not charged. */
+async function insidePrice(env: Env, accountId: string, inside: Inside): Promise<boolean> {
+  if (!creditOn(env)) return false;
+  const st = await standingOf(env, accountId);
+  if (st.kind !== 'plan' || st.planId !== 'payg') return false;
+  /* Somebody whose free days are over and who has never paid gets nothing free. */
+  const { state } = await walletOf(env, st.subscriber);
+  if (state === 'none' || state === 'over') return false;
+  const ref = `${FREE_REF}${crypto.randomUUID()}`;
+  if (inside === 'reply' && !(await takeFreeReply(env, st.subscriber, accountId, `ai_requests:${accountId}:${ref}`))) return false;
+  await countAllowance(env, accountId, 'ai_requests', ref, 1, st);
+  return true;
+}
+
+/**
  * One AI budget per workspace, shared by every route that spends the key.
  *
  * Only the New Project wizard had a limit; writing, product ideas, page
@@ -841,7 +866,7 @@ export async function trialRefusal(env: Env, accountId: string): Promise<string 
  * operator's AI quota down in a loop. `null` means go ahead; otherwise the
  * sentence to show.
  */
-export async function aiBudget(env: Env, accountId: string, opts: { job?: string; planMeter?: boolean } = {}): Promise<string | null> {
+export async function aiBudget(env: Env, accountId: string, opts: { job?: string; planMeter?: boolean; inside?: Inside } = {}): Promise<string | null> {
   const ended = await trialRefusal(env, accountId);
   if (ended) return ended;
   /* The owner's caps for this workspace (Platform services → AI & cloud usage; lib/aiUsage.ts). */
@@ -856,6 +881,9 @@ export async function aiBudget(env: Env, accountId: string, opts: { job?: string
      that spends the AI key asks here first, so this is where one is counted:
      when it is asked for, because the caller makes the call straight after.
      A call that then fails gives it back (aiRefund). */
+  /* Pay as you go charges for what was made, so the request that made it is
+     counted and costs nothing itself (lib/credit.ts). */
+  if (opts.inside && await insidePrice(env, accountId, opts.inside)) return null;
   const r = await takeAllowance(env, accountId, 'ai_requests', `ai-${crypto.randomUUID()}`);
   const job = cleanJob(opts.job);
   if (!r.ok) {
@@ -878,11 +906,13 @@ export async function aiBudget(env: Env, accountId: string, opts: { job?: string
  */
 export async function aiRefund(env: Env, accountId: string): Promise<void> {
   try {
-    await env.DB.prepare(
+    const gone = await env.DB.prepare(
       `DELETE FROM crm_usage WHERE rowid = (
          SELECT rowid FROM crm_usage WHERE meter = 'ai_requests' AND account_id = ? AND ref LIKE ? AND created_at > ?
-         ORDER BY created_at DESC LIMIT 1)`,
-    ).bind(accountId, `${accountId}:ai-%`, new Date(Date.now() - 10 * 60_000).toISOString()).run();
+         ORDER BY created_at DESC, rowid DESC LIMIT 1) RETURNING ref`,
+    ).bind(accountId, `${accountId}:ai-%`, new Date(Date.now() - 10 * 60_000).toISOString()).first<{ ref: string }>();
+    /* Its credit too, on pay as you go. The row is named, so it is this request's and no other's. */
+    if (gone) await creditBack(env, accountId, 'ai_requests', gone.ref.slice(accountId.length + 1));
   } catch { /* the count is the customer's favour, never their failure */ }
 }
 

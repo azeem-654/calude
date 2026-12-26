@@ -51,6 +51,7 @@ import { handleCommerce } from './routes/commerce';
 import { handleStorefront, handleStorefrontWebhook } from './routes/storefront';
 import { handleSupplier } from './routes/supplier';
 import { handleBilling, handleBillingWebhook } from './routes/billing';
+import { handleCredit } from './routes/credit';
 import { handleProjects } from './routes/projects';
 import { handleIntake } from './routes/intake';
 import { handleSitePlan } from './routes/sitePlan';
@@ -348,6 +349,8 @@ const ROUTES: Record<string, Handler> = {
      way in and still work — see routes/billing.ts. */
   '/api/billing.php': handleBilling,
   '/api/billing-webhook.php': handleBillingWebhook,
+  /* Pay as you go and credit (lib/credit.ts). Refused unless PAYG is on. */
+  '/api/credit.php': handleCredit,
   /* The install owner's one-customer support view (OPS-2). */
   '/api/customer-view.php': handleCustomerView,
   /* Bounces and complaints from the hosted-mail sending provider (E-7). */

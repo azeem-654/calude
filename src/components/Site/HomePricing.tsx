@@ -20,6 +20,8 @@ import { ArrowRight, CalendarCheck, Mail } from 'lucide-react';
 import { strategyCallHref, useBookingState } from '../../services/strategyCall';
 import { BillingToggle, PlanCards, usePlanTable } from './PricingParts';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
+import { PAYG_ON } from './paygTerms';
+import { CREDIT, FREE_START, creditMoney } from '../../services/allowances';
 import { EnquiryForm } from './PricingPage';
 import { anyServiceShown } from './siteFeatures';
 
@@ -44,7 +46,9 @@ export default function HomePricing() {
       <div className="dc-chapter-head">
         <span className="dc-eyebrow">Software pricing</span>
         <h2>Protected Central software. <em>Run it yourself.</em></h2>
-        <p>The CRM and marketing-automation platform as a self-serve subscription: 7 days free with no card, then {BILLING_CLAUSE}. Every number on a card is what the product holds you to.</p>
+        {PAYG_ON
+          ? <p>Start with {creditMoney(FREE_START.credits)} of free credit and pay {creditMoney(CREDIT.email)} for each email the AI writes and sends, with no monthly fee. Agencies have two monthly plans.</p>
+          : <p>The CRM and marketing-automation platform as a self-serve subscription: 7 days free with no card, then {BILLING_CLAUSE}. Every number on a card is what the product holds you to.</p>}
       </div>
 
       {hasYearly(table) && <BillingToggle yearly={yearly} onChange={setYearly} />}

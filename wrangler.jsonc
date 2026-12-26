@@ -190,6 +190,10 @@
            owner releases the `office-mode` incubator switch. */
         "OFFICE_MODE": "on",
 
+        /* Pay as you go and credit (docs/claude/money.md, "Credit"). Same rule:
+           the server refuses it unless this is on, and live leaves it unset. */
+        "PAYG": "on",
+
         /* The lock's hash — never the password. Change the password with the
            secret STAGING_GATE ("user:password") on crmpro-staging. */
         "STAGING_GATE_HASH": "48fc9bca4043e6ceaa83ac3ba55baa98491a2d9be838cbfa731563b339f7e9e1",

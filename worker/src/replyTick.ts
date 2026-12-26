@@ -205,7 +205,7 @@ async function doMailbox(
     /* The workspace's AI budget, asked per message actually drafted (F-3) —
        not per tick, which would spend an allowance every five minutes on an
        empty inbox. Refused: left unseen, so it is answered once there is room. */
-    const refused = await aiBudget(env, accountId);
+    const refused = await aiBudget(env, accountId, { inside: 'reply' });
     if (refused) {
       report.notes.push(`${mb.label || 'mailbox'}: replies held — ${refused.slice(0, 160)}`);
       return;

@@ -27,6 +27,10 @@ import { DEFAULT_TABLE, SOLD_PLANS, annualSaving, dollars, featureLines, fetchPl
 import { appHref, siteOrigin } from '../../services/hosts';
 import { appsumoStanding, type AppsumoStanding } from '../../services/appsumo';
 import UsageCard from './UsageCard';
+import CreditCardPanel, { PaygPlanCard } from './CreditCard';
+import { creditStatus, type CreditStatus } from '../../services/credit';
+import { featureReady } from '../../services/features';
+import { refreshAllowances } from '../../services/allowances';
 import { billingFor, openBillingPortal, createClientCheckout } from '../../services/billing';
 import { fetchOperatorBilling } from '../../services/operatorBilling';
 import { myAccount, onMyAccount, type MyAccount } from '../../services/customers';
@@ -51,6 +55,15 @@ export default function ClientBilling() {
   const [table, setTable] = useState<PlanTable>(DEFAULT_TABLE);
   const [yearlyAsked, setYearly] = useState(false);
   useEffect(() => { void fetchPlans().then(t => { if (t) setTable(t); }); }, []);
+  /* Pay as you go and credit (the incubator's `payg`): null where it is off or could not be read, and the screen is then as it always was. */
+  const [credit, setCredit] = useState<CreditStatus | null>(null);
+  useEffect(() => {
+    if (!featureReady('payg')) return;
+    let alive = true;
+    void creditStatus().then(r => { if (alive && r.success) setCredit(r.credit); });
+    return () => { alive = false; };
+  }, []);
+  const creditChanged = (c: CreditStatus) => { setCredit(c); refreshAllowances(); void myAccount(true).then(setAcct); };
   /* The switch appears only while a plan on sale has a yearly price (back since 2026-10-29). */
   const offersYearly = SOLD_PLANS(table.plans).some(p => p.annualCents > 0);
   const yearly = yearlyAsked && offersYearly;
@@ -73,7 +86,8 @@ export default function ClientBilling() {
   const source = deal?.activePlan?.source ?? '';
   const onDeal = paid && source === 'appsumo';
   const given = paid && source === 'manual';
-  const portal = paid && !onDeal && !given;
+  const payg = !!credit?.onPayg;
+  const portal = paid && !onDeal && !given && !payg;
   /* Only meaningful for accounts older than trials, which the server cannot
      yet answer for: a checkout started from this browser and not finished. */
   const awaiting = !trial || trial.kind === 'legacy' ? billingFor(accountId).status === 'checkout_sent' : false;
@@ -115,6 +129,8 @@ export default function ClientBilling() {
     ? { Icon: Loader, label: 'Checking…', color: MUTED, bg: '#f1f2f4', line: '' }
     : owner
       ? { Icon: ShieldCheck, label: 'Install owner', color: '#047857', bg: '#d1fae5', line: 'You run this installation, so this account is never billed. How your customers pay you is set in Settings → Billing.' }
+      : payg
+        ? { Icon: CheckCircle2, label: 'Pay as you go', color: '#047857', bg: '#d1fae5', line: 'No monthly fee. You pay for what the AI makes and sends, from the credit below.' }
       : onDeal
         ? { Icon: CheckCircle2, label: 'AppSumo lifetime deal', color: '#047857', bg: '#d1fae5', line: `${deal?.tier?.name ?? 'Your AppSumo tier'} — ${deal?.license ? 'activated from your AppSumo account' : `${deal?.codes ?? 0} of ${deal?.max ?? 3} codes redeemed`}. Paid once on AppSumo: nothing to pay here, and it does not renew or expire.` }
       : given && deal?.reviewer
@@ -166,6 +182,10 @@ export default function ClientBilling() {
         )}
       </div>
 
+      {credit && (credit.onPayg || (credit.kind === 'plan' && (credit.planId === 'growth' || credit.planId === 'scale'))) && (
+        <CreditCardPanel credit={credit} onChange={creditChanged} />
+      )}
+
       <UsageCard />
 
       {/* In the phone apps plans are not sold (services/nativeApp.ts — the stores' billing rules). */}
@@ -174,10 +194,10 @@ export default function ClientBilling() {
           Plans and payments are not available in the app. Everything in your workspace works here the same as anywhere else.
         </p>
       )}
-      {!paid && !owner && acct !== undefined && canBuyPlans() && (
+      {(!paid || payg) && !owner && acct !== undefined && canBuyPlans() && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '4px 0 12px' }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: INK }}>Choose a plan</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: INK }}>{payg ? 'Running clients? Move to a monthly plan' : 'Choose a plan'}</div>
             {!offersYearly && <div style={{ fontSize: 12.5, color: MUTED }}>US dollars, billed monthly · renews until you cancel</div>}
             {offersYearly && <div role="radiogroup" aria-label="Billing period" style={{ display: 'inline-flex', background: '#eceef1', borderRadius: 999, padding: 3, gap: 2 }}>
               {([['month', 'Monthly'], ['year', 'Yearly · 2 months free']] as const).map(([k, label]) => {
@@ -198,6 +218,7 @@ export default function ClientBilling() {
             </div>
           )}
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(195px, 100%), 1fr))' }}>
+            {credit?.canStart && <PaygPlanCard onStarted={creditChanged} />}
             {SOLD_PLANS(table.plans).map(p => (
               <div key={p.id} data-plan={p.id} style={{ background: '#fff', border: p.featured ? `2px solid ${INK}` : '1px solid #e3e6ea', borderRadius: 16, padding: 18, display: 'grid', gap: 10, alignContent: 'start' }}>
                 <div style={{ fontWeight: 800, color: INK }}>{p.name}</div>
@@ -224,7 +245,7 @@ export default function ClientBilling() {
             <strong style={{ color: INK }}>Every plan includes:</strong> {table.included.join(' · ')}.
           </p>
           <p style={{ color: MUTED, fontSize: 12.5, lineHeight: 1.6, margin: '8px 0 0' }}>
-            Need more than Scale, done-for-you setup or invoiced billing?{' '}
+            Need more than {SOLD_PLANS(table.plans).at(-1)?.name ?? 'Scale'}, done-for-you setup or invoiced billing?{' '}
             <a href={`${siteOrigin()}/pricing#custom`} target="_blank" rel="noopener noreferrer" style={{ color: INK, fontWeight: 700 }}>Ask about a Custom plan</a>
             {' '}· <a href={`${siteOrigin()}/pricing#compare`} target="_blank" rel="noopener noreferrer" style={{ color: INK, fontWeight: 700 }}>Compare every feature</a>
             {' '}· <a href={appHref('/appsumo')} style={{ color: INK, fontWeight: 700 }}>Redeem an AppSumo code</a>

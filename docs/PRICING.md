@@ -253,6 +253,37 @@ profitable. The Cloudflare base (Workers Paid, $5/mo) and D1 are shared by all.
 
 ---
 
+## Pay as you go (testing only since 2026-12-26)
+
+Modelled on Explee at the owner's word: no monthly fee, a price per email sent,
+$30 of free credit. Not on live; no live price has changed.
+
+| | Pay as you go | Agency (Advanced, id `growth`) | Agency Plus (Scale) |
+|---|---|---|---|
+| A month | $0 | $97 | $297 |
+| AI-written emails | $0.04 each, when sent | 1,500 written, then $0.04 each | 9,000 written, then $0.04 each |
+| Other AI work | 1¢ a request or post, 10¢ an article | in the plan | in the plan |
+| Businesses found | free, 2,000 a month | 2,000 | 12,000 |
+
+**What an account that never pays can cost** (estimates from the table above,
+high end of each): $30 is 3,000 credits. All on emails: 750 × $0.004 = $3, plus
+300 businesses found and checked at $0.02 = $6, plus reply drafts ≈ $2: about
+**$11**. All on AI requests instead: 3,000 × $0.003 = $9, plus the same $8:
+about **$17**. Typical is a dollar or two. 20 free starts a day is the ceiling
+for the whole install: at worst about $340 a day.
+
+**A purchase**: credit sold at 1¢ costs at most 0.6¢ at the high end ($0.024 an
+email), and the processor takes its fee: at ~3% + 30¢, 9% of $5 but 6% of $10, which is why
+$10 is the smallest pack.
+
+**Before it goes live**, in order: AppSumo's agreement on a $0 plan beside
+their lifetime deal; the four Creem products (`prepare_plans`) under the new
+names; one real $10 bought and refunded; the server-rendered pricing page and
+guides (`lib/seo/`) and the help assistant's words, which still say Advanced
+and Scale; then `PAYG=on` for live and `payg` out of `REHEARSING`.
+
+---
+
 ## Plan ids, and customers who bought before these packages
 
 `crm_plans.plan_id` keeps the ids it always had. What each is now:

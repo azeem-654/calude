@@ -189,7 +189,7 @@ export async function applyAppsumoTier(env: Env, email: string): Promise<string 
     `INSERT INTO crm_plans (owner_email, plan_id, resell_limit, source, updated_at) VALUES (?, ?, ?, 'appsumo', ?)
      ON CONFLICT(owner_email) DO UPDATE SET plan_id = excluded.plan_id, resell_limit = excluded.resell_limit,
        source = 'appsumo', updated_at = excluded.updated_at
-     WHERE crm_plans.source IN ('appsumo', 'default')`,
+     WHERE crm_plans.source IN ('appsumo', 'default', 'payg')`,
   ).bind(email, planId, sub, nowIso()).run();
   return planId;
 }

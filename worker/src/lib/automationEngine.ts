@@ -46,6 +46,7 @@ import { wrapEmail } from './designLayouts';
 import { logoAddress } from './brandLogo';
 import { optInLink, prospectSmsBlock } from './smsConsent';
 import { suppressedSet, unsubscribeUrl, withUnsubscribe } from './suppression';
+import { emailFare, writtenByAi, type EmailFare } from './allowanceStore';
 
 /**
  * The project client's logo as an absolute, signed address — a mail client
@@ -424,6 +425,8 @@ export async function runAutomations(env: Env): Promise<AutomationReport> {
     /* Who has said stop, read on the first email this run sends. */
     let optedOut: Set<string> | null = null;
     const bizCache = new Map<string, Business>();
+    /* How this workspace pays for AI emails: undefined until the first one, null when its plan does not charge for sending. */
+    let fare: EmailFare | null | undefined;
     const logoCache = new Map<string, string>();
     let smsLoaded = false;
 
@@ -532,6 +535,24 @@ export async function runAutomations(env: Env): Promise<AutomationReport> {
           const subject = personalise(String(node.config?.subject ?? '') || `A message from ${mailbox!.from.name || 'us'}`, contact, biz);
           const cfg = (k: string) => String(node.config?.[k] ?? '').trim();
           const bodyText = String(node.config?.body ?? node.config?.preview ?? '');
+          /* Pay as you go: an email in a workflow AI Autopilot owns, or with a
+             line researched for this person, is paid for before it is sent.
+             Without credit the run stands where it is and looks again in an
+             hour — said in the tick's notes, not logged every time. */
+          let paidRef = '';
+          if (writtenByAi({ ofAutopilot: !!a.projectId, researched: hasResearch(bodyText) })) {
+            if (fare === undefined) fare = await emailFare(env, accountId);
+            if (fare) {
+              const ref = `auto:${run.id}:${steps}`;
+              const why = await fare.pay(ref);
+              if (why) {
+                await advance(env, run.id, node.id, new Date(Date.now() + 3_600_000).toISOString(), run.steps_taken);
+                report.notes.push(`"${a.name}": an email is waiting for credit. ${why}`);
+                continue;
+              }
+              paidRef = ref;
+            }
+          }
           /* Their own opt-in link, made only when the email asks for it. */
           let person: Person = bodyText.includes('smsOptInLink') ? { ...contact, smsOptInLink: await optInLink(env, accountId, contact.id) } : contact;
           /* The signed opt-out: footer (or `{{unsubscribe}}`) and header. */
@@ -539,7 +560,7 @@ export async function runAutomations(env: Env): Promise<AutomationReport> {
           if (unsub) person = { ...person, unsubscribeUrl: unsub };
           /* The researched opening, only when the email has a place for it. */
           if (hasResearch(bodyText)) {
-            const r = await researchFor(env, accountId, { ...(contact as unknown as Record<string, unknown>), email: to }, { myCompany: biz.myCompany, offer: biz.offer ?? '' });
+            const r = await researchFor(env, accountId, { ...(contact as unknown as Record<string, unknown>), email: to }, { myCompany: biz.myCompany, offer: biz.offer ?? '', paid: !!paidRef });
             person = { ...person, personalOpener: r.opener, theirChallenge: r.challenge };
           }
           let html = textToHtml(personalise(bodyText, person, biz));
@@ -555,6 +576,7 @@ export async function runAutomations(env: Env): Promise<AutomationReport> {
             replyTo: mailbox!.from.replyTo || undefined,
             unsubscribeUrl: unsub || undefined,
           });
+          if (paidRef && !r.ok) await fare?.back(paidRef, `Not sent: ${r.error}`);
           /* The same per-recipient row every other send writes, so "did that
              reach them" is answered in one place whatever produced it. */
           await logDelivery(env, accountId, {

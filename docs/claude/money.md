@@ -159,6 +159,51 @@ docs/PRICING.md has the market research, costs and what white-label means.
   (`mailboxesOf`, `lib/retail.ts`) and refuses an order whose priced count
   differs (D-1). `test:domains`.
 
+## Credit — pay as you go, and AI emails past a month (`payg`, testing only)
+
+The owner, 2026-12-26: "I want to follow the payment plans like eXplee", then
+"Build with $30 free". One credit is one US cent. Prices, packs and the free
+start are `CREDIT` and `FREE_START` in allowances.ts; the rules
+`lib/credit.ts`; the route `routes/credit.ts` (`/api/credit.php`); the tables
+migration 0130; the screens `Billing/CreditCard.tsx`, `Agency/CreditAdmin.tsx`
+(Sign-ups & trials) and `Site/PaygPricing.tsx`. `npm run test:credit`.
+
+- **Two switches, both needed**: `PAYG=on` on the Worker (staging's vars only)
+  and `payg` in `REHEARSING`. Off, the plan table has no `payg` in it, the
+  names are Advanced and Scale, the route refuses and nothing is charged; a
+  `payg` row in `crm_plans` is held to the entry plan. The migration is
+  additive and unread on live.
+- **What an email costs, exactly.** On pay as you go: 4 credits for an email
+  the AI wrote, **when it is sent** — a campaign the AI made (its `source`
+  stamp), a workflow AI Autopilot owns, or any email with a researched line
+  (`writtenByAi`). Writing it and the researched line are inside that price
+  (`aiBudget` `inside`). The customer's own words cost nothing to send. On the
+  two monthly plans: 4 credits for an email **written** past the month's
+  `ai_emails`, which is what that allowance has always counted. AppSumo and
+  the legacy plans have no extras.
+- **Paid before it goes** (`emailFare` → `reserve`): one conditional insert
+  checks balance, day's budget and free period and takes the credit, keyed by
+  person and step. No credit: the step is **held**, not passed over. Refused
+  by the mail server: given back (`giveBack`). Everything else is checked
+  first and charged when recorded (`allowanceStore.record`).
+- **The balance moves only by the ledger's trigger.** Never write
+  `crm_credit_wallets.balance`. Every row is keyed (kind, ref): no retry or
+  redelivered webhook counts twice.
+- **The browser's own sending pass leaves AI campaigns to the server** on this
+  plan (`services/dueWork.ts`), or they would go out uncharged from a tab.
+- **The free start is one per person or business**: sign-in address, proven
+  mailbox and company domain are claimed together, as hashes, in one
+  transaction; two per network address in 30 days; 20 a day for the install.
+  Until a first purchase: 30 days, $2 a day, 300 businesses in all. **No card
+  is checked**: Creem sells a product or nothing, so it cannot.
+- **Buying** is a one-time checkout, reference `credit-order-<id>`, answered in
+  the billing webhook before any subscription handling: never a plan, no
+  commission. A wrong amount is `held` and the owner told. A refund or dispute
+  takes the credit back out, below zero if it is spent. **The testing site
+  refuses to sell with a live key.**
+- A subscriber who cancels with bought credit left falls to pay as you go
+  (`fallToPayg`); redeeming AppSumo replaces it.
+
 ## The affiliate program — 40% of every payment, for as long as it pays
 
 `lib/affiliate.ts` holds the rules (rate 40, 30-day hold, 14-day attribution

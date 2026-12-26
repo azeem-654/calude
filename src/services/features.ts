@@ -72,6 +72,10 @@ const REHEARSING = new Set<string>([
      on testing only, replacing the office as the main dashboard. */
   'protron-sun',     // the dashboard is Protron's sun (components/ProtronSun); the old dashboard stays at /reports. On: the Office toggle and menu are hidden
   /* 2026-12-20 — the owner asked for the Marketplace monitor with the sun's data. */
+  /* 2026-12-26 — the owner: "I want to follow the payment plans like eXplee",
+     then "Build with $30 free". Testing only: no price on live has changed. The
+     server also needs PAYG=on (staging only). */
+  'payg',            // pay as you go and credit, and the monthly plans sold as Agency and Agency Plus. Off: the plans and prices are exactly as they were
   'marketplace-monitor', // Marketplace monitor (/marketplaces): your listings' public pages read daily. Off: no menu, the page says it is coming
 ]);
 
@@ -85,7 +89,7 @@ const PARKED = new Set<string>([
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
   | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp'
-  | 'office-mode' | 'protron-sun' | 'marketplace-monitor';
+  | 'office-mode' | 'protron-sun' | 'marketplace-monitor' | 'payg';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {
@@ -93,6 +97,9 @@ export function featureReady(name: Feature): boolean {
   if (!REHEARSING.has(name)) return true;
   return isRehearsal();
 }
+
+/** True once it is out of the incubator, whichever site this is — for a price list, which must not sell what customers do not have. */
+export const featureReleased = (name: Feature): boolean => !REHEARSING.has(name) && !PARKED.has(name);
 
 /** True when it exists but is being held back *here*. Draws the "Soon" label. */
 export function featureComingSoon(name: Feature): boolean {

@@ -184,7 +184,7 @@ ok('…with the counts as the refusals see them', view.meters.find(m => m.id ===
 console.log('The route');
 const post = (b: Record<string, unknown>) => handleAllowances(new Request('https://x.test/api/allowances.php', { method: 'POST', body: JSON.stringify(b) }), env).then(r => r.json() as Promise<Record<string, any>>);
 const pub = await post({ action: 'plans' });
-ok('`plans` needs no session and is the plan table', pub.success && JSON.stringify(pub.plans) === JSON.stringify(PLAN_DEFS) && JSON.stringify(pub.trial.limits) === JSON.stringify(TRIAL_LIMITS));
+ok('`plans` needs no session and is the plan table, without pay as you go where that is off', pub.success && JSON.stringify(pub.plans) === JSON.stringify(PLAN_DEFS.filter(p => p.kind !== 'usage')) && JSON.stringify(pub.trial.limits) === JSON.stringify(TRIAL_LIMITS));
 ok('status needs a session', (await post({ action: 'status', accountId: 'acct-trial' })).code === 'unauthorised');
 sql.prepare("INSERT INTO crm_plan_limits (plan_id, meter, value, updated_at) VALUES ('growth', 'ai_shorts', 150, ?)").run(now);
 const changed = await post({ action: 'plans' });

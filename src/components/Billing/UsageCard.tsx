@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 import { Gauge, Infinity as InfinityIcon, Loader } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
-  METERS, fetchAllowances, fill, formatLimit, isUnlimited, meterOf, onAllowances, type AllowanceView, type MeterId, type MeterReading,
+  CREDIT, METERS, creditMoney, fetchAllowances, fill, formatLimit, isUnlimited, meterOf, onAllowances, type AllowanceView, type MeterId, type MeterReading,
 } from '../../services/allowances';
 import { featureReady } from '../../services/features';
 import { getSession } from '../../services/auth';
@@ -48,16 +48,18 @@ function Bar({ r }: { r: Pick<MeterReading, 'used' | 'limit'> }) {
   );
 }
 
-function Row({ r }: { r: MeterReading }) {
+function Row({ r, payg }: { r: MeterReading; payg: boolean }) {
   const m = meterOf(r.id)!;
   const unlimited = isUnlimited(r.limit);
   const full = !unlimited && r.used >= r.limit;
+  /* On pay as you go a priced meter has no limit of its own: credit is the limit. */
+  const each = payg ? CREDIT.price[r.id] : undefined;
   return (
     <div data-meter={r.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }} title={m.counted}>{m.label}</span>
         <span style={{ fontSize: 13, color: full ? '#b91c1c' : '#3f4247', fontVariantNumeric: 'tabular-nums', fontWeight: full ? 700 : 500 }}>
-          {unlimited
+          {each ? <>{round(r.used).toLocaleString('en-US')} used · {creditMoney(each)} each</> : unlimited
             ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{round(r.used).toLocaleString('en-US')} used · <InfinityIcon size={13} aria-hidden="true" /> Unlimited</span>
             : <>{round(r.used).toLocaleString('en-US')} of {formatLimit(r.limit, m)}</>}
         </span>
@@ -77,7 +79,8 @@ export default function UsageCard() {
   /* A single business is not shown the allowances for running other
      businesses (audit E6-2); they are on its plan all the same. */
   const agency = runsClients(isInstallOwner(), getSession()?.user.accountId);
-  const groups = [...new Set(METERS.map(m => m.group))].filter(g => (g !== 'Video' || featureReady('video-studio')) && (g !== 'Phone' || featureReady('phone-calls')));
+  const payg = v?.planId === 'payg';
+  const groups = [...new Set(METERS.map(m => m.group))].filter(g => (g !== 'Video' || featureReady('video-studio')) && (g !== 'Phone' || featureReady('phone-calls')) && !(payg && (g === 'Phone' || g === 'Video')));
 
   return (
     <section aria-labelledby="usage-h" data-usage-card style={{ background: '#fff', borderRadius: 18, padding: 'clamp(18px, 4vw, 28px)', marginBottom: 18 }}>
@@ -102,7 +105,7 @@ export default function UsageCard() {
               <div key={g} style={{ display: 'grid', gap: 14 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: MUTED, borderBottom: `1px solid ${LINE}`, paddingBottom: 6 }}>{g}</div>
                 <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
-                  {v.meters.filter(r => meterOf(r.id)?.group === g).filter(r => !(AGENCY_METERS.has(r.id) && !agency)).map(r => <Row key={r.id} r={r} />)}
+                  {v.meters.filter(r => meterOf(r.id)?.group === g).filter(r => !(AGENCY_METERS.has(r.id) && !agency)).filter(r => !(payg && r.limit === 0)).map(r => <Row key={r.id} r={r} payg={payg} />)}
                 </div>
               </div>
             ))}

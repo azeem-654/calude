@@ -500,7 +500,7 @@ async function runAgentNodeOnce(
 
   /* The workspace's AI budget too (F-3): caps and the monthly AI requests,
      the same gate every browser-started AI call passes. */
-  const aiNo = await aiBudget(env, accountId);
+  const aiNo = await aiBudget(env, accountId, meter ? { inside: 'made' } : {});
   if (aiNo) return { outcome: 'skipped', detail: `Nothing was written. ${aiNo}` };
   charge.taken = true;
 
@@ -959,7 +959,7 @@ export async function repurposeRecording(
   rec: { title: string; text: string; videoProjectId: string; autopilotProjectId?: string | null },
   want: RepurposeWant,
 ): Promise<RepurposeResult> {
-  const aiNo = await aiBudget(env, accountId);
+  const aiNo = await aiBudget(env, accountId, { inside: 'made' });
   if (aiNo) return { links: [], notes: [`Nothing was written. ${aiNo}`] };
   const apiKey = await loadAiKey(env, accountId);
   if (!apiKey) return { links: [], notes: ['Writing is unavailable on this installation at the moment, so nothing was written.'] };
