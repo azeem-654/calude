@@ -1126,6 +1126,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 }
 .dc-foot-cols div a {
   display: block;
+  overflow-wrap: anywhere;
   font-size: 13.5px;
   padding: 4px 0;
   transition: color 0.2s ease, transform 0.2s ease;

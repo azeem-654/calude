@@ -88,10 +88,13 @@ const links = (kinds: SeoPage['kind'][]): string => SEO_PAGES.filter(p => kinds.
 const SHORT: Record<string, string> = {
   '/features/ai-prospecting': 'AI Prospecting', '/features/ai-autopilot': 'AI Autopilot', '/features/email-campaigns': 'Email campaigns',
   '/features/booking-pages': 'Booking pages', '/features/white-label-crm': 'White-label CRM',
+  '/compare/crm-and-lead-generation-tools': 'Ten tools compared',
   '/guides/find-businesses-without-a-website': 'Businesses without a website', '/guides/newly-registered-companies-uk': 'Newly registered UK companies',
   '/guides/cold-email-rules-uk': 'UK cold email rules', '/guides/introduction-email-to-property-managers': 'Emails to property managers',
   '/guides/check-before-ai-sends-email': 'Checking AI-written emails', '/guides/quote-follow-up-emails': 'Quote follow-up emails',
   '/guides/missed-appointment-messages': 'Missed appointment messages',
+  '/guides/cold-email-rules-canada': 'Canadian cold email rules', '/guides/commercial-cleaning-introduction-email': 'Emails for cleaning companies',
+  '/guides/subcontractor-introduction-email': 'Subcontractor introductions', '/guides/what-to-charge-for-white-label-crm': 'Pricing a white-label CRM',
 };
 const short = (p: SeoPage): string => SHORT[p.path] ?? p.h1;
 

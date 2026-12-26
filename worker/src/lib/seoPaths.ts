@@ -16,6 +16,7 @@ export const SEO_PATHS: readonly string[] = [
   '/features/email-campaigns',
   '/features/booking-pages',
   '/features/white-label-crm',
+  '/compare/crm-and-lead-generation-tools',
   '/guides/find-businesses-without-a-website',
   '/guides/newly-registered-companies-uk',
   '/guides/cold-email-rules-uk',
@@ -23,6 +24,10 @@ export const SEO_PATHS: readonly string[] = [
   '/guides/check-before-ai-sends-email',
   '/guides/quote-follow-up-emails',
   '/guides/missed-appointment-messages',
+  '/guides/cold-email-rules-canada',
+  '/guides/commercial-cleaning-introduction-email',
+  '/guides/subcontractor-introduction-email',
+  '/guides/what-to-charge-for-white-label-crm',
 ];
 
 export const seoPath = (pathname: string): string => (pathname.replace(/\/+$/, '') || '/').toLowerCase();

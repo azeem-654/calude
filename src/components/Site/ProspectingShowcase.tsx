@@ -34,8 +34,12 @@ import { motionReduced } from '../../services/motion';
 
 const PROSPECTING = [
   { icon: Sparkles, title: 'Ask in a sentence', body: '"Real estate agents in Richmond, Virginia with a website." It searches, reads, checks — and shows each step as it runs, with what it found.' },
-  { icon: MapPin, title: 'Three kinds of source', body: 'Business directories, official registers (the UK company register, with directors) and Google Maps — named for what they are, on every row.' },
-  { icon: Globe, title: 'The email they publish', body: 'Each business\'s own website is read for the address it chose to publish. Never a guessed firstname@ that bounces.' },
+  /* Google Maps and the UK company register are not named here: each needs the
+     install's own key, and live has neither (Google refuses the Places key
+     until its deposit is paid; no Companies House key). Put them back when
+     Settings → Platform services shows them Working. */
+  { icon: MapPin, title: 'Named sources', body: 'Open business directories covering most of the world, then the business\'s own website. Every row says which one it came from.' },
+  { icon: Globe, title: 'A real contact address', body: 'The one listed for the business, or read from its own website when the directory has none. Never a guessed firstname@.' },
   { icon: ShieldCheck, title: 'Checked before you send', body: 'Format, domain and mail server on every address — and the mailbox itself, catch-alls and named people when a mailbox verifier is connected.' },
   { icon: ListChecks, title: 'Straight into work', body: 'Save a list, or add the ticked ones to a workflow, an AI Autopilot business workspace or an email campaign — each row time-stamped with when it was found.' },
   /* This card said "No scraped LinkedIn" until the Lead Directory (the owner's
@@ -113,7 +117,7 @@ function TradeRow({ items, reverse }: { items: Trade[]; reverse?: boolean }) {
 /* No counts: a number floating beside the screens reads as somebody's result. */
 const CHIPS = [
   { icon: Search, title: 'Found', sub: 'For example, realtors in Richmond, Virginia' },
-  { icon: Globe, title: 'Websites read', sub: 'The address each one publishes' },
+  { icon: Globe, title: 'Websites read', sub: 'Where no address is listed' },
   { icon: ShieldCheck, title: 'Addresses checked', sub: 'Format, domain and mail server, before you send' },
   { icon: CalendarClock, title: 'New leads every day', sub: 'As many as you choose, into an AI Autopilot business workspace' },
 ];
@@ -129,7 +133,7 @@ export default function ProspectingShowcase() {
       className="dc-prospect"
       eyebrow="AI Prospecting"
       title={<>Say who to sell to. <em>Get leads you can reach — every day.</em></>}
-      body={<>One sentence finds the businesses, reads the email address each one publishes on its own website, and
+      body={<>One sentence finds the businesses and their contact email, from open directories and their own websites, and
         checks it before you send. <b>Every lead is checked the moment you ask</b> and stamped with when.</>}
       label="AI Prospecting"
       clips={[CLIPS.prospecting]}

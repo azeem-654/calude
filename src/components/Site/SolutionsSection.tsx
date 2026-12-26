@@ -48,7 +48,7 @@ type Step = string | { ask: string; yes: string; no: string };
 const CASES: { key: string; icon: typeof Target; title: string; body: string; flow: Step[]; see: string; feature?: Feature }[] = [
   {
     key: 'lead-generation', icon: Target, title: 'Find new customers',
-    body: 'Searches for the businesses you sell to every day, reads their websites for a published address, checks it, and adds the good ones to your CRM.',
+    body: 'Searches for the businesses you sell to every day, finds a contact address for each one, checks it, and adds the good ones to your CRM.',
     flow: ['Every day', 'Find businesses', 'Check the address', { ask: 'Qualified?', yes: 'Add to CRM', no: 'Find another' }],
     see: featureReady('prospects') ? '#prospecting' : '#leads',
   },

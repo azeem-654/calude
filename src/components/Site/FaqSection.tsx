@@ -43,7 +43,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: 'Where do new leads come from?',
-    a: 'AI Prospecting searches public business directories and the businesses’ own websites live, and checks every address before it is used. It does not scrape LinkedIn.',
+    a: 'AI Prospecting asks our business contacts database first, then open business directories, then the businesses’ own websites. It checks every address before it is used, and every lead says where it came from.',
   },
   {
     q: 'Can I resell it to my own clients?',

@@ -238,7 +238,7 @@ const CAPABILITIES: { group: string; icon: IconLike; items: string[] }[] = [
      "what it does" cannot list what it does not do yet. */
   ...(featureReady('prospects') ? [{
     group: 'Prospect', icon: Search,
-    items: ['AI Prospecting from one sentence', 'Business directories & Google Maps', 'The emails businesses publish', 'Email verification', 'Daily prospecting on AI Autopilot'],
+    items: ['AI Prospecting from one sentence', 'Open business directories', 'Contact emails, checked', 'Email verification', 'Daily prospecting on AI Autopilot'],
   }] : []),
   /* The online shop is in the incubator (docs/INCUBATOR.md): listed only where it is on. */
   { group: 'Convert', icon: MousePointerClick, items: ['Funnels', 'Websites', 'Forms & surveys', 'Booking pages', ...(featureReady('online-shop') ? ['Online shop & checkout'] : [])] },
@@ -814,6 +814,7 @@ export default function SiteHome() {
           <div>
             <h5>Learn</h5>
             <a href="/features">All features</a><a href="/guides">Guides</a>
+            <a href="/compare/crm-and-lead-generation-tools">Ten tools compared</a>
             <a href="/guides/find-businesses-without-a-website">Find clients without a website</a>
             <a href="/guides/cold-email-rules-uk">UK cold email rules</a>
           </div>
@@ -837,7 +838,8 @@ export default function SiteHome() {
             <a href="#find" onClick={e => { e.preventDefault(); openWizard(); }}>Find my solution</a>
             <a href="/security">Security &amp; privacy</a>
             <a href="/changelog">What’s new</a>
-            <a href={`mailto:${SUPPORT_EMAIL}`}>Support: {SUPPORT_EMAIL}</a>
+            {/* May break after the @, so the address fits a narrow column. */}
+            <a href={`mailto:${SUPPORT_EMAIL}`}>Support: {SUPPORT_EMAIL.split('@')[0]}@<wbr />{SUPPORT_EMAIL.split('@')[1]}</a>
             <a href="/privacy">Privacy policy</a>
             <a href="/terms-of-service">Terms of service</a>
             <a href="/terms">Acceptable use</a>

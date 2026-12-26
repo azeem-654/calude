@@ -43,7 +43,8 @@ const CONNECTS: Brand[] = [
   { id: 'googlegemini', name: 'Gemini', role: 'AI writing and planning' },
   /* Reviews, the online shop (and its print-on-demand supplier) are in the
      incubator since 2026-11-18 (docs/INCUBATOR.md): named only where they are on. */
-  { id: 'googlemaps', name: 'Google Maps', role: featureReady('reviews') ? 'Business search · reviews' : 'Business search' },
+  /* Google Maps waits on the same Places key as Reviews. */
+  ...(featureReady('reviews') ? [{ id: 'googlemaps', name: 'Google Maps', role: 'Business search · reviews' }] : []),
   { id: 'googlemeet', name: 'Google Meet', role: 'Live-help meetings' },
   { id: 'stripe', name: 'Stripe', role: 'Payments' },
   { id: 'creem', name: 'Creem', role: 'Payments' },
@@ -63,7 +64,8 @@ const CONNECTS: Brand[] = [
   { id: 'millionverifier', name: 'MillionVerifier', role: 'Email checks' },
   { id: 'geoapify', name: 'Geoapify', role: 'Business directory search' },
   { id: 'openstreetmap', name: 'OpenStreetMap', role: 'Business directory data' },
-  { id: 'companieshouse', name: 'Companies House', role: 'UK company register' },
+  /* Companies House (role 'UK company register') goes back here once its free
+     key is in Settings → Platform services on live (OWNER-CHECKLIST #29). */
   /* Google Business Profile is off this row until Google grants the install
      Business Profile API access (OWNER-CHECKLIST #24; PUB-5). Until then no
      customer can have every review read or a reply posted back, and a
