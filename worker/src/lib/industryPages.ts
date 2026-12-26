@@ -22,6 +22,7 @@
  * same way: one canonical address, with /ecommerce and /e-commerce answering
  * 301 to it (index.ts `ALIASES`), so a search engine never sees two copies.
  */
+import { SEO_PATHS } from './seoPaths';
 import { ECOMMERCE_OFFER, MEDICAL_BILLING_OFFER, TRADE_GROWTH_OFFER, dollars, ecommerceLine, medicalLine, percent, GROWTH_TERMS_PATH } from './offers';
 
 /* The search snippet's price, from the offer — never typed (it once drifted from the page). */
@@ -208,13 +209,13 @@ export function industryJsonLd(m: IndustryMeta): string {
 }
 
 /** Every public page worth indexing. Signed-in screens are not pages anybody searches for. */
-export const SITEMAP_PATHS = ['/', '/pricing', '/ecommerce-management-services', '/hvac', '/roofing', '/medical-billing', '/book/strategy-call', '/security', '/changelog', '/privacy', '/delete-account', '/refund-policy', '/cookie-policy', '/terms-of-service', '/terms', '/affiliate-terms', GROWTH_TERMS_PATH];
+export const SITEMAP_PATHS = ['/', '/pricing', ...SEO_PATHS, '/ecommerce-management-services', '/hvac', '/roofing', '/medical-billing', '/book/strategy-call', '/security', '/changelog', '/privacy', '/delete-account', '/refund-policy', '/cookie-policy', '/terms-of-service', '/terms', '/affiliate-terms', GROWTH_TERMS_PATH];
 
 /** The sitemap, without the service sites where they are not public (servicesPublic). */
-export function sitemapXml(withServices = true): string {
+export function sitemapXml(withServices = true, lastmod: (path: string) => string = () => ''): string {
   /* The growth service's terms go with the service sites: a page in the
      sitemap about an offer the site does not make would be found and read. */
-  const urls = SITEMAP_PATHS.filter(p => withServices || (!industryFor(p) && p !== GROWTH_TERMS_PATH)).map(p => `  <url><loc>${SITE_ORIGIN}${p}</loc></url>`).join('\n');
+  const urls = SITEMAP_PATHS.filter(p => withServices || (!industryFor(p) && p !== GROWTH_TERMS_PATH)).map(p => `  <url><loc>${SITE_ORIGIN}${p}</loc>${lastmod(p) ? `<lastmod>${lastmod(p)}</lastmod>` : ''}</url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 

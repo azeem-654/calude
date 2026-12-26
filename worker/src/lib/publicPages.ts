@@ -9,6 +9,7 @@
  */
 import { GROWTH_TERMS_PATH } from './offers';
 import { PAGE_ALIASES, SITEMAP_PATHS, industryFor, servicesPublic } from './industryPages';
+import { isSeoPath } from './seoPaths';
 
 /** The live public host only — never localhost, the app, staging or a white label. */
 export const isPublicSiteHost = (hostname: string): boolean => /^(www\.)?protectedcentral\.com$/i.test(hostname);
@@ -35,10 +36,20 @@ const EXTRA = ['/appsumo', '/sitemap.xml', '/robots.txt', '/login', '/signup'];
 export function isKnownPublicPath(pathname: string, hostname: string = (globalThis as { location?: { hostname?: string } }).location?.hostname ?? ''): boolean {
   const p = (pathname.replace(/\/+$/, '') || '/').toLowerCase();
   if ((p in PAGE_ALIASES || industryFor(p) || p === GROWTH_TERMS_PATH) && !servicesPublic(hostname)) return false;
+  if (isSeoPath(p)) return true;
   if (p === '/' || (SITEMAP_PATHS.includes(p) && !industryFor(p)) || EXTRA.includes(p) || p in PAGE_ALIASES || industryFor(p)) return true;
   if (PREFIXES.some(x => `${p}/`.startsWith(x))) return true;
   return /\/[^/]+\.[a-z0-9]{1,8}$/i.test(p);
 }
+
+/**
+ * On the app's own address: is this one of our screens, rather than a page it
+ * serves for a customer (a shop, a booking page, a form, a published site, a
+ * quote) or a file? Only ours are kept out of search results.
+ */
+const FOR_CUSTOMERS = ['/book/', '/shop/', '/p/', '/f/', '/s/', '/q/', '/sq/', '/c/', '/api/', '/assets/', '/.well-known/'];
+export const isAppOnlyPath = (pathname: string): boolean =>
+  !FOR_CUSTOMERS.some(x => `${pathname.toLowerCase()}/`.startsWith(x)) && !/\/[^/]+\.[a-z0-9]{1,8}$/i.test(pathname);
 
 /* A customer's page on the public site: protectedcentral.com/<brand>/<page>
    (owner, 2026-11-19 — replacing app.protectedcentral.com/s/<brand>/<page>).
@@ -73,7 +84,10 @@ export interface PageHead { title: string; description: string }
 
 /** Each public page's own title and description, as a crawler or link preview reads them. Plain facts only. */
 export const PUBLIC_HEADS: Record<string, PageHead> = {
-  '/pricing': { title: 'Pricing — Protected Central', description: 'Protected Central plans and what each one includes: AI Autopilot business workspaces, AI writing, prospecting, AI Video Studio, white label and support.' },
+  /* What it is, in words somebody types, before the name nobody knows yet
+     (2026-12-26). index.html keeps "Every step, in the open." for the app. */
+  '/': { title: 'AI CRM and Marketing You Approve First | Protected Central', description: 'Find businesses to sell to, email them from your own mailbox, take bookings and follow up. AI drafts it all and nothing sends until you approve it.' },
+  '/pricing': { title: 'Pricing: White-Label CRM With AI Included | Protected Central', description: 'Compare the Protected Central plans: AI Autopilot business workspaces, AI credits, prospects, client sub-accounts and white label. 7 days free, no card required.' },
   '/security': { title: 'Security — Protected Central', description: 'How Protected Central protects accounts and data: sign-in, encryption of stored credentials, tenancy, backups and how to report a vulnerability.' },
   '/changelog': { title: 'Changelog — Protected Central', description: 'What has changed in Protected Central, newest first.' },
   '/privacy': { title: 'Privacy Policy — Protected Central', description: 'What personal information Protected Central handles, why, who else processes it, how long it is kept and the choices you have.' },

@@ -43,6 +43,39 @@ export function rewritePageHead(res: Response, h: { title: string; description: 
 }
 
 /**
+ * What the site's own home and pricing pages carry besides their head: a
+ * share picture, structured data, and the page's words inside #root.
+ *
+ * The app draws those pages with script, so what arrived was the word
+ * "Loading…" — all that Bing, a link preview or an AI assistant ever read. The
+ * words are the drawn page's own (lib/seo/render.ts) and React replaces them
+ * when it mounts. Only for our own site: never a white label or a customer.
+ */
+export function withSiteWords(res: Response, o: { words?: string; jsonLd?: string }): Response {
+  return new HTMLRewriter()
+    .on('head', {
+      element(el) {
+        el.append(`<meta property="og:image" content="${SITE_ORIGIN}/site/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">${o.jsonLd ?? ''}`, { html: true });
+      },
+    })
+    .on('#root', { element(el) { if (o.words) el.setInnerContent(o.words, { html: true }); } })
+    .transform(res);
+}
+
+/**
+ * The app's own address is not a page to search for: Google listed
+ * app.protectedcentral.com/appsumo under the home page's title. A copy of a
+ * page the public site has points at that page; any other screen says noindex.
+ */
+export function rewriteAppHead(res: Response, h: { title: string; description: string } | null, path: string): Response {
+  if (h) return rewritePageHead(res, h, path);
+  const out = new Response(res.body, res);
+  out.headers.set('X-Robots-Tag', 'noindex');
+  /* The served canonical names the home page; beside a noindex the two contradict each other. */
+  return new HTMLRewriter().on('link[rel="canonical"]', { element(el) { el.remove(); } }).transform(out);
+}
+
+/**
  * The head for a page on a customer's own domain: their title, description
  * and canonical address. Unlike rewritePageHead the canonical is *their*
  * address — pointing it at protectedcentral.com would hand their search

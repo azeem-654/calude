@@ -401,6 +401,7 @@ export default function SiteHome() {
     { href: '#pricing', label: 'Pricing' },
     ...(services ? [{ href: '#services', label: 'Services', cls: 'ind-nav-link' }] : []),
     { href: '#faq', label: 'FAQ' },
+    { href: '/guides', label: 'Guides' },
     { href: '/security', label: 'Security' },
   ];
   /* The menu closes on Escape and on a click anywhere outside the bar. */
@@ -808,6 +809,14 @@ export default function SiteHome() {
             <h5>Do</h5>
             <a href="#deals">Pipelines</a><a href="#deals">Email campaigns</a>
             <a href="#deals">Booking pages</a><a href="#deals">Unified Inbox</a>
+          </div>
+          {/* The written pages the Worker serves (worker/src/lib/seo): plain links, a page load each. */}
+          <div>
+            <h5>Learn</h5>
+            <a href="/features">All features</a><a href="/guides">Guides</a>
+            <a href="/compare/gohighlevel-alternative">GoHighLevel comparison</a>
+            <a href="/guides/find-businesses-without-a-website">Find clients without a website</a>
+            <a href="/guides/cold-email-rules-uk">UK cold email rules</a>
           </div>
           <div>
             <h5>Sell</h5>

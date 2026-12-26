@@ -17,6 +17,7 @@ import { ArrowLeft, ArrowRight, Check, Loader } from 'lucide-react';
 import { LogoMark } from '../shared/Logo';
 import { appHref, isCrossOrigin, siteOrigin } from '../../services/hosts';
 import { usePageTitle } from '../../services/pageTitle';
+import { headFor } from '../../../worker/src/lib/publicPages';
 import { CARD_PLANS, isUnlimited, sendEnquiry, type EnquiryNeed } from '../../services/allowances';
 import { BillingToggle, ComparisonTable, PlanCards, usePlanTable } from './PricingParts';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
@@ -36,7 +37,7 @@ const NEEDS: { id: EnquiryNeed; label: string }[] = [
 ];
 
 export default function PricingPage() {
-  usePageTitle('Pricing — Protected Central');
+  usePageTitle(headFor('/pricing')!.title);
   const table = usePlanTable();
   const [yearly, setYearly] = useState(false);
   const formRef = useRef<HTMLElement | null>(null);
