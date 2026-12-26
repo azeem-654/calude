@@ -97,6 +97,8 @@ const site = readFileSync(new URL('../src/components/Site/PricingParts.tsx', imp
 const billing = readFileSync(new URL('../src/components/Billing/ClientBilling.tsx', import.meta.url), 'utf8');
 const tenancy = readFileSync(new URL('../src/services/tenancy.ts', import.meta.url), 'utf8');
 ok('the site draws its cards and comparison from the table and the server', /featureLines\(p\)/.test(site) && /comparison\(plans\)/.test(site) && /fetchPlans\(\)/.test(site) && !/\$\d{2,}/.test(site.replace(/\$\{/g, '')));
+const screen = readFileSync(new URL('../src/services/allowances.ts', import.meta.url), 'utf8');
+ok('phone minutes and Chrome steps read "Coming soon" where they are switched off', /'phone-calls', 'voice_minutes'/.test(screen) && /'protron-chrome', 'agent_steps'/.test(screen) && /everyGroup\(plans\)\.map/.test(screen) && /'Coming soon'/.test(screen));
 ok('Plan & billing too, selling the three', /featureLines\(p\)/.test(billing) && /fetchPlans\(\)/.test(billing) && /SOLD_PLANS\(table\.plans\)/.test(billing));
 ok('the app\'s plan list is derived, not written out again', /SOLD_PLANS\(PLAN_DEFS\)/.test(tenancy) && !/price: [1-9]\d*/.test(tenancy));
 ok('what every plan includes is said once', INCLUDED.length >= 4 && !PLAN_DEFS.some(p => 'extras' in p));

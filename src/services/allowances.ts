@@ -16,7 +16,7 @@ import { sessionToken } from './auth';
 import { getActiveAccountId } from './tenancy';
 import {
   INCLUDED, PLAN_DEFS, TRIAL_LIMITS, type Limits, type MeterId, type MeterReading, type PlanDef, type StandingKind,
-  featureLines as everyLine, comparison as everyGroup, CUSTOM_OFFER as everyOffer, type CompareGroup,
+  featureLines as everyLine, comparison as everyGroup, CUSTOM_OFFER as everyOffer, meterOf, type CompareGroup, type CompareRow,
 } from '../../worker/src/lib/allowances';
 import { featureReady } from './features';
 
@@ -32,10 +32,18 @@ export function featureLines(p: Pick<PlanDef, 'limits'>): string[] {
   const lines = everyLine(p);
   return VIDEO_STUDIO ? lines : lines.filter(l => !/AI Shorts?\b/.test(l));
 }
+/* AI phone calls and Protron for Chrome are in the incubator too. Their rows
+   stay, because the minutes and steps are part of the plan once they are on,
+   but a number a customer cannot use yet reads "Coming soon". Matched by the
+   meter's own note, so renaming a row cannot bring the number back. */
+const NOT_YET: string[] = ([['phone-calls', 'voice_minutes'], ['protron-chrome', 'agent_steps']] as const)
+  .filter(([feature]) => !featureReady(feature)).map(([, id]) => meterOf(id)!.counted);
+const comingSoon = (r: CompareRow): CompareRow => (r.note && NOT_YET.includes(r.note)
+  ? { ...r, values: Object.fromEntries(Object.keys(r.values).map(id => [id, 'Coming soon'])) } : r);
 /* Custom's offer names Shorts among the allowances it raises. */
 export const CUSTOM_OFFER: string[] = VIDEO_STUDIO ? everyOffer : everyOffer.map(l => l.replace(/, Shorts\b/, ''));
 export function comparison(plans?: PlanDef[]): CompareGroup[] {
-  const groups = everyGroup(plans);
+  const groups = everyGroup(plans).map(g => ({ ...g, rows: g.rows.map(comingSoon) }));
   return VIDEO_STUDIO ? groups : groups.filter(g => g.name !== 'AI Video Studio');
 }
 
