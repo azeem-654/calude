@@ -87,7 +87,7 @@ const links = (kinds: SeoPage['kind'][]): string => SEO_PAGES.filter(p => kinds.
 /** What a page is called in a list of links: its heading, shortened where a list needs it. */
 const SHORT: Record<string, string> = {
   '/features/ai-prospecting': 'AI Prospecting', '/features/ai-autopilot': 'AI Autopilot', '/features/email-campaigns': 'Email campaigns',
-  '/features/booking-pages': 'Booking pages', '/features/white-label-crm': 'White-label CRM', '/compare/gohighlevel-alternative': 'GoHighLevel comparison',
+  '/features/booking-pages': 'Booking pages', '/features/white-label-crm': 'White-label CRM',
   '/guides/find-businesses-without-a-website': 'Businesses without a website', '/guides/newly-registered-companies-uk': 'Newly registered UK companies',
   '/guides/cold-email-rules-uk': 'UK cold email rules', '/guides/introduction-email-to-property-managers': 'Emails to property managers',
   '/guides/check-before-ai-sends-email': 'Checking AI-written emails', '/guides/quote-follow-up-emails': 'Quote follow-up emails',
@@ -203,5 +203,5 @@ export function homeFirstPaint(): string {
 }
 
 export function pricingFirstPaint(): string {
-  return `${FIRST}<div class="pc0"><div><h1>Advanced, Scale, or Custom.</h1><p>Every plan is white-label. 7 days free, no card required.</p>${plans()}<h2>Included on every plan</h2><ul>${INCLUDED.filter(x => !/shop/i.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}<li>Funnels, websites and forms</li></ul><h2>The trial</h2><p>${TRIAL_LIMITS.autopilot_projects} AI Autopilot business workspaces, ${TRIAL_LIMITS.social_posts} social posts and ${TRIAL_LIMITS.prospects_found} prospects found.</p><p><a href="${APP}/signup">Start free</a> · <a href="/">Home</a> · <a href="/features">Features</a> · <a href="/compare/gohighlevel-alternative">Compare with GoHighLevel</a></p></div></div>`;
+  return `${FIRST}<div class="pc0"><div><h1>Advanced, Scale, or Custom.</h1><p>Every plan is white-label. 7 days free, no card required.</p>${plans()}<h2>Included on every plan</h2><ul>${INCLUDED.filter(x => !/shop/i.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}<li>Funnels, websites and forms</li></ul><h2>The trial</h2><p>${TRIAL_LIMITS.autopilot_projects} AI Autopilot business workspaces, ${TRIAL_LIMITS.social_posts} social posts and ${TRIAL_LIMITS.prospects_found} prospects found.</p><p><a href="${APP}/signup">Start free</a> · <a href="/">Home</a> · <a href="/features">Features</a></p></div></div>`;
 }

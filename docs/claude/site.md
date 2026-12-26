@@ -78,10 +78,10 @@ federal law, and `REFUND_WINDOW_DAYS` 14 — the first payment of a new in-app
 subscription, once per account — in `legalText.ts`, used by the privacy page,
 the terms and the refund policy.
 
-## The written pages: features, a comparison and guides (2026-12-26)
+## The written pages: features and guides (2026-12-26)
 
 Owner: "start the SEO works and the organic ranking for protectedcentral.com".
-`/features`, `/guides`, five feature pages, `/compare/gohighlevel-alternative`
+`/features`, `/guides`, five feature pages
 and seven guides are **finished HTML written by the Worker**, with no script
 and no app bundle: `lib/seo/content.ts` (the words, as data), `lib/seo/render.ts`
 (the page, its structured data), `lib/seoPaths.ts` (the addresses only — the
@@ -93,7 +93,8 @@ site, on testing and locally; the app's address answers 301 to the site.
   hub, the footer and "Read next" follow. Change `updated` when the words change.
 - **What may be said**: only what the live app does (docs/INCUBATOR.md), our
   prices from allowances.ts, and a source with the day it was read for a fact
-  about a law or a rival. Re-read the GoHighLevel prices before changing that page.
+  about a law or a rival. **GoHighLevel is not named as a competitor** (owner,
+  2026-12-26: "don't write go high level as a competitor"); `test:seo` checks.
 - **The home and pricing pages** are still drawn by the app, but the Worker now
   puts their words inside `#root` first (`homeFirstPaint`, `pricingFirstPaint`,
   `withSiteWords`), with structured data and a share picture (`/site/og.jpg`).

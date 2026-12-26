@@ -814,7 +814,6 @@ export default function SiteHome() {
           <div>
             <h5>Learn</h5>
             <a href="/features">All features</a><a href="/guides">Guides</a>
-            <a href="/compare/gohighlevel-alternative">GoHighLevel comparison</a>
             <a href="/guides/find-businesses-without-a-website">Find clients without a website</a>
             <a href="/guides/cold-email-rules-uk">UK cold email rules</a>
           </div>
