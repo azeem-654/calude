@@ -17,6 +17,7 @@ export const SEO_PATHS: readonly string[] = [
   '/features/booking-pages',
   '/features/white-label-crm',
   '/compare/gohighlevel-alternative',
+  '/compare/crm-and-lead-generation-tools',
   '/guides/find-businesses-without-a-website',
   '/guides/newly-registered-companies-uk',
   '/guides/cold-email-rules-uk',
