@@ -4,7 +4,7 @@
 
 Since 2026-12-25 a `source: 'free'` search (customers' and the daily finders')
 asks **our own index** first: Overture Maps' open Places data (99M records;
-74.2M kept as of 2026-12-26, 31.1M with an email address, 7.6M of those marked
+74.8M kept as of 2026-12-27, 32.1M with an email address, 8.5M of those marked
 as less sure; licences allow
 commercial use and storage), packed into files in R2. A load takes ~30 minutes.
 `worker/src/lib/placesIndex.ts` searches it; `scripts/places/build.py` builds

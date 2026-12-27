@@ -1272,7 +1272,7 @@ hours, plus whenever somebody presses Refresh.
 
 ### The worldwide business index on live — added 2026-12-25
 
-Loaded on both sites on 2026-12-26: 74.2M businesses, 31.1M with an email
+Loaded on both sites on 2026-12-27: 74.8M businesses, 32.1M with an email
 address. Both refresh themselves every month (GitHub → Actions → **Business
 index**; it can also be run by hand). Storage is under 15 GB a site, well under
 $1 a month.
@@ -1283,12 +1283,21 @@ $1 a month.
       naming the countries.
 - [x] A free Foursquare account, so the index uses their newest release instead
       of February 2025's (2026-12-26: terms accepted, `HF_TOKEN` saved in GitHub).
-      Testing was loaded with their 2026-12-17 release: 74,757,312 businesses
+      Testing (2026-12-26) and live (2026-12-27, the owner's go-ahead) were loaded
+      with their 2026-12-17 release: 74,757,312 businesses
       (was 74,232,920), 32,073,823 with an email (was 31,085,989), 8,540,002 of
       those less sure (was 7,551,979). All of the gain is in the less sure ones.
-      Live still has the February 2025 addresses; the monthly refresh on
-      2027-01-24 brings live the newer ones too, unless live is loaded by hand
-      first or that refresh is paused.
+- [ ] Choose which free government registers to add next. Looked at on 2026-12-27;
+      how many are new to the index is not measured yet, and a lawyer should see
+      the ones marked §, which are partly people working for themselves:
+      Brazil's CNPJ § (28.3M active, about 90% with an email by one developer's
+      count; licence not confirmed), the US trucking census (4.4M companies, 2.2M
+      active, 2.9M emails), Mexico's DENUE (6.1M, some with an email; commercial
+      terms not confirmed), Colombia's state suppliers § (1.15M emails, 338,000
+      without individuals; CC BY-SA), Norway § (1.18M, about a fifth with an
+      email; NLOD), France's RGE energy tradespeople (57,484 emails, Licence
+      Ouverte), Quebec's licensed builders (CC BY 4.0). Not Belgium: its terms
+      forbid direct marketing to people. Not Yelp, Yellow Pages or copied lists.
 
 ### 29. AI Video Studio — added 2026-10-09
 
