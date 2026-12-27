@@ -1,10 +1,10 @@
 /** The written pages (worker/src/lib/seo) as a crawler reads them. `npm run test:seo` */
 import { existsSync } from 'node:fs';
 import { SEO_PAGES } from '../worker/src/lib/seo/content';
-import { homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
+import { bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
 import { SEO_HUBS, SEO_PATHS } from '../worker/src/lib/seoPaths';
 import { brandNameFree, headFor, isAppOnlyPath, isKnownPublicPath } from '../worker/src/lib/publicPages';
-import { sitemapXml } from '../worker/src/lib/industryPages';
+import { robotsTxt, sitemapXml } from '../worker/src/lib/industryPages';
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) pass++; else fail++; console.log(`${c ? '  ✓' : '  ✗'} ${n}${c ? '' : ` — ${JSON.stringify(d)}`}`); };
@@ -35,6 +35,8 @@ ok('the home page is readable with no script', /<h1>/.test(homeFirstPaint()) && 
 ok('the sitemap lists them with their dates', SEO_PATHS.every(p => sitemapXml(false, seoLastmod).includes(`<loc>https://protectedcentral.com${p}</loc><lastmod>20`)));
 ok('no customer can take these names', !brandNameFree('guides') && !brandNameFree('features'));
 ok('home and pricing have their own heads', !!headFor('/') && headFor('/')!.title !== headFor('/pricing')!.title);
+ok('the booking page has its own head and words', !!headFor('/book/strategy-call') && headFor('/book/strategy-call')!.title !== headFor('/')!.title && /<h1>/.test(bookingFirstPaint()) && words(bookingFirstPaint()).split(/\s+/).length > 40);
+ok('a crawler may read what the booking page loads, and nothing else signed in', /Disallow: \/api\/\n/.test(robotsTxt()) && robotsTxt().includes('Allow: /api/strategy-call.php\n') && !/Allow: \/api\/(auth|admin|ai)/.test(robotsTxt()));
 ok('customers’ pages on the app address stay findable; our screens do not', ['/s/a/b', '/book/x', '/shop/tees', '/f/form', '/a.js'].every(p => !isAppOnlyPath(p)) && ['/', '/login', '/contacts', '/appsumo'].every(isAppOnlyPath));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

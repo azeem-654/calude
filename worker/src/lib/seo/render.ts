@@ -208,3 +208,8 @@ export function homeFirstPaint(): string {
 export function pricingFirstPaint(): string {
   return `${FIRST}<div class="pc0"><div><h1>Advanced, Scale, or Custom.</h1><p>Every plan is white-label. 7 days free, no card required.</p>${plans()}<h2>Included on every plan</h2><ul>${INCLUDED.filter(x => !/shop/i.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}<li>Funnels, websites and forms</li></ul><h2>The trial</h2><p>${TRIAL_LIMITS.autopilot_projects} AI Autopilot business workspaces, ${TRIAL_LIMITS.social_posts} social posts and ${TRIAL_LIMITS.prospects_found} prospects found.</p><p><a href="${APP}/signup">Start free</a> · <a href="/">Home</a> · <a href="/features">Features</a></p></div></div>`;
 }
+
+/** The booking page before its free times are read. No length or host here: both are the owner's settings. */
+export function bookingFirstPaint(): string {
+  return `${FIRST}<div class="pc0"><div><h1>Book a call</h1><p>Pick a date and time for a call with Protected Central. Times are shown in your own time zone, and you can move or cancel the booking afterwards.</p><p>Rather write? <a href="/#enquire">Send a message</a> and a person will reply by email.</p><p><a href="/">Home</a> · <a href="/pricing">Pricing</a> · <a href="/features">Features</a></p></div></div>`;
+}

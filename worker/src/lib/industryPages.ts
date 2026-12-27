@@ -219,6 +219,15 @@ export function sitemapXml(withServices = true, lastmod: (path: string) => strin
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+/**
+ * What a crawler may fetch. /api/ stays shut, except the public reads a page
+ * needs before it has anything on it: with those blocked, Google drew the
+ * booking page as "Could not reach the server" and filed every link to it as
+ * a soft 404 (Search Console, 2026-12-27). A customer's booking page,
+ * published page and shop load the same way.
+ */
+export const CRAWLABLE_API = ['/api/strategy-call.php', '/api/booking.php', '/api/published.php', '/api/shop.php'];
+
 export function robotsTxt(): string {
-  return `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /p/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`;
+  return `User-agent: *\nAllow: /\nDisallow: /api/\n${CRAWLABLE_API.map(p => `Allow: ${p}\n`).join('')}Disallow: /p/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`;
 }

@@ -106,6 +106,7 @@ import { bookingReminders, handleBooking } from './routes/booking';
 import { handleBookingMedia } from './routes/bookingMedia';
 import { findBrandPage, handlePublished, hostPage } from './routes/published';
 import { handleStrategyCall, strategyReminders, strategyReviewAsks } from './routes/strategyCall';
+import { STRATEGY_CALL_PATH } from './lib/strategyCall';
 import { handleLeadRevenue } from './routes/leadRevenue';
 import { handleRcm } from './routes/rcm';
 import { handleSnapshots } from './routes/snapshots';
@@ -154,7 +155,7 @@ import { handleNetwork } from './routes/network';
 import { GROWTH_TERMS_PATH } from './lib/offers';
 import { PAGE_ALIASES, industryFor, isSiteHost, robotsTxt, servicesPublic, sitemapXml, speaksAsUs } from './lib/industryPages';
 import { NOT_FOUND_HEAD, brandPath, headFor, isAppOnlyPath, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
-import { homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from './lib/seo/render';
+import { bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from './lib/seo/render';
 import { isSeoPath, seoPath } from './lib/seoPaths';
 import { markGated, stagingGate } from './lib/stagingGate';
 import { WorkerEntrypoint } from 'cloudflare:workers';
@@ -516,6 +517,7 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
         const at = seoPath(url.pathname);
         if (at === '/') return withSiteWords(page, { words: homeFirstPaint(), jsonLd: homeJsonLd() });
         if (at === '/pricing') return withSiteWords(page, { words: pricingFirstPaint() });
+        if (at === STRATEGY_CALL_PATH) return withSiteWords(page, { words: bookingFirstPaint() });
         return known ? withSiteWords(page, {}) : page;
       }
       return res;

@@ -178,8 +178,13 @@ export default function StrategyCallPage() {
       .catch(() => setLoadErr('Could not reach the server. Check your connection and try again.'));
   }, []);
 
-  if (loadErr) return <Frame site={src}><div className="sc-card"><p className="sc-error" role="alert">{loadErr}</p></div></Frame>;
-  if (!cfg) return <Frame site={src}><div className="sc-card"><p className="sc-muted"><Loader size={14} className="spin" /> Loading…</p></div></Frame>;
+  /* What the page is, while the settings load and if they do not: a visitor on
+     a bad connection still has a way to write, and a search engine that cannot
+     read the settings does not file the page as an error (2026-12-27). */
+  const booking = !manage && !review;
+  const about = booking && <><h1>Book a call</h1><p>Pick a date and time for a call with Protected Central. Times are shown in your own time zone, and you can move or cancel the booking afterwards.</p></>;
+  if (loadErr) return <Frame site={src}><div className="sc-card">{about}<p className="sc-error" role="alert">{loadErr}</p>{booking && <p className="sc-muted">You can <a href={WRITE_TO[src]}>write to us instead</a> and a person will reply by email.</p>}</div></Frame>;
+  if (!cfg) return <Frame site={src}><div className="sc-card">{about}<p className="sc-muted"><Loader size={14} className="spin" /> Loading…</p></div></Frame>;
   if (review) return <Frame site={src}><Review token={review} initial={Number(q.get('stars')) || 0} /></Frame>;
   if (manage) return <Frame site={src}><Manage token={manage} settings={cfg.settings} /></Frame>;
   if (!cfg.settings.enabled) {

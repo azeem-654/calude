@@ -88,6 +88,7 @@ export const PUBLIC_HEADS: Record<string, PageHead> = {
      (2026-12-26). index.html keeps "Every step, in the open." for the app. */
   '/': { title: 'AI CRM and Marketing You Approve First | Protected Central', description: 'Find businesses to sell to, email them from your own mailbox, take bookings and follow up. AI drafts it all and nothing sends until you approve it.' },
   '/pricing': { title: 'Pricing: White-Label CRM With AI Included | Protected Central', description: 'Compare the Protected Central plans: AI Autopilot business workspaces, AI credits, prospects, client sub-accounts and white label. 7 days free, no card required.' },
+  '/book/strategy-call': { title: 'Book a Call | Protected Central', description: 'Pick a date and time for a call with Protected Central. Times are shown in your own time zone, and you can move or cancel the booking afterwards.' },
   '/security': { title: 'Security — Protected Central', description: 'How Protected Central protects accounts and data: sign-in, encryption of stored credentials, tenancy, backups and how to report a vulnerability.' },
   '/changelog': { title: 'Changelog — Protected Central', description: 'What has changed in Protected Central, newest first.' },
   '/privacy': { title: 'Privacy Policy — Protected Central', description: 'What personal information Protected Central handles, why, who else processes it, how long it is kept and the choices you have.' },
