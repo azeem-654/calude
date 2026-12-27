@@ -95,17 +95,36 @@ const SHORT: Record<string, string> = {
   '/guides/missed-appointment-messages': 'Missed appointment messages',
   '/guides/cold-email-rules-canada': 'Canadian cold email rules', '/guides/commercial-cleaning-introduction-email': 'Emails for cleaning companies',
   '/guides/subcontractor-introduction-email': 'Subcontractor introductions', '/guides/what-to-charge-for-white-label-crm': 'Pricing a white-label CRM',
+  '/guides/cold-email-to-restaurants': 'Emails to restaurants', '/guides/introduction-email-to-real-estate-agents': 'Emails to real estate agents',
+  '/guides/accountant-introduction-email': 'Emails for accountants', '/guides/catering-introduction-email-to-offices': 'Emails for caterers',
+  '/guides/landscaping-introduction-email-to-hoa': 'Emails for landscapers', '/guides/hvac-maintenance-contract-email': 'HVAC contract emails',
+  '/guides/vending-machine-introduction-email': 'Vending location emails', '/guides/find-new-businesses-us': 'New businesses in the US',
 };
 const short = (p: SeoPage): string => SHORT[p.path] ?? p.h1;
 
-const FOOT = (): string => `<footer><div class="foot"><div><b>Features</b>${links(['feature', 'compare'])}</div><div><b>Guides</b>${links(['guide'])}</div><div><b>${NAME}</b><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/changelog">What’s new</a><a href="/security">Security and privacy</a><a href="/privacy">Privacy policy</a><a href="/terms-of-service">Terms of service</a><a href="mailto:support@protectedcentral.com">support@protectedcentral.com</a></div></div></footer>`;
+/** How the guides are sorted, on the guides page. `npm run test:seo` fails if one is in no group, or in two. */
+export const GUIDE_GROUPS: { name: string; paths: string[] }[] = [
+  { name: 'Find new customers', paths: ['/guides/find-businesses-without-a-website', '/guides/find-new-businesses-us', '/guides/newly-registered-companies-uk'] },
+  { name: 'Introduction emails for your trade', paths: [
+    '/guides/introduction-email-to-property-managers', '/guides/commercial-cleaning-introduction-email', '/guides/landscaping-introduction-email-to-hoa',
+    '/guides/hvac-maintenance-contract-email', '/guides/subcontractor-introduction-email', '/guides/introduction-email-to-real-estate-agents',
+    '/guides/cold-email-to-restaurants', '/guides/catering-introduction-email-to-offices', '/guides/vending-machine-introduction-email', '/guides/accountant-introduction-email'] },
+  { name: 'Follow up', paths: ['/guides/quote-follow-up-emails', '/guides/missed-appointment-messages'] },
+  { name: 'Rules and checks', paths: ['/guides/cold-email-rules-uk', '/guides/cold-email-rules-canada', '/guides/check-before-ai-sends-email'] },
+  { name: 'For agencies', paths: ['/guides/what-to-charge-for-white-label-crm'] },
+];
+const at = (paths: string[]): SeoPage[] => paths.map(seoPageAt).filter((p): p is SeoPage => !!p);
+/** The foot of every page: two or three from each group, then the full list. Nineteen links there read as noise on a phone. */
+const FOOT_GUIDES = GUIDE_GROUPS.flatMap(g => g.paths.slice(0, g.paths.length > 3 ? 3 : 2));
+
+const FOOT = (): string => `<footer><div class="foot"><div><b>Features</b>${links(['feature', 'compare'])}</div><div><b>Guides</b>${at(FOOT_GUIDES).map(p => `<a href="${p.path}">${esc(short(p))}</a>`).join('')}<a href="/guides">All guides</a></div><div><b>${NAME}</b><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/changelog">What’s new</a><a href="/security">Security and privacy</a><a href="/privacy">Privacy policy</a><a href="/terms-of-service">Terms of service</a><a href="mailto:support@protectedcentral.com">support@protectedcentral.com</a></div></div></footer>`;
 
 function shell(o: { path: string; title: string; description: string; type: 'article' | 'website'; data: unknown[]; main: string; wide?: boolean }): string {
   const url = `${SITE_ORIGIN}${o.path}`;
   const t = `${o.title} | ${NAME}`;
   /* The brand is added only where the result still fits a search page. */
   const title = t.length <= 65 ? t : o.title;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(o.description)}"><link rel="canonical" href="${url}"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta name="theme-color" content="#04060a"><meta property="og:type" content="${o.type}"><meta property="og:site_name" content="${NAME}"><meta property="og:url" content="${url}"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.description)}"><meta property="og:image" content="${OG_IMAGE}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>${CSS}</style>${o.data.map(ld).join('')}</head><body>${NAV}<main id="main"${o.wide ? ' class="wide"' : ''}>${o.main}</main>${FOOT()}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(o.description)}"><link rel="canonical" href="${url}"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta name="theme-color" content="#04060a"><meta property="og:type" content="${o.type}"><meta property="og:site_name" content="${NAME}"><meta property="og:url" content="${url}"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.description)}"><meta property="og:image" content="${OG_IMAGE}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>${CSS}</style>${o.data.map(ld).join('')}</head><body>${NAV}<main id="main"${o.wide ? ' class="wide"' : ''}>${o.main}</main>${FOOT()}<script src="/site/partner.js" defer></script></body></html>`;
 }
 
 const crumbs = (items: [string, string][]) => ({
@@ -118,12 +137,16 @@ const day = (iso: string): string => new Date(`${iso}T12:00:00Z`).toLocaleDateSt
 
 const CTA = `<section class="cta"><h2 style="margin-top:0">Try it on your own business</h2><p>7 days free, no card. Describe what you want, read the plan, and approve it before anything is sent.</p><div class="row"><a class="btn" href="${APP}/signup">Start free</a><a class="btn line" href="/pricing">See the prices</a></div></section>`;
 
+/** Said once, above the first message to copy: an example is only honest once it is true of the person sending it. */
+const FILL_IN = '<p class="fine">Words in [brackets] are yours to fill in. Take out any line that is not true of your business.</p>';
+
 function article(p: SeoPage): string {
+  const firstCopy = p.kind === 'guide' ? p.blocks.findIndex(b => 'copy' in b) : -1;
   const hub: [string, string] = p.kind === 'guide' ? ['Guides', '/guides'] : ['Features', '/features'];
   const next = p.next.map(seoPageAt).filter((x): x is SeoPage => !!x);
   const main = `<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="${hub[1]}">${hub[0]}</a></nav><article><h1>${esc(p.h1)}</h1>${
     p.intro.map((x, i) => `<p${i ? '' : ' class="lead"'}>${inline(x)}</p>`).join('')
-  }<p class="meta">By ${NAME}. Updated <time datetime="${p.updated}">${day(p.updated)}</time>.</p>${p.blocks.map(block).join('')}${
+  }<p class="meta">By ${NAME}. Updated <time datetime="${p.updated}">${day(p.updated)}</time>.</p>${p.blocks.map((b, i) => (i === firstCopy ? FILL_IN : '') + block(b)).join('')}${
     p.faq?.length ? `<h2 id="questions">Questions</h2>${p.faq.map(f => `<details><summary>${esc(f.q)}</summary><p>${inline(f.a)}</p></details>`).join('')}` : ''
   }${p.sources?.length ? `<h2 id="sources">Sources</h2><ul>${p.sources.map(s => `<li><a href="${esc(s.url)}" rel="noopener">${esc(s.label)}</a></li>`).join('')}</ul>` : ''}</article>${CTA}<h2>Read next</h2><ul class="cards">${next.map(card).join('')}</ul>`;
   const url = `${SITE_ORIGIN}${p.path}`;
@@ -153,7 +176,9 @@ export const HUBS = {
 function hub(path: keyof typeof HUBS): string {
   const h = HUBS[path];
   const list = SEO_PAGES.filter(p => (h.kinds as readonly string[]).includes(p.kind));
-  const main = `<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / ${h.name}</nav><h1>${h.h1}</h1><p class="lead">${h.lead}</p><ul class="cards">${list.map(card).join('')}</ul>${CTA}`;
+  const main = `<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / ${h.name}</nav><h1>${h.h1}</h1><p class="lead">${h.lead}</p>${
+    path === '/guides' ? GUIDE_GROUPS.map(g => `<h2>${esc(g.name)}</h2><ul class="cards">${at(g.paths).map(card).join('')}</ul>`).join('') : `<ul class="cards">${list.map(card).join('')}</ul>`
+  }${CTA}`;
   return shell({ path, title: h.title, description: h.description, type: 'website', wide: true, main, data: [crumbs([['Home', '/'], [h.name, path]]),
     { '@context': 'https://schema.org', '@type': 'CollectionPage', url: `${SITE_ORIGIN}${path}`, name: h.h1, description: h.description, publisher: ORG,
       mainEntity: { '@type': 'ItemList', itemListElement: list.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE_ORIGIN}${p.path}`, name: p.h1 })) } }] });

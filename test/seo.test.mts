@@ -1,7 +1,7 @@
 /** The written pages (worker/src/lib/seo) as a crawler reads them. `npm run test:seo` */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { SEO_PAGES } from '../worker/src/lib/seo/content';
-import { bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
+import { GUIDE_GROUPS, bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
 import { SEO_HUBS, SEO_PATHS } from '../worker/src/lib/seoPaths';
 import { brandNameFree, headFor, isAppOnlyPath, isKnownPublicPath } from '../worker/src/lib/publicPages';
 import { robotsTxt, sitemapXml } from '../worker/src/lib/industryPages';
@@ -27,6 +27,13 @@ ok('structured data is readable', SEO_PATHS.every(p => [...html(p).matchAll(/ld\
 ok('no rating, review or customer count is claimed', !/aggregateRating|"review"/i.test(homeJsonLd() + SEO_PATHS.map(html).join('')));
 ok('no markup is left unread', SEO_PATHS.every(p => !/\*\*|\]\(/.test(words(html(p).replace(/<pre>[\s\S]*?<\/pre>/g, '')))));
 ok('"Read next" names real pages', SEO_PAGES.every(p => p.next.length > 0 && p.next.every(x => x !== p.path && SEO_PATHS.includes(x))));
+const grouped = GUIDE_GROUPS.flatMap(g => g.paths);
+ok('every guide is in one group on the guides page', JSON.stringify([...grouped].sort()) === JSON.stringify(SEO_PAGES.filter(p => p.kind === 'guide').map(p => p.path).sort()), grouped);
+/* Links in the words and under "Read next", not the menu or the foot. */
+const inbound = (to: string) => SEO_PAGES.filter(p => p.path !== to && ((html(p.path).split('<main')[1] ?? '').split('</main>')[0]).includes(`href="${to}"`)).length;
+ok('every written page is linked from two others', SEO_PAGES.every(p => inbound(p.path) >= 2), SEO_PAGES.map(p => [p.path, inbound(p.path)]).filter(x => (x[1] as number) < 2));
+ok('a message to copy says once to fill it in', SEO_PAGES.filter(p => p.kind === 'guide' && p.blocks.some(b => 'copy' in b)).every(p => html(p.path).split('Take out any line that is not true').length === 2));
+ok('a partner code survives a written page', SEO_PATHS.every(p => html(p).includes('src="/site/partner.js"')) && ['pc_ref', '60 * 86400000', "action: 'click'"].every(x => readFileSync('public/site/partner.js', 'utf8').includes(x)));
 /* docs/INCUBATOR.md: none of these may be offered on a public page. */
 const ours = SEO_PAGES.filter(p => p.kind === 'feature').map(p => words(html(p.path))).join(' ') + words(homeFirstPaint()) + words(pricingFirstPaint());
 ok('nothing in the incubator is offered', !/office mode|AI Shorts|online shop|WhatsApp|talk live/i.test(ours), ours.match(/office mode|AI Shorts|online shop|WhatsApp|talk live/gi));

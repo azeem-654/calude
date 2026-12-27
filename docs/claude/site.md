@@ -56,6 +56,10 @@ product.
   server counts `signup_completed` only for an account under two hours old
   and project steps for one under a fortnight. The owner reads it on
   Sign-ups & trials → **Website funnel** (`Agency/SiteFunnel.tsx`).
+- **Written pages** (`worker/src/lib/seo`) load no app. `public/site/partner.js`
+  keeps an affiliate's `?ref=` there (same `pc_ref` as `services/referral.ts`)
+  and adds it to the sign-up links. They are not in the funnel: `pc_vid` is not
+  named in the cookie policy yet, so it was not spread to more pages.
 - `npm run test:siteplan` (pure) and `npm run test:sitefunnel` (self-contained:
   Gemini mock :8863, wrangler :8943, fresh D1 in `.wrangler-sitefunnel`, needs
   a `VITE_BASE=/` build) drive the owner's eight journeys at 1280 and 390,

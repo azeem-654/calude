@@ -60,7 +60,7 @@ const TRIAL = `The trial is 7 days with no card. It includes ${n(TRIAL_LIMITS.pr
 export const SEO_PAGES: SeoPage[] = [
   /* ── Features ─────────────────────────────────────────────────────────── */
   {
-    path: '/features/ai-prospecting', kind: 'feature', published: DAY, updated: DAY,
+    path: '/features/ai-prospecting', kind: 'feature', published: DAY, updated: DAY2,
     title: 'AI Prospecting: Find Businesses and Their Contact Emails',
     description: 'Type "dentists in Leeds". It finds the businesses in open directories and on their own websites, and checks each email address before you send.',
     h1: 'AI prospecting that shows where every address came from',
@@ -83,6 +83,8 @@ export const SEO_PAGES: SeoPage[] = [
       { p: 'A format, domain and mail server check tells you that mail can reach the company. It cannot prove that one particular mailbox exists, and a directory entry can be out of date. So the app says "Contact checked" for that check, and never "verified". Most address lists blur the two, and you find out when your mail bounces.' },
       { h: 'Run the same search every day' },
       { p: 'Connect a search to a business workspace and it runs daily. New businesses are added, and anybody already in your contacts or on your do-not-email list is skipped. New prospects wait in small batches for your approval before anything is sent to them.' },
+      { h: 'What to write to them' },
+      { p: 'Our guides have emails to copy for the people you find: [property managers](/guides/introduction-email-to-property-managers), [restaurants](/guides/cold-email-to-restaurants), [real estate agents](/guides/introduction-email-to-real-estate-agents), [homeowners associations](/guides/landscaping-introduction-email-to-hoa), [facility managers](/guides/hvac-maintenance-contract-email) and [offices](/guides/commercial-cleaning-introduction-email).' },
       { h: 'What it will not do' },
       { ul: [
         'It will not invent an address when none is listed or published. You can still see the phone number or website that was found.',
@@ -139,7 +141,7 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/check-before-ai-sends-email', '/features/email-campaigns', '/guides/quote-follow-up-emails'],
   },
   {
-    path: '/features/email-campaigns', kind: 'feature', published: DAY, updated: DAY,
+    path: '/features/email-campaigns', kind: 'feature', published: DAY, updated: DAY2,
     title: 'Email Sequences From Your Own Mailbox That Stop on Reply',
     description: 'Send campaigns and follow-up sequences from your own Gmail, Microsoft 365 or SMTP mailbox. Each one stops for a contact as soon as they reply or unsubscribe.',
     h1: 'Email sequences from your own mailbox that stop when someone replies',
@@ -165,6 +167,8 @@ export const SEO_PAGES: SeoPage[] = [
         '**Start small.** Google advises starting with a low volume to people who want your mail and increasing it slowly.',
       ] },
       { p: 'Google also asks every sender to Gmail addresses to use SPF or DKIM and to keep the spam rate below 0.3%. Those who send 5,000 or more messages a day need SPF, DKIM and DMARC, and one-click unsubscribe.' },
+      { h: 'Messages to start from' },
+      { p: 'You do not have to begin with an empty page. Our guides have messages to copy for [quotes that went quiet](/guides/quote-follow-up-emails), [subcontractors](/guides/subcontractor-introduction-email), [accountants](/guides/accountant-introduction-email), [caterers](/guides/catering-introduction-email-to-offices) and [vending operators](/guides/vending-machine-introduction-email).' },
       { h: 'Reports without flattery' },
       { p: 'Opens, clicks, replies and bounces are counted from real sends. If a campaign has gone to only a handful of people, the report shows the count and does not turn it into a percentage.' },
     ],
@@ -210,7 +214,7 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/missed-appointment-messages', '/features/ai-autopilot', '/features/white-label-crm'],
   },
   {
-    path: '/features/white-label-crm', kind: 'feature', published: DAY, updated: DAY,
+    path: '/features/white-label-crm', kind: 'feature', published: DAY, updated: DAY2,
     title: 'White-Label CRM for Small Agencies: Resell at Your Price',
     description: `Give each client a CRM under your name, logo and sign-in address. Set your own price and get paid into your own Stripe. From ${usd(ADV.monthlyCents)} a month.`,
     h1: 'A white-label CRM small agencies can resell',
@@ -240,8 +244,9 @@ export const SEO_PAGES: SeoPage[] = [
       ], note: 'Allowances are shared between you and your clients. The [pricing page](/pricing) has the full comparison.' },
       { h: 'A simple way to work out your price' },
       { p: `Divide the plan by the number of clients to see what the software costs you for each one. With ${n(ADV.limits.sub_accounts)} clients on ${ADV.name}, that is ${usd(Math.round(ADV.monthlyCents / ADV.limits.sub_accounts))} a client. Then price the work you do on top: setting it up, writing the campaigns and reporting on them. Clients pay for the result more readily than for access to software.` },
+      { p: 'Do not forget your own hours. [This guide](/guides/what-to-charge-for-white-label-crm) works through an example.' },
       { h: 'Is this a good fit?' },
-      { p: 'It suits agencies, web designers and consultants with a small number of clients who want email, follow-up, booking and content under one name. If you need AI phone answering, review management or a mobile app with your brand on it, it does not offer those today.' },
+      { p: 'It suits agencies, web designers and consultants with a small number of clients who want email, follow-up, booking and content under one name. If you need AI phone answering, review management or a mobile app with your brand on it, it does not offer those today. [This comparison](/compare/crm-and-lead-generation-tools) puts it beside nine other tools.' },
     ],
     faq: [
       { q: 'Is there an extra charge for white label?', a: 'No. Your name, logo and colours are included on every plan. What changes between plans is how many clients and addresses you can have.' },
@@ -253,13 +258,13 @@ export const SEO_PAGES: SeoPage[] = [
 
   /* ── Comparison ───────────────────────────────────────────────────────── */
   {
-    path: '/compare/crm-and-lead-generation-tools', kind: 'compare', published: DAY, updated: DAY,
+    path: '/compare/crm-and-lead-generation-tools', kind: 'compare', published: DAY, updated: DAY2,
     title: 'CRM and Lead Generation Tools Compared: 10 Prices',
     description: 'Explee, Apollo, HubSpot and seven more side by side: lowest price, lead finding, whose mailbox sends, your own brand, and when to choose each one.',
     h1: 'Ten CRM and lead generation tools, side by side',
     card: 'What Explee, Apollo, HubSpot, Vendasta and others cost, and when each one is the better choice.',
     intro: [
-      'We make Protected Central, so read this knowing that. The facts about the other products come from their own pages, as they stood between December 20 and 26, 2026.',
+      'We make Protected Central, so read this knowing that. The facts about the other products come from their own pages, as they stood between December 20 and 27, 2026.',
       'The short version: choose by the job you need done first. Some of these tools only find and email new customers. Others hold everything that happens after the reply.',
     ],
     blocks: [
@@ -271,12 +276,12 @@ export const SEO_PAGES: SeoPage[] = [
         ['Apollo', '$65 a seat a month', 'Not stated', 'Yes, by credits', 'Your own mailbox'],
         ['Instantly', '$47 a month', 'From $107', '$47 extra', 'Your own mailboxes'],
         ['Artisan', 'Ask for a price', 'Not stated', 'Yes', 'Your team\'s addresses'],
-        ['Sintra', '$48.50 a month', 'Not stated', 'Yes, by web search', 'Another email tool'],
+        ['Sintra', '$97 a month, on offer at $48.50', 'Not stated', 'Yes, by web search', 'Another email tool'],
         ['Vendasta', '$99 a month minimum spend', 'From $499', 'Not stated', 'Not stated'],
         ['SuiteDash', '$19 a month', 'Yes', 'Extra, US and Canada', 'Not stated'],
         ['HubSpot', '$20 a seat a month', 'Not stated', 'Suggests companies, uses credits', 'Not stated'],
         ['Systeme.io', '$17 a month', 'Yes', 'Not stated', 'Not stated'],
-      ], note: 'Lowest paid plan, billed monthly, in US dollars, without short-term discounts for new customers. "Not stated" means that the pages we read do not say, not that the answer is no. Prices change, so check before you buy.' },
+      ], note: 'Lowest paid plan, billed monthly, in US dollars. Offers for new customers are left out, unless the row says so. "Not stated" means that the pages we read do not say, not that the answer is no. Prices change, so check before you buy.' },
       { h: 'Choose by what you need' },
       { table: [
         ['Product', 'Choose it if'],
@@ -356,7 +361,7 @@ export const SEO_PAGES: SeoPage[] = [
 
   /* ── Guides ───────────────────────────────────────────────────────────── */
   {
-    path: '/guides/find-businesses-without-a-website', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/find-businesses-without-a-website', kind: 'guide', published: DAY, updated: DAY2,
     title: 'How to Find Local Businesses Without a Website (Free Ways)',
     description: 'Four ways to find local businesses without a website, a two-minute check that they really have none, and what to say when you contact them.',
     h1: 'How to find local businesses without a website',
@@ -371,7 +376,7 @@ export const SEO_PAGES: SeoPage[] = [
         '**Only a social page.** A Facebook or Instagram page does the job of a website. These owners already care about being found.',
         '**A broken one.** The address is dead, parked or still says "coming soon". They paid for a website once, so they know what it is for.',
       ] },
-      { p: 'The second and third groups are usually the better clients, and most lists leave them out.' },
+      { p: 'The second and third groups can be the better clients, and a plain "no website" filter leaves them out.' },
       { h: 'Way 1: Google Maps, by hand' },
       { p: 'Search a trade and a town, such as "roofers in Swansea". Open each result and look for the Website button. If it is missing, or it goes to a Facebook page, write the business down. An hour gives you a short, accurate list, and you see the reviews as you go. Do this by hand: Google\'s terms do not allow its listings to be copied in bulk.' },
       { h: 'Way 2: OpenStreetMap, for free' },
@@ -386,13 +391,14 @@ export const SEO_PAGES: SeoPage[] = [
       { ol: [
         'Search the exact business name with the town, in quotation marks.',
         'Look at the domain of their email address, if they publish one. "info@smithroofing.co.uk" often has a website behind it.',
-        'Look at the date of their latest review or post. Nothing for a year usually means closed or winding down.',
+        'Look at the date of their latest review or post. Nothing for a year can mean that they have closed or are winding down.',
         'If you find a dead address, note it. It is the best opening line you will get.',
       ] },
       { h: 'Who to contact first' },
       { p: 'Put the business at the top of the list if it has recent reviews, more than one employee or vehicle, and work that people compare before buying: roofing, kitchens, landscaping, dental, weddings. Leave the one-person business that is booked out for months. It has no problem for you to solve.' },
+      { p: 'Businesses that have just opened are the other good group, because some have no website yet. Here is how to find them [in the US](/guides/find-new-businesses-us) and [in the UK](/guides/newly-registered-companies-uk).' },
       { h: 'What to say' },
-      { p: 'These businesses rarely publish an email address, so a call, a letter or a visit works better. Keep it about one thing you noticed.' },
+      { p: 'Many of these businesses publish no email address, so plan on a call, a letter or a visit. Keep it about one thing you noticed.' },
       { title: 'A first message', copy: 'Hi, I was looking for a roofer in Swansea and found your reviews, which are excellent. The link on your listing goes to a page that no longer opens, so people who want a quote may be giving up.\n\nI build websites for trades locally. I can show you a one-page version for your business, with your reviews and a quote form, before you decide anything.\n\nWould Thursday or Friday suit you for ten minutes?' },
       { p: 'Before you call a UK number for sales, check it against the Telephone Preference Service and its corporate version. Before you email, read [the UK cold email rules](/guides/cold-email-rules-uk): many small trades are sole traders, and those need consent first.' },
     ],
@@ -768,25 +774,25 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/cold-email-rules-uk', '/guides/check-before-ai-sends-email', '/features/email-campaigns'],
   },
   {
-    path: '/guides/commercial-cleaning-introduction-email', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/commercial-cleaning-introduction-email', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Commercial Cleaning Introduction Email: 4 to Copy',
     description: 'Introduction emails for a commercial cleaning company, written for offices, dental and medical practices, gyms and schools, with a follow-up and a call script.',
     h1: 'Introduction emails for a commercial cleaning company',
     card: 'Four emails for offices, clinics, gyms and schools, a follow-up, and what to say on the phone.',
     intro: [
-      'Most offices already have a cleaner. Few are delighted with them. So the email that works does not say how good you are. It names the thing that goes wrong with cleaners in that kind of building, and offers an easy way to compare.',
+      'Assume that every office you write to already has a cleaner. So do not write about how good you are. Name the thing that can go wrong with cleaning in that kind of building, and offer an easy way to compare.',
     ],
     blocks: [
       { h: 'What each kind of building worries about' },
       { table: [
-        ['Building', 'What goes wrong', 'Who decides'],
+        ['Building', 'What can go wrong', 'Who decides'],
         ['Office', 'The standard slips after the first month', 'Office manager'],
         ['Dental or medical practice', 'Rooms are cleaned like an office, not like a clinic', 'Practice manager'],
         ['Gym', 'Changing rooms smell by the evening', 'Club manager or owner'],
         ['School or nursery', 'Staff changes, and who is allowed on site', 'Business manager or director'],
       ] },
       { h: 'Email 1: an office' },
-      { title: 'Office', copy: 'Subject: Office cleaning at [Company name]\n\nHello [Name],\n\nWhen an office changes cleaners, the reason is usually the same: the first month was good, and then it slipped.\n\nWe clean offices in [Area]. The same person comes each time, and a supervisor walks round with you once a month with a short checklist.\n\nWould a price for your office help, so that you have a figure to compare? I need ten minutes on site, or the floor area and the number of toilets.\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
+      { title: 'Office', copy: 'Subject: Office cleaning at [Company name]\n\nHello [Name],\n\nIs the office as clean today as it was in your cleaner\'s first month?\n\nIf it is, keep them. If it has slipped, we clean offices in [Area]. The same person comes each time, and a supervisor walks round with you once a month with a short checklist.\n\nWould a price for your office help, so that you have a figure to compare? I need ten minutes on site, or the floor area and the number of toilets.\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
       { h: 'Email 2: a dental or medical practice' },
       { title: 'Practice', copy: 'Subject: Evening cleaning for [Practice name]\n\nHello [Name],\n\nI run [Company] in [Town]. We clean [practices/clinics] after closing time, so we know that a treatment room is not an office: separate cloths for each area, and a signed sheet for every visit.\n\nCould I look round one evening and send you a written plan and a price? You can keep the plan either way.\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
       { p: 'Write "we clean practices" only if you do. If this would be your first one, say so and offer a trial month instead. Practice managers ask for a reference.' },
@@ -794,7 +800,7 @@ export const SEO_PAGES: SeoPage[] = [
       { title: 'Gym', copy: 'Subject: Changing rooms at [Gym name] at 6 pm\n\nHello [Name],\n\nMembers judge a gym by the changing room at its busiest hour, not at opening time.\n\nWe can add a short visit between [4 and 5 pm]: showers, floors, bins and mirrors, in about [45] minutes. Your morning cleaner can stay as they are.\n\nShall we try it for two weeks, and you decide after that?\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
       { h: 'Email 4: a school or nursery' },
       { title: 'School', copy: 'Subject: Cleaning at [School name]: checked staff, same faces\n\nHello [Name],\n\nWe clean [schools/nurseries] in [Area]. Everybody we send has had [the background check your area requires], and you get their names in advance.\n\nIf your contract is not up yet, when does it end? I will write once, two months before, and leave you in peace until then.\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
-      { p: 'Asking when the contract ends is the most useful question in this trade. An honest date is worth more than a polite "maybe".' },
+      { p: 'Asking when the contract ends is one of the most useful questions in this trade. An honest date is worth more than a polite "maybe".' },
       { h: 'The follow-up, five days later' },
       { title: 'Follow-up', copy: 'Hello [Name],\n\nOne line in case my note was buried: would a comparison price for cleaning at [Company name] be useful, or is it all in hand?\n\nA "not now" is fine, and if you tell me when, I will come back then.\n\n[Name]' },
       { h: 'If you call instead' },
@@ -802,7 +808,7 @@ export const SEO_PAGES: SeoPage[] = [
       { h: 'Five things that lose the job' },
       { ul: [
         'A price in the first email. You have not seen the building.',
-        'Attachments. They get blocked, and nobody opens them.',
+        'Attachments. Some are blocked, and few people open a file from a stranger.',
         '"We are the best cleaning company in [Town]." Everybody says it.',
         'The same email to a gym and to a clinic.',
         'Promising a background check, an insurance amount or a certificate that you do not have.',
@@ -814,13 +820,13 @@ export const SEO_PAGES: SeoPage[] = [
     ],
     faq: [
       { q: 'How many should I send a day?', a: 'Ten good ones, written for the building, are better than a hundred that are all the same. They also give people less reason to mark you as spam.' },
-      { q: 'What if they already have a cleaner?', a: 'Nearly all of them do. Offer a price to compare, or ask when the contract ends.' },
+      { q: 'What if they already have a cleaner?', a: 'Expect that. Offer a price to compare, or ask when the contract ends.' },
       { q: 'What subject line should I use?', a: 'Name the building or the company, and the job: "Office cleaning at Hart Lane". Leave out capitals, exclamation marks and the word "free".' },
     ],
     next: ['/guides/introduction-email-to-property-managers', '/guides/catering-introduction-email-to-offices', '/features/ai-prospecting'],
   },
   {
-    path: '/guides/subcontractor-introduction-email', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/subcontractor-introduction-email', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Subcontractor Introduction Email to General Contractors',
     description: 'Three emails that introduce a subcontractor to a general contractor: joining the bid list, offering cover for a gap, and following up after a bid you lost.',
     h1: 'How to introduce yourself to a general contractor by email',
@@ -830,22 +836,22 @@ export const SEO_PAGES: SeoPage[] = [
     ],
     blocks: [
       { h: 'Have these ready before you write' },
-      { p: 'The first reply is nearly always a request for paperwork. Answer it within the hour and you already look different from the others.' },
+      { p: 'Expect the first reply to be a request for paperwork. Answer it within the hour and you look easy to work with.' },
       { ul: [
-        'Licence or registration number for your trade.',
+        'License or registration number for your trade.',
         'Insurance certificate, with the amounts.',
         'Three finished jobs: what it was, how big, and somebody who will confirm it.',
         'How many people you can put on a site, and from which date.',
         'The area you will travel to, and the smallest and largest job you take.',
       ] },
       { h: 'Email 1: join the bid list' },
-      { title: 'Bid list', copy: 'Subject: [Trade] subcontractor for [Area], bid list\n\nHello [Name],\n\nWho keeps your list of [electrical] subcontractors? I would like [Company] to be on it.\n\n- Licence [number], insured to [amount]\n- [Six] electricians, available from [date]\n- Last job: [40-unit apartment block, Main Street], finished [month]\n- We price within [five] working days of getting drawings\n\nShall I send the insurance certificate and references, or do you have a form?\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
+      { title: 'Bid list', copy: 'Subject: [Trade] subcontractor for [Area], bid list\n\nHello [Name],\n\nWho keeps your list of [electrical] subcontractors? I would like [Company] to be on it.\n\n- License [number], insured to [amount]\n- [Six] electricians, available from [date]\n- Last job: [40-unit apartment block, Main Street], finished [month]\n- We price within [five] working days of getting drawings\n\nShall I send the insurance certificate and references, or do you have a form?\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
       { h: 'Email 2: offer cover for a gap' },
-      { title: 'Cover', copy: 'Subject: [Two plumbers] free from [Monday 12th]\n\nHello [Name],\n\nA job of ours has moved back, so I have [two plumbers] free from [Monday 12th] for [three weeks].\n\nIf somebody has let you down on a site near [Town], we can start with [one day\'s] notice. Licence [number], insured to [amount].\n\nWorth a call?\n\n[Name, phone, company address]' },
-      { p: 'Send this one only when it is true, and only to contractors with work under way. It is often how the first job happens, because their usual subcontractor is the one who did not come.' },
+      { title: 'Cover', copy: 'Subject: [Two plumbers] free from [Monday 12th]\n\nHello [Name],\n\nA job of ours has moved back, so I have [two plumbers] free from [Monday 12th] for [three weeks].\n\nIf somebody has let you down on a site near [Town], we can start with [one day\'s] notice. License [number], insured to [amount].\n\nWorth a call?\n\n[Name, phone, company address]\nReply "no" and I will not write again.' },
+      { p: 'Send this one only when it is true, and only to contractors with work under way. It can be how the first job happens, because their usual subcontractor is the one who did not come.' },
       { h: 'Email 3: after a bid you lost' },
       { title: 'Lost bid', copy: 'Subject: [Project name]: thank you, and one question\n\nHello [Name],\n\nThank you for letting me price [Project name]. I understand that it went to somebody else.\n\nOne question, so that my next price is more useful to you: was it the total, the dates, or something missing from my bid?\n\nI would like to price the next one.\n\n[Name, phone]' },
-      { p: 'Few people send this. It keeps you in mind, and the answer tells you what to change.' },
+      { p: 'This one is easy to skip. It keeps you in mind, and the answer tells you what to change.' },
       { h: 'Who to send it to' },
       { ol: [
         'Look for names such as estimator, preconstruction manager or project manager. In a small company, write to the owner.',
@@ -860,7 +866,7 @@ export const SEO_PAGES: SeoPage[] = [
         ['Day 3', 'Call. Ask whether they need a form filled in to join the list'],
         ['Day 10', 'Send one photo and one line about a job you finished'],
         ['Every three months', 'Your free dates, in two lines'],
-      ], note: 'Contractors remember whoever wrote in the week that they needed somebody. A short note four times a year is how you become that person.' },
+      ], note: 'The aim is to be the last name they saw in the week that they need somebody.' },
       { h: 'Before you say yes to the first job' },
       { p: 'Ask when they pay, whether they hold money back until the end, and who signs off changes. Get changes in writing. A contractor who is annoyed by these questions has answered them.' },
     ],
@@ -872,13 +878,13 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/hvac-maintenance-contract-email', '/guides/quote-follow-up-emails', '/features/ai-prospecting'],
   },
   {
-    path: '/guides/what-to-charge-for-white-label-crm', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/what-to-charge-for-white-label-crm', kind: 'guide', published: DAY, updated: DAY2,
     title: 'What to Charge Clients for a White-Label CRM',
     description: 'A simple way to price a white-label CRM: your real cost for each client, three ways to charge, a worked example, and the mistakes that eat the margin.',
     h1: 'What to charge clients for a white-label CRM',
     card: 'Work out your real cost for each client, pick one of three ways to charge, and avoid the usual mistakes.',
     intro: [
-      'The software is the cheap part. What costs you money is your time: setting it up, answering questions and keeping it useful. Agencies that price only the software end up doing the rest for free.',
+      'The software is the cheap part. What costs you money is your time: setting it up, answering questions and keeping it useful. An agency that prices only the software does the rest for free.',
       'We sell a white-label CRM, so we have an interest here. The method below works with any product.',
     ],
     blocks: [
@@ -890,7 +896,7 @@ export const SEO_PAGES: SeoPage[] = [
         ['Card fees', 'A small percentage of what you charge'],
         ['Support', 'Your hours for that client in a normal month, times your hourly rate'],
         ['Setup', 'Your hours at the start. Charge it once, or spread it over a minimum term'],
-      ], note: 'Support is nearly always the largest line, and the one that people leave out.' },
+      ], note: 'Do not leave out support. In the example below it is the largest line.' },
       { h: 'Step 2: a worked example' },
       { p: `This is arithmetic with made-up hours, not a result. Say that you have four clients on a ${usd(ADV.monthlyCents)} plan, and your time is worth $50 an hour.` },
       { table: [
@@ -936,13 +942,13 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/features/white-label-crm', '/compare/crm-and-lead-generation-tools', '/guides/find-businesses-without-a-website'],
   },
   {
-    path: '/guides/cold-email-to-restaurants', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/cold-email-to-restaurants', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Cold Email to Restaurants: 4 Examples for Local Suppliers',
     description: 'Short emails for selling to restaurants: food suppliers, repair and cleaning companies, and marketing or booking services. Plus when to send, and when to walk in.',
     h1: 'How to email a restaurant owner and get an answer',
     card: 'Four emails for suppliers, repairs, cleaning and marketing, and the hours when nobody reads them.',
     intro: [
-      'A restaurant owner reads email standing up, on a phone, between two deliveries. Long messages wait until "later", which never comes. So write something that can be answered with one word, and send it when the kitchen is quiet.',
+      'Picture a restaurant owner reading your email standing up, on a phone, between two deliveries. A long message waits until "later", which may never come. So write something that can be answered with one word, and send it when the kitchen is quiet.',
     ],
     blocks: [
       { h: 'When to write, and when not to' },
@@ -959,7 +965,7 @@ export const SEO_PAGES: SeoPage[] = [
         '**Repairs, cleaning, laundry:** the owner or the manager.',
         '**Website, bookings, marketing:** the owner. In a group, the marketing manager.',
       ] },
-      { p: 'Most small restaurants have one address, such as info@ or hello@. That is fine here, because the owner often reads it. Put the name of the person you want in the first line.' },
+      { p: 'A small restaurant may have only one address, such as info@ or hello@. That is fine here, because the owner may read it. Put the name of the person you want in the first line.' },
       { h: 'Email 1: a food or drink supplier' },
       { title: 'Supplier', copy: 'Subject: [Tomatoes] for [Restaurant name], sample on [Tuesday]?\n\nHello [Chef\'s name],\n\nI grow [tomatoes] in [Place], [40 minutes] from you. I saw the [burrata salad] on your menu.\n\nI deliver in your street on [Tuesdays and Fridays], before 10, with no minimum order for the first month.\n\nShall I leave a box on [Tuesday] for you to try?\n\n[Name, farm or company, phone, address]\nReply "no" and I will not write again.' },
       { p: 'A sample answers the only question a chef has. Offer one if you can afford it, and name the day.' },
@@ -972,7 +978,7 @@ export const SEO_PAGES: SeoPage[] = [
       { title: 'Marketing', copy: 'Subject: Your menu on a phone\n\nHello [Name],\n\nI tried to look at your menu on my phone. It opens as a file that I had to pinch and zoom, and I could not find how to book.\n\nI build simple restaurant pages. I can show you yours with a menu that reads well and a booking button, before you decide anything.\n\nShall I send you the link when it is ready?\n\n[Name, phone, address]\nReply "no" and I will not write again.' },
       { p: 'Look at the site first and describe what you really saw. If the menu works well on a phone, this is not the customer for that email.' },
       { h: 'The follow-up is a visit' },
-      { p: 'Restaurants are one of the few businesses where you can walk in. If there is no answer after four or five days, go in the quiet gap, with the sample or a card, and say one sentence: "I wrote to you on Tuesday about the tomatoes, here they are." Do not ask for a meeting.' },
+      { p: 'A restaurant is a business where you can walk in. If there is no answer after four or five days, go in the quiet gap, with the sample or a card, and say one sentence: "I wrote to you on Tuesday about the tomatoes, here they are." Do not ask for a meeting.' },
       { h: 'What gets deleted' },
       { ul: [
         '"I love your restaurant", when you have never been there.',
@@ -993,13 +999,13 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/find-businesses-without-a-website', '/guides/commercial-cleaning-introduction-email', '/features/ai-prospecting'],
   },
   {
-    path: '/guides/introduction-email-to-real-estate-agents', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/introduction-email-to-real-estate-agents', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Introduction Email to Real Estate Agents, for Trades',
     description: 'Emails that introduce a cleaner, handyman, painter, photographer or inspector to real estate agents, what agents need from you, and a warning about referral fees.',
     h1: 'How to introduce your trade to real estate agents by email',
     card: 'For cleaners, painters, photographers and inspectors: what an agent needs, and what never to offer.',
     intro: [
-      'An agent does not need another contractor. They need a house ready by Thursday. If your email shows that you understand the calendar of a sale, you are already ahead of the twenty people who wrote that they are "reliable and affordable".',
+      'An agent does not need another contractor. They need a house ready by Thursday. If your email shows that you understand the calendar of a sale, you are ahead of everybody who wrote that they are "reliable and affordable".',
     ],
     blocks: [
       { h: 'Where you fit in a sale' },
@@ -1017,7 +1023,7 @@ export const SEO_PAGES: SeoPage[] = [
       { h: 'Email 2: property photographer' },
       { title: 'Photographer', copy: 'Subject: Photos by the next morning, [Area]\n\nHello [Name],\n\nI photograph homes in [Area]. You get [25] edited pictures by [9 am] the day after, and a floor plan if you want one.\n\nHere are three recent houses: [your own link].\n\nIs there a listing coming up that I could shoot, so that you can compare?\n\n[Name, phone, address]\nReply "no" and I will not write again.' },
       { h: 'Email 3: repairs after an inspection' },
-      { title: 'Repairs', copy: 'Subject: Repairs from inspection reports, [Area]\n\nHello [Name],\n\nWhen an inspection report comes back with a list, the sale waits for somebody to price it.\n\nSend me the page with the [electrical] items. I return a written price within [one working day], and an invoice that the buyer\'s side can check. Licence [number], insured to [amount].\n\nCan I be the [electrician] you call for that?\n\n[Name, company, phone, address]\nReply "no" and I will not write again.' },
+      { title: 'Repairs', copy: 'Subject: Repairs from inspection reports, [Area]\n\nHello [Name],\n\nWhen an inspection report comes back with a list, the sale waits for somebody to price it.\n\nSend me the page with the [electrical] items. I return a written price within [one working day], and an invoice that the buyer\'s side can check. License [number], insured to [amount].\n\nCan I be the [electrician] you call for that?\n\n[Name, company, phone, address]\nReply "no" and I will not write again.' },
       { p: 'Put in only the times that you can keep in your busiest week. The first late job is the last one from that agent.' },
       { h: 'Do not offer to pay for referrals' },
       { p: 'It is tempting to write "I pay $50 for every client you send". In the United States, federal law (RESPA) bans giving or accepting anything of value for referring settlement services on most home purchases with a mortgage. The regulator counts inspections and appraisals among those services, and says that a small gift is not exempt because it is small. Many agents also have rules of their own. Offer good work and quick answers instead.' },
@@ -1037,7 +1043,7 @@ export const SEO_PAGES: SeoPage[] = [
         ['Early spring', 'Your free days before the busy season'],
       ], note: 'Stop when they answer, whatever the answer is.' },
       { h: 'After the first job' },
-      { p: 'Send the photos before they ask, and the invoice the same day. Then ask one question: "Who else in your office has a listing coming up?" That is worth more than fifty new emails.' },
+      { p: 'Send the photos before they ask, and the invoice the same day. Then ask one question: "Who else in your office has a listing coming up?" One introduction from inside the office can save you many new emails.' },
       { h: 'Check the rules' },
       { p: 'Some agents work for themselves. In the UK, a sole trader has to agree before you send marketing email, so write to the agency\'s own address if it is a company. More on [the UK and the US](/guides/cold-email-rules-uk) and on [Canada](/guides/cold-email-rules-canada).' },
     ],
@@ -1052,7 +1058,7 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/introduction-email-to-property-managers', '/guides/quote-follow-up-emails', '/features/ai-prospecting'],
   },
   {
-    path: '/guides/accountant-introduction-email', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/accountant-introduction-email', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Accountant Introduction Email to New Businesses: 4 Examples',
     description: 'Emails for an accountant or bookkeeper to a new business, an owner who does their own books, a business changing accountant, and a referral partner.',
     h1: 'Introduction emails for accountants and bookkeepers',
@@ -1063,7 +1069,7 @@ export const SEO_PAGES: SeoPage[] = [
     blocks: [
       { h: 'Email 1: a company registered this month' },
       { title: 'New company, UK', copy: 'Subject: The first date for [Company name]\n\nHello [Name],\n\nCongratulations on registering [Company name].\n\nOne date to write down: your first accounts are due at Companies House 21 months after the day you registered. For you, that is [date].\n\nThere are a few more, and they depend on when you start trading. If you tell me that date, I will send you the list. No charge, and no call needed.\n\n[Name, firm, phone, address]\nI found your company on the public register. Reply "no" and I will not write again.' },
-      { title: 'New business, US', copy: 'Subject: Before you pay anybody for an EIN\n\nHello [Name],\n\nI am a [CPA/bookkeeper] in [Town]. Many new owners are sold an employer identification number. The IRS gives it to you free, on its own site.\n\nThe question worth paying for is a different one: [sole owner or LLC taxed as a corporation]. If you tell me roughly what you expect to earn this year, I will say which way I would lean, and why.\n\n[Name, firm, phone, address]\nReply "no" and I will not write again.' },
+      { title: 'New business, US', copy: 'Subject: Before you pay anybody for an EIN\n\nHello [Name],\n\nI am a [CPA/bookkeeper] in [Town]. If a website asks you to pay for an employer identification number, close it. The IRS gives you one free, on its own site.\n\nThe question worth paying for is a different one: [sole owner or LLC taxed as a corporation]. If you tell me roughly what you expect to earn this year, I will say which way I would lean, and why.\n\n[Name, firm, phone, address]\nReply "no" and I will not write again.' },
       { p: 'Work out the date for each company before you send. A wrong date from an accountant ends the conversation. Our guide to [newly registered UK companies](/guides/newly-registered-companies-uk) shows how to get the list.' },
       { h: 'Email 2: an owner who does their own books' },
       { title: 'Doing it themselves', copy: 'Subject: How long do the books take you, [Name]?\n\nHello [Name],\n\nMost [cafe owners] I work with did their own books at first, on Sunday nights.\n\nIf it takes you more than [three] hours a month, I can probably do it for less than those hours are worth to you. If it takes less, keep doing it. You do not need me yet.\n\nWhich is it?\n\n[Name, firm, phone, address]\nReply "no" and I will not write again.' },
@@ -1072,7 +1078,7 @@ export const SEO_PAGES: SeoPage[] = [
       { title: 'Changing accountant', copy: 'Subject: One question about your accountant\n\nHello [Name],\n\nYou probably have an accountant. One question tells you whether to stay: in the last year, did they contact you before you contacted them?\n\nIf yes, stay with them. If no, I would be glad to look at last year\'s accounts and tell you, on one page, what I would have raised.\n\n[Name, firm, phone, address]\nReply "no" and I will not write again.' },
       { h: 'Email 4: somebody who meets your clients first' },
       { p: 'Solicitors, mortgage brokers, business bank managers and web designers meet new owners before you do.' },
-      { title: 'Referral partner', copy: 'Subject: When a client asks you a tax question\n\nHello [Name],\n\nYou set up companies for people in [Town]. I expect that some of them ask you tax questions you would rather not answer.\n\nSend those to me. I will answer the first one free, and I will tell you what I said, so that you are never surprised.\n\nCould I do the same with legal questions, and send them to you?\n\n[Name, firm, phone, address]' },
+      { title: 'Referral partner', copy: 'Subject: When a client asks you a tax question\n\nHello [Name],\n\nYou set up companies for people in [Town]. I expect that some of them ask you tax questions you would rather not answer.\n\nSend those to me. I will answer the first one free, and I will tell you what I said, so that you are never surprised.\n\nCould I do the same with legal questions, and send them to you?\n\n[Name, firm, phone, address]\nReply "no" and I will not write again.' },
       { p: 'If money changes hands for referrals, check the rules of your professional body first. Many ask you to tell the client.' },
       { h: 'A calendar that writes the emails for you' },
       { table: [
@@ -1106,7 +1112,7 @@ export const SEO_PAGES: SeoPage[] = [
     next: ['/guides/newly-registered-companies-uk', '/features/email-campaigns', '/guides/check-before-ai-sends-email'],
   },
   {
-    path: '/guides/catering-introduction-email-to-offices', kind: 'guide', published: DAY, updated: DAY,
+    path: '/guides/catering-introduction-email-to-offices', kind: 'guide', published: DAY, updated: DAY2,
     title: 'Catering Introduction Email to Offices: 3 to Copy',
     description: 'Emails that introduce a catering company to offices: team lunches, meetings at short notice and the yearly party, with what an office manager needs to say yes.',
     h1: 'How to introduce your catering company to offices',
@@ -1120,7 +1126,7 @@ export const SEO_PAGES: SeoPage[] = [
         '**Will it be on time?** Say how you make sure, not that you are "punctual".',
         '**Who can eat it?** Labels for each dish, with allergens, vegetarian and halal or kosher options if you really have them.',
         '**What does it cost for each person?** One figure, with delivery in it.',
-        '**How do I pay?** An invoice with their order number. Many offices cannot pay any other way.',
+        '**How do I pay?** An invoice with their order number. Some offices cannot pay any other way.',
         '**What if the number changes?** The latest hour when they can still tell you.',
       ] },
       { h: 'Email 1: the regular team lunch' },
@@ -1130,7 +1136,7 @@ export const SEO_PAGES: SeoPage[] = [
       { p: 'This one works because it asks for nothing today. It only wants to be saved for later.' },
       { h: 'Email 3: the yearly party' },
       { title: 'Party', copy: 'Subject: [December 11 and 12] are still free\n\nHello [Name],\n\nWe are booking end-of-year lunches and still have [December 11 and 12].\n\nFor [40] people it is about [$1,100], with staff, plates and clearing up. I can hold a date for you for one week without a deposit.\n\nShould I hold one?\n\n[Name, company, phone, address]\nReply "no" and I will not write again.' },
-      { p: 'Name dates that are really free. Start writing two to three months ahead, because somebody in the office has already been asked to "find something".' },
+      { p: 'Name dates that are really free. Start writing two to three months ahead, because by then somebody in the office may have been asked to "find something".' },
       { h: 'Who to send it to' },
       { ol: [
         'Look for the titles office manager, executive assistant, people or HR manager, and receptionist. In a company of ten, write to the owner.',
@@ -1159,7 +1165,7 @@ export const SEO_PAGES: SeoPage[] = [
     faq: [
       { q: 'Should I offer a free tasting?', a: 'For two people, yes, if they have a regular lunch or an event with a date. A free lunch for the whole team brings people who wanted a free lunch.' },
       { q: 'What if they already use a delivery app?', a: 'Many do. Point to what an app does badly: one invoice, labels on every dish, and a person who answers when something is wrong.' },
-      { q: 'How far ahead do offices book the yearly party?', a: 'Earlier than you would think. Two to three months is a safe time to write, and earlier still for more than a hundred people.' },
+      { q: 'How far ahead do offices book the yearly party?', a: 'It varies, so ask. Two to three months ahead is a safe time to write, and earlier for more than a hundred people.' },
     ],
     next: ['/guides/commercial-cleaning-introduction-email', '/guides/vending-machine-introduction-email', '/features/ai-prospecting'],
   },
