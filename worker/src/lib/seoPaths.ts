@@ -32,6 +32,10 @@ export const SEO_PATHS: readonly string[] = [
   '/guides/introduction-email-to-real-estate-agents',
   '/guides/accountant-introduction-email',
   '/guides/catering-introduction-email-to-offices',
+  '/guides/landscaping-introduction-email-to-hoa',
+  '/guides/hvac-maintenance-contract-email',
+  '/guides/vending-machine-introduction-email',
+  '/guides/find-new-businesses-us',
 ];
 
 export const seoPath = (pathname: string): string => (pathname.replace(/\/+$/, '') || '/').toLowerCase();
