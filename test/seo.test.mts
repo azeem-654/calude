@@ -1,5 +1,6 @@
 /** The written pages (worker/src/lib/seo) as a crawler reads them. `npm run test:seo` */
 import { existsSync, readFileSync } from 'node:fs';
+import { SOLD_PLANS } from '../worker/src/lib/allowances';
 import { SEO_PAGES } from '../worker/src/lib/seo/content';
 import { GUIDE_GROUPS, bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
 import { SEO_HUBS, SEO_PATHS } from '../worker/src/lib/seoPaths';
@@ -32,7 +33,7 @@ ok('every guide is in one group on the guides page', JSON.stringify([...grouped]
 /* Links in the words and under "Read next", not the menu or the foot. */
 const inbound = (to: string) => SEO_PAGES.filter(p => p.path !== to && ((html(p.path).split('<main')[1] ?? '').split('</main>')[0]).includes(`href="${to}"`)).length;
 ok('every written page is linked from two others', SEO_PAGES.every(p => inbound(p.path) >= 2), SEO_PAGES.map(p => [p.path, inbound(p.path)]).filter(x => (x[1] as number) < 2));
-ok('a message to copy says once to fill it in', SEO_PAGES.filter(p => p.kind === 'guide' && p.blocks.some(b => 'copy' in b)).every(p => html(p.path).split('Take out any line that is not true').length === 2));
+ok('a message to copy says once to fill it in', SEO_PAGES.filter(p => p.kind === 'guide' && p.blocks.some(b => 'copy' in b && !b.data)).every(p => html(p.path).split('Take out any line that is not true').length === 2));
 ok('a partner code survives a written page', SEO_PATHS.every(p => html(p).includes('src="/site/partner.js"')) && ['pc_ref', '60 * 86400000', "action: 'click'"].every(x => readFileSync('public/site/partner.js', 'utf8').includes(x)));
 /* docs/INCUBATOR.md: none of these may be offered on a public page. */
 const ours = SEO_PAGES.filter(p => p.kind === 'feature').map(p => words(html(p.path))).join(' ') + words(homeFirstPaint()) + words(pricingFirstPaint());
@@ -42,6 +43,7 @@ ok('the home page is readable with no script', /<h1>/.test(homeFirstPaint()) && 
 ok('the sitemap lists them with their dates', SEO_PATHS.every(p => sitemapXml(false, seoLastmod).includes(`<loc>https://protectedcentral.com${p}</loc><lastmod>20`)));
 ok('no customer can take these names', !brandNameFree('guides') && !brandNameFree('features'));
 ok('home and pricing have their own heads', !!headFor('/') && headFor('/')!.title !== headFor('/pricing')!.title);
+ok('what the pricing description names is said for each plan', SOLD_PLANS().length > 1 && SOLD_PLANS().every(p => [p.limits.ai_requests, p.limits.prospects_found, p.limits.sub_accounts].every(v => v < 0 || pricingFirstPaint().includes(`${v.toLocaleString('en-US')} `))) && /AI credits/.test(headFor('/pricing')!.description) && /AI credits a month/.test(pricingFirstPaint()));
 ok('the booking page has its own head and words', !!headFor('/book/strategy-call') && headFor('/book/strategy-call')!.title !== headFor('/')!.title && /<h1>/.test(bookingFirstPaint()) && words(bookingFirstPaint()).split(/\s+/).length > 40);
 ok('a crawler may read what the booking page loads, and nothing else signed in', /Disallow: \/api\/\n/.test(robotsTxt()) && robotsTxt().includes('Allow: /api/strategy-call.php\n') && !/Allow: \/api\/(auth|admin|ai)/.test(robotsTxt()));
 ok('customers’ pages on the app address stay findable; our screens do not', ['/s/a/b', '/book/x', '/shop/tees', '/f/form', '/a.js'].every(p => !isAppOnlyPath(p)) && ['/', '/login', '/contacts', '/appsumo'].every(isAppOnlyPath));

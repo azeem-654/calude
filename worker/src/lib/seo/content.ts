@@ -24,8 +24,10 @@ export type Block =
   | { ul: string[] }
   | { ol: string[] }
   | { table: string[][]; note?: string }
-  /** Words to copy: a message, an email, a query. */
-  | { copy: string; title: string }
+  /** A smaller heading, under the last `h`. */
+  | { h3: string }
+  /** Words to copy: a message or an email. `data` is a query or a table row: nothing in it is for the reader to fill in. */
+  | { copy: string; title: string; data?: true }
   | { note: string }
   | { clip: string; alt: string; cap: string };
 
@@ -54,6 +56,7 @@ const ADV = plan('growth');
 const SCALE = plan('scale');
 const DAY = '2026-12-26';
 const DAY2 = '2026-12-27';
+const DAY3 = '2026-12-28';
 
 const TRIAL = `The trial is 7 days with no card. It includes ${n(TRIAL_LIMITS.prospects_found)} prospects found, ${n(TRIAL_LIMITS.autopilot_projects)} business workspaces and ${n(TRIAL_LIMITS.sub_accounts)} client sub-accounts.`;
 
@@ -361,52 +364,126 @@ export const SEO_PAGES: SeoPage[] = [
 
   /* ── Guides ───────────────────────────────────────────────────────────── */
   {
-    path: '/guides/find-businesses-without-a-website', kind: 'guide', published: DAY, updated: DAY2,
-    title: 'How to Find Local Businesses Without a Website (Free Ways)',
-    description: 'Four ways to find local businesses without a website, a two-minute check that they really have none, and what to say when you contact them.',
+    path: '/guides/find-businesses-without-a-website', kind: 'guide', published: DAY, updated: DAY3,
+    title: 'How to Find Businesses Without a Website, Step by Step',
+    description: 'Six steps to a short list of local businesses with no website: five places to look, checks that they really have none, a scoring sheet and a first message.',
     h1: 'How to find local businesses without a website',
-    card: 'Four ways to build the list, a two-minute check, and a first message that is not annoying.',
+    card: 'Five places to look, a check that they really have none, a scoring sheet and a first message.',
     intro: [
-      'If you build websites, a business without one looks like the perfect client. Some are. Others closed last year, or are full of work and do not want more. This guide covers how to find them, how to check them, and how to pick the ones worth a call.',
+      'Building a list of businesses with an empty website field is easy. Most of the work is finding out which ones really have no website, are still open, and would want one.',
+      'This guide takes you from one trade in one town to a short list you can call. You can do all six steps with a browser and a spreadsheet. A tool only shortens the second one.',
     ],
     blocks: [
+      { h: 'The six steps' },
+      { ol: [
+        'Pick one trade and one area.',
+        'Build a raw list from two sources.',
+        'Put it in a sheet with the right columns.',
+        'Check that each business has no website and is still open.',
+        'Score what is left and keep the best.',
+        'Contact them about one thing you noticed.',
+      ] },
       { h: 'First, three kinds of "no website"' },
       { ul: [
-        '**None at all.** Only a map listing or a directory entry.',
+        '**None at all.** Only a map listing, a directory entry or a line in a public register.',
         '**Only a social page.** A Facebook or Instagram page does the job of a website. These owners already care about being found.',
-        '**A broken one.** The address is dead, parked or still says "coming soon". They paid for a website once, so they know what it is for.',
+        '**A broken one.** The address is dead, parked or still says "coming soon". They had a website, or planned one, so they know what it is for.',
       ] },
-      { p: 'The second and third groups can be the better clients, and a plain "no website" filter leaves them out.' },
-      { h: 'Way 1: Google Maps, by hand' },
-      { p: 'Search a trade and a town, such as "roofers in Swansea". Open each result and look for the Website button. If it is missing, or it goes to a Facebook page, write the business down. An hour gives you a short, accurate list, and you see the reviews as you go. Do this by hand: Google\'s terms do not allow its listings to be copied in bulk.' },
-      { h: 'Way 2: OpenStreetMap, for free' },
+      { p: 'The second and third groups can be the better clients, and a plain "no website" filter leaves them out, because their website field is not empty. Google made one large batch of broken links itself: it closed the free websites that came with Business Profiles in March 2024, and since June 2024 those addresses, which end in "business.site", open an error page.' },
+      { h: 'Step 1: pick one trade and one area' },
+      { p: 'Choose a trade where people compare several firms before they buy, and where a job is worth enough to pay for a website: roofing, kitchens, landscaping, dental work, weddings. Then choose a town you can name in your first sentence. "I build websites for roofers in Swansea" is easier to say yes to than "I build websites".' },
+      { p: 'Search for the narrow trade, such as "fence installers", rather than "contractors". You will see fewer national firms and more local ones.' },
+      { h: 'Step 2: build the raw list' },
+      { p: 'Use two of these five. A business that is missing from one may be in the other.' },
+      { table: [
+        ['Where', 'What you get', 'Phone number?', 'Good for'],
+        ['Google Maps, by hand', 'Reviews, photos, and whether there is a Website button', 'Usually', 'A short list you can trust'],
+        ['Public registers', 'Everybody licensed or inspected in one trade', 'Depends on the register', 'Whole trades, website or not'],
+        ['OpenStreetMap', 'Businesses with no website recorded', 'Sometimes', 'A free list in one go'],
+        ['Trade bodies and local groups', 'Members who pay to belong', 'Usually', 'Businesses that spend on themselves'],
+        ['A prospecting tool', 'A file with a website column', 'When it is listed', 'More than one town or trade'],
+      ] },
+      { h3: 'Google Maps, by hand' },
+      { p: 'Search a trade and a town, such as "roofers in Swansea". Open each result and look for the Website button. If it is missing, or it goes to a Facebook page, write the business down. Then move the map to the next suburb and search again. Do this by hand: [Google\'s terms](https://www.google.com/intl/en-GB/help/terms_maps/) do not allow its listings to be downloaded in bulk.' },
+      { h3: 'Public registers' },
+      { p: 'Many trades need a licence or an inspection, and the authority publishes the list. It can include businesses that never set up a map listing. Three that are free:' },
+      { ul: [
+        '**Restaurants, cafes and takeaways in the UK:** the [Food Standards Agency\'s open data](https://ratings.food.gov.uk/open-data/) has a file for each local authority, updated daily.',
+        '**Garages in Great Britain:** the [list of active MOT test stations](https://www.gov.uk/government/publications/active-mot-test-stations) has the name, address and phone number, and comes out every three months.',
+        '**Contractors in California:** the [state licence board](https://www.cslb.ca.gov/onlineservices/dataportal/ListByCounty.aspx) lets you download them by trade and county, with phone numbers.',
+      ] },
+      { p: 'For another trade or place, search for the trade with "licence register" or "license list" and the name of the state or country. A register does not tell you who has a website, so Step 4 matters more here.' },
+      { h3: 'OpenStreetMap' },
       { p: 'OpenStreetMap is an open map that anybody may use. Its businesses can have a "website" tag, so you can ask for the ones that do not. Open Overpass Turbo (overpass-turbo.eu), paste this in, change the town and the trade, and press Run.' },
-      { title: 'Overpass query: plumbers in Leeds with no website recorded', copy: '[out:json][timeout:60];\narea["name"="Leeds"]["boundary"="administrative"]->.town;\nnwr["craft"="plumber"][!"website"][!"contact:website"](area.town);\nout center;' },
+      { title: 'Overpass query: plumbers in Leeds with no website recorded', data: true, copy: '[out:json][timeout:60];\narea["name"="Leeds"]["boundary"="administrative"]->.town;\nnwr["craft"="plumber"][!"website"][!"contact:website"](area.town);\nout center;' },
       { p: 'For other trades, swap the second-last line: `"shop"="hairdresser"`, `"amenity"="restaurant"` or `"craft"="electrician"`. A missing tag means only that nobody recorded a website, so check each one.' },
-      { h: 'Way 3: directories and trade bodies' },
+      { h3: 'Trade bodies and local groups' },
       { p: 'Look at the member lists of local chambers of commerce, trade associations and market organisers. Members pay to belong, which tells you that the business is active and spends money on itself.' },
-      { h: 'Way 4: a prospecting tool' },
-      { p: 'A tool saves the copying. In Protected Central you type "electricians in Bristol", choose to see all results rather than only those with an email, and export the list. The CSV has a website column, so the empty cells are your list. [See how the search works](/features/ai-prospecting).' },
-      { h: 'The two-minute check' },
+      { h3: 'A prospecting tool' },
+      { p: 'A tool saves the copying. In Protected Central it goes like this:' },
+      { ol: [
+        'Open **AI Prospecting**, type "electricians in Bristol" and run the search.',
+        'Above the results, choose **All**. The table opens on businesses with an email address, and the ones you want often have none.',
+        'Press **Export CSV**. The file has the business, category, address, phone, website and email that were found.',
+        'Open it in a spreadsheet and sort by **Website**. The rows with an empty cell are your raw list.',
+        'Ignore the **Score** column for this job. It shows how easy a business is to reach by email.',
+      ] },
+      { p: 'An empty cell means that the directory lists no website, so these rows need Step 4 as well. [See how the search works](/features/ai-prospecting).' },
+      { h: 'Step 3: put it in a sheet' },
+      { p: 'Keep one row for each business. This first line gives you the columns. Paste it into a text file, save the file as "leads.csv" and open it in your spreadsheet.' },
+      { title: 'Columns for your sheet', data: true, copy: 'Business,Trade,Town,Phone,Where found,Kind of no website,Link found,Latest review or post,Score,First thing I noticed,Date checked,Result' },
+      { p: '"First thing I noticed" is the column that earns the reply. Fill it in while the listing is open, because you will not remember it on Thursday.' },
+      { h: 'Step 4: check each one' },
+      { p: 'This takes a couple of minutes for each business, and it saves you from telling somebody that they have no website when they do.' },
       { ol: [
         'Search the exact business name with the town, in quotation marks.',
+        'Search the phone number. An old website or a second trading name often turns up this way.',
+        'Open every link on their listing and in their social profiles.',
         'Look at the domain of their email address, if they publish one. "info@smithroofing.co.uk" often has a website behind it.',
-        'Look at the date of their latest review or post. Nothing for a year can mean that they have closed or are winding down.',
-        'If you find a dead address, note it. It is the best opening line you will get.',
+        'Look at the date of their latest review or post.',
       ] },
-      { h: 'Who to contact first' },
-      { p: 'Put the business at the top of the list if it has recent reviews, more than one employee or vehicle, and work that people compare before buying: roofing, kitchens, landscaping, dental, weddings. Leave the one-person business that is booked out for months. It has no problem for you to solve.' },
+      { table: [
+        ['What you find', 'What to do'],
+        ['A working website', 'Take them off the list'],
+        ['A dead, parked or "coming soon" address', 'Keep them, and write the address down. It is the best opening line you will get'],
+        ['Only a Facebook or Instagram page', 'Keep them if the page is active'],
+        ['A booking or delivery page on somebody else\'s site', 'Keep them. They may be paying for orders they could take themselves'],
+        ['A branch of a chain or a franchise', 'Take them off. Head office decides about websites'],
+        ['No review or post for a year', 'Call once before you spend more time. They may have closed'],
+      ] },
+      { h: 'Step 5: score what is left' },
+      { p: 'Give one point for each line that is true. The points only sort your own list, so change the lines to suit what you sell.' },
+      { ul: [
+        'A review or post in the last three months.',
+        'More than one employee or vehicle in the photos.',
+        'A trade that people compare before they buy.',
+        'A sign that they spend on the business: a branded van, good photos, a paid membership.',
+        'A dead link, or a social page that customers write on.',
+        'A phone number that the owner seems to answer.',
+      ] },
+      { p: 'Start with the fives and sixes. Leave the one-person business that is booked out for months: it has no problem for you to solve.' },
       { p: 'Businesses that have just opened are the other good group, because some have no website yet. Here is how to find them [in the US](/guides/find-new-businesses-us) and [in the UK](/guides/newly-registered-companies-uk).' },
-      { h: 'What to say' },
-      { p: 'Many of these businesses publish no email address, so plan on a call, a letter or a visit. Keep it about one thing you noticed.' },
-      { title: 'A first message', copy: 'Hi, I was looking for a roofer in Swansea and found your reviews, which are excellent. The link on your listing goes to a page that no longer opens, so people who want a quote may be giving up.\n\nI build websites for trades locally. I can show you a one-page version for your business, with your reviews and a quote form, before you decide anything.\n\nWould Thursday or Friday suit you for ten minutes?' },
-      { p: 'Before you call a UK number for sales, check it against the Telephone Preference Service and its corporate version. Before you email, read [the UK cold email rules](/guides/cold-email-rules-uk): many small trades are sole traders, and those need consent first.' },
+      { h: 'Step 6: make contact' },
+      { p: 'Many of these businesses publish no email address, so plan on a call, a letter or a visit. Keep it about the one thing you noticed.' },
+      { title: 'A first message when their link is dead', copy: 'Hi, I was looking for a roofer in Swansea and found your reviews, which are excellent. The link on your listing goes to a page that no longer opens, so people who want a quote may be giving up.\n\nI build websites for trades locally. I can show you a one-page version for your business, with your reviews and a quote form, before you decide anything.\n\nWould Thursday or Friday suit you for ten minutes?' },
+      { title: 'A first call when they only have a Facebook page', copy: 'Hi, is that the owner? I am [Name], I build websites for [trade] in [Town].\n\nI saw the [job] you posted last week. When I searched for [trade] in [Town], your page did not come up, and three others did.\n\nCould I send you a picture of what a simple page with your photos would look like? If you do not like it, that is the end of it.' },
+      { p: 'Before you call a UK number for sales, check it against the Telephone Preference Service and its corporate version. Before you email, read [the UK cold email rules](/guides/cold-email-rules-uk): many small trades are sole traders, and those need consent first. For Canada, read [the Canadian rules](/guides/cold-email-rules-canada).' },
+      { h: 'Should you buy a ready-made list?' },
+      { p: 'Scraping tools sell map listings with the website field left blank. They save you Step 2 and leave you Step 4, because a blank field is not proof that there is no website. They also miss the dead links and the social pages, unless you ask for those separately. If you buy one, take a small sample first, check 20 rows by hand, and see how many survive.' },
     ],
     faq: [
+      { q: 'How many small businesses have no website?', a: 'In a 2025 survey of 516 US small businesses by the National Federation of Independent Business, 82% had their own website. Among those with one to nine employees it was 75%, so about one in four had none. Your town and trade will differ, so count your own sample.' },
+      { q: 'Can Google Maps show only businesses without a website?', a: 'We know of no such filter. You open each listing and look for the Website button.' },
       { q: 'Is it legal to contact businesses you found this way?', a: 'Usually, within the marketing rules of the country you are calling or writing to. The rules differ between calls, emails and post, and between companies and sole traders.' },
       { q: 'How many should I contact in a week?', a: 'As many as you can check and write to properly. Ten messages that mention something true about the business are worth more than two hundred that do not.' },
     ],
     sources: [
+      { label: 'NFIB: 2025 Small Business and Technology survey', url: 'https://www.nfib.com/wp-content/uploads/2025/06/2025-NFIB-Technology-Survey.pdf' },
+      { label: 'Google Maps: additional terms of service', url: 'https://www.google.com/intl/en-GB/help/terms_maps/' },
+      { label: 'Search Engine Land: Business Profile websites switched off', url: 'https://searchengineland.com/google-business-profile-websites-are-now-redirected-to-google-maps-438154' },
+      { label: 'Food Standards Agency: food hygiene rating open data', url: 'https://ratings.food.gov.uk/open-data/' },
+      { label: 'DVSA: active MOT test stations', url: 'https://www.gov.uk/government/publications/active-mot-test-stations' },
+      { label: 'California Contractors State License Board: list by county', url: 'https://www.cslb.ca.gov/onlineservices/dataportal/ListByCounty.aspx' },
       { label: 'ICO: marketing questions for small organisations', url: 'https://ico.org.uk/for-organisations/advice-for-small-organisations/frequently-asked-questions/marketing/' },
       { label: 'Overpass Turbo', url: 'https://overpass-turbo.eu/' },
     ],

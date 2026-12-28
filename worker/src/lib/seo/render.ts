@@ -7,7 +7,7 @@
  * ground, lime accent, Inter) in one small inline sheet, because these pages
  * never load the app's bundle or its stylesheet.
  */
-import { INCLUDED, SOLD_PLANS, TRIAL_LIMITS } from '../allowances';
+import { INCLUDED, SOLD_PLANS, TRIAL_LIMITS, isUnlimited, type Limits } from '../allowances';
 import { SITE_ORIGIN } from '../industryPages';
 import { SEO_PAGES, seoPageAt, type Block, type SeoPage } from './content';
 import { seoPath } from '../seoPaths';
@@ -34,6 +34,7 @@ const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').
 
 function block(b: Block): string {
   if ('h' in b) return `<h2 id="${slug(b.h)}">${inline(b.h)}</h2>`;
+  if ('h3' in b) return `<h3>${inline(b.h3)}</h3>`;
   if ('p' in b) return `<p>${inline(b.p)}</p>`;
   if ('ul' in b) return `<ul>${b.ul.map(x => `<li>${inline(x)}</li>`).join('')}</ul>`;
   if ('ol' in b) return `<ol>${b.ol.map(x => `<li>${inline(x)}</li>`).join('')}</ol>`;
@@ -62,7 +63,7 @@ main{max-width:760px;margin:auto;padding:38px 20px 70px}main.wide{max-width:1120
 .crumb{font-size:14px;color:#9aa79a;margin:0 0 14px}.crumb a{color:#9aa79a}
 h1{font-size:clamp(30px,5.2vw,46px);line-height:1.14;letter-spacing:-.025em;margin:0 0 18px;font-weight:800;text-wrap:balance}
 h2{font-size:clamp(22px,3vw,28px);line-height:1.25;letter-spacing:-.015em;margin:46px 0 12px;font-weight:750}
-h3{font-size:19px;line-height:1.35;margin:0 0 6px}p{margin:0 0 16px}.lead{font-size:19px;line-height:1.62;color:#d5ddd5}
+h3{font-size:19px;line-height:1.35;margin:0 0 6px}article>h3{margin:30px 0 8px}p{margin:0 0 16px}.lead{font-size:19px;line-height:1.62;color:#d5ddd5}
 ul,ol{margin:0 0 18px;padding-left:24px}li{margin:0 0 9px}li::marker{color:#c8f24d}
 .meta,.fine{font-size:14px;line-height:1.6;color:#9aa79a}.meta{margin:0 0 22px}
 code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.09);padding:2px 5px;border-radius:5px;overflow-wrap:anywhere}
@@ -141,7 +142,7 @@ const CTA = `<section class="cta"><h2 style="margin-top:0">Try it on your own bu
 const FILL_IN = '<p class="fine">Words in [brackets] are yours to fill in. Take out any line that is not true of your business.</p>';
 
 function article(p: SeoPage): string {
-  const firstCopy = p.kind === 'guide' ? p.blocks.findIndex(b => 'copy' in b) : -1;
+  const firstCopy = p.kind === 'guide' ? p.blocks.findIndex(b => 'copy' in b && !b.data) : -1;
   const hub: [string, string] = p.kind === 'guide' ? ['Guides', '/guides'] : ['Features', '/features'];
   const next = p.next.map(seoPageAt).filter((x): x is SeoPage => !!x);
   const main = `<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="${hub[1]}">${hub[0]}</a></nav><article><h1>${esc(p.h1)}</h1>${
@@ -224,14 +225,17 @@ export function homeJsonLd(): string {
    and holds that page's own words — the same claims, never different ones. */
 const FIRST = `<style>.pc0{min-height:100vh;background:#04060a;color:#f2f5f1;font:400 17px/1.65 Inter,-apple-system,"Segoe UI",sans-serif;padding:96px 20px 60px}.pc0>div{max-width:860px;margin:auto}.pc0 h1{font-size:clamp(32px,5.4vw,54px);line-height:1.1;letter-spacing:-.03em;margin:0 0 18px;font-weight:800}.pc0 h2{font-size:24px;margin:40px 0 8px}.pc0 a{color:#c8f24d}.pc0 p,.pc0 li{color:#c3cdc3}.pc0 li{margin:6px 0}</style>`;
 const list = (paths: SeoPage['kind'][]): string => `<ul>${SEO_PAGES.filter(p => paths.includes(p.kind)).map(p => `<li><a href="${p.path}">${esc(short(p))}</a>: ${esc(p.card)}</li>`).join('')}</ul>`;
-const plans = (): string => `<ul>${SOLD_PLANS().map(p => `<li><b>${esc(p.name)}, ${money(p.monthlyCents)} a month.</b> ${esc(p.tagline)}</li>`).join('')}<li><b>Custom.</b> For more than Scale allows, agreed with you.</li></ul>`;
+/** What the pricing page's description promises to compare, said for each plan in the words that arrive first. The same numbers as the price cards. */
+const allowed = (n: number, one: string, many: string): string => (isUnlimited(n) ? `unlimited ${many}` : `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`);
+const holds = (L: Limits): string => ` Includes ${allowed(L.autopilot_projects, 'AI Autopilot business workspace', 'AI Autopilot business workspaces')}, ${allowed(L.sub_accounts, 'client sub-account', 'client sub-accounts')}, ${allowed(L.ai_requests, 'AI credit', 'AI credits')} a month and ${allowed(L.prospects_found, 'prospect', 'prospects')} found for you a month.`;
+const plans = (each = false): string => `<ul>${SOLD_PLANS().map(p => `<li><b>${esc(p.name)}, ${money(p.monthlyCents)} a month.</b> ${esc(p.tagline)}${each ? holds(p.limits) : ''}</li>`).join('')}<li><b>Custom.</b> For more than Scale allows, agreed with you.</li></ul>`;
 
 export function homeFirstPaint(): string {
   return `${FIRST}<div class="pc0"><div><h1>Describe the outcome. AI builds the system.</h1><p>Tell Protected Central what you want your business to accomplish — more leads, daily content, follow-up that never slips — and it builds the workflows, shows you every step, and runs them for you.</p><p><a href="${APP}/signup">Start free</a>. 7 days free, no card required. Nothing sends until you approve it.</p><h2>What it does</h2>${list(['feature', 'compare'])}<h2>Software pricing</h2>${plans()}<p><a href="/pricing">Compare the plans</a></p><h2>Guides</h2>${list(['guide'])}<p><a href="/security">Security and privacy</a> · <a href="/changelog">What’s new</a> · <a href="${APP}/login">Sign in</a></p></div></div>`;
 }
 
 export function pricingFirstPaint(): string {
-  return `${FIRST}<div class="pc0"><div><h1>Advanced, Scale, or Custom.</h1><p>Every plan is white-label. 7 days free, no card required.</p>${plans()}<h2>Included on every plan</h2><ul>${INCLUDED.filter(x => !/shop/i.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}<li>Funnels, websites and forms</li></ul><h2>The trial</h2><p>${TRIAL_LIMITS.autopilot_projects} AI Autopilot business workspaces, ${TRIAL_LIMITS.social_posts} social posts and ${TRIAL_LIMITS.prospects_found} prospects found.</p><p><a href="${APP}/signup">Start free</a> · <a href="/">Home</a> · <a href="/features">Features</a></p></div></div>`;
+  return `${FIRST}<div class="pc0"><div><h1>Advanced, Scale, or Custom.</h1><p>Every plan is white-label. 7 days free, no card required.</p>${plans(true)}<h2>Included on every plan</h2><ul>${INCLUDED.filter(x => !/shop/i.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}<li>Funnels, websites and forms</li></ul><h2>The trial</h2><p>${TRIAL_LIMITS.autopilot_projects} AI Autopilot business workspaces, ${TRIAL_LIMITS.social_posts} social posts and ${TRIAL_LIMITS.prospects_found} prospects found.</p><p><a href="${APP}/signup">Start free</a> · <a href="/">Home</a> · <a href="/features">Features</a></p></div></div>`;
 }
 
 /** The booking page before its free times are read. No length or host here: both are the owner's settings. */
