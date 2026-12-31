@@ -60,7 +60,7 @@ for (const width of [390, 1280]) {
       ('pfm3-${tag}-${width}', '${acct}', 'ask', 'Quick question about Lone Star Roofing: what is going on this week?', '[]', '2026-11-21T09:03:00Z')`);
 
   const ctx = await b.newContext({ viewport: { width, height: width === 390 ? 844 : 860 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const host = new URL(B).hostname;
   await ctx.addCookies([{ name: 'pc_session', value: reg.token, domain: host, path: '/', httpOnly: true, sameSite: 'Lax' }]);
   await ctx.addInitScript(([t, a, e]) => {

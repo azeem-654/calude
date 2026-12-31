@@ -190,7 +190,7 @@ const browser = await pw.chromium.launch();
  */
 async function newContext(opts) {
   const ctx = await browser.newContext(opts);
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.route(/\/api\/booking-media\.php\?k=/, r => (r.request().resourceType() === 'media' ? r.abort() : r.continue()));
   return ctx;
 }

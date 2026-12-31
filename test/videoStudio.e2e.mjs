@@ -232,7 +232,7 @@ const signIn = async (page, who) => {
 };
 
 const ctx = await br.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
-await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 /* A page load is where a restart of local wrangler hurts: the page comes up
    with its requests refused. So every load waits for the server and loads
    again if wrangler restarted while it was loading. */
@@ -403,7 +403,7 @@ ok('…the timeline shows the picture as a filmstrip, the words, the Shorts and 
    * such memory; it signs in and opens the same project.
    */
   const pctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
-  await pctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await pctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const pv = steady(await pctx.newPage());
   /* Nor its own disk cache: Chrome stitches cached ranges into one long 206 of its own, which read as the Worker answering too much. */
   { const cdp = await pctx.newCDPSession(pv); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); }
@@ -1612,7 +1612,7 @@ const halvesDiffer = (file, t) => Number(String(execFileSync('sh', ['-c',
 /* ── A phone ── */
 {
   const m = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await m.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await m.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const mp = steady(await m.newPage());
   mp.on('pageerror', e => errs.push(`phone: ${e}`));
   await signIn(mp, OWNER);

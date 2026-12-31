@@ -170,7 +170,7 @@ const errs = [];
 
 /* The customer: a page on "their website" with the widget on it. */
 const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-await ctxA.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await ctxA.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 const site = await ctxA.newPage();
 site.on('pageerror', e => errs.push(`site: ${String(e).slice(0, 160)}`));
 /* A *.localhost origin: a secure context, so a screen may be shared from it. */
@@ -195,7 +195,7 @@ ok('the customer is told they are waiting for somebody', /Waiting for somebody t
 
 /* The business: signed in, on Customer Engagement → Live help. */
 const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-await ctxB.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await ctxB.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 await ctxB.addCookies([{ name: 'pc_session', value: TOK, url: B }]);
 const app = await ctxB.newPage();
 app.on('pageerror', e => errs.push(`app: ${String(e).slice(0, 160)}`));

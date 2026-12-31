@@ -208,7 +208,7 @@ await site.keyboard.press('Enter');
 await site.waitForTimeout(1500);
 
 const appCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-await appCtx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await appCtx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 await appCtx.addCookies([{ name: 'pc_session', value: A.token, url: B }]);
 const app = await appCtx.newPage();
 app.on('pageerror', e => errs.push(`app: ${String(e).slice(0, 160)}`));

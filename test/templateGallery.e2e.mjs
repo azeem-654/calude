@@ -29,7 +29,7 @@ const api = (path, body) => fetch(`${B}${path}`, {
 const b = await pw.chromium.launch();
 const open = async (width = 1440, reduce = false) => {
   const ctx = await b.newContext({ viewport: { width, height: 1100 }, reducedMotion: reduce ? 'reduce' : 'no-preference' });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([token, acct]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token, backend: 'php', user: { email: 'tg@test.dev', name: 'G', role: 'agency', accountId: acct } }));
     localStorage.setItem('crm_active_account', acct);

@@ -61,7 +61,7 @@ const b = await pw.chromium.launch();
 
 const signedIn = async (width = 1280) => {
   const ctx = await b.newContext({ viewport: { width, height: 950 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([token, acct]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token, backend: 'php', user: { email: 'lead@test.dev', name: 'L', role: 'agency', accountId: acct } }));
     localStorage.setItem('crm_active_account', acct);

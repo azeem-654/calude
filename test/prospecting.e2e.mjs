@@ -163,7 +163,7 @@ const errs = [];
 fs.mkdirSync('test-results', { recursive: true });
 const signIn = async (width, height = 900) => {
   const ctx = await br.newContext({ viewport: { width, height } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`${width}: ${e}`));
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });

@@ -55,7 +55,7 @@ const fakeGoogle = async (ctx, seen) => {
 /* 1 · sessionStorage works once the tenant patch is installed. */
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`${B}/login`, { waitUntil: 'networkidle' });
@@ -84,7 +84,7 @@ const fakeGoogle = async (ctx, seen) => {
 let strayUrl = '';
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const seen = {};
   await fakeGoogle(ctx, seen);
   const p = await ctx.newPage();
@@ -115,7 +115,7 @@ let strayUrl = '';
       mailing you a link that signs you into their account. */
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   let called = false;
   p.on('request', r => { if (r.postData()?.includes('google_finish')) called = true; });
@@ -130,7 +130,7 @@ let strayUrl = '';
       pressing it names that account to Google instead of the chooser. */
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(() => {
     if (!sessionStorage.getItem('seeded')) {
       localStorage.setItem('pc_last_signin', JSON.stringify({ email: 'azeem@example.test', name: 'Azeem', method: 'google' }));

@@ -44,7 +44,7 @@ async function run(width, height) {
   const W = `${width}px`;
   const shot = (p, n) => (SHOTS ? p.screenshot({ path: `${SHOTS}/sun-${width}-${n}.png` }) : null);
   const ctx = await b.newContext({ viewport: { width, height } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     if (localStorage.getItem('crm_session')) return;
     localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
@@ -168,7 +168,7 @@ const only = process.env.WIDTHS?.split(',').map(Number);
 /* A first socket that dies without a word (the owner's own fault, December 2026) is tried again another way, and written down. */
 async function cutLine() {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
     localStorage.setItem('crm_active_account', a);
@@ -190,7 +190,7 @@ async function cutLine() {
 /* Stuck before it ever reaches us: the microphone question left unanswered, then refused. */
 async function noMic(how) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e, how]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
     localStorage.setItem('crm_active_account', a);

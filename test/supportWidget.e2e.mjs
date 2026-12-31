@@ -184,7 +184,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
 
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const site = await ctx.newPage();
   site.on('pageerror', e => errs.push(`site ${width}: ${String(e).slice(0, 160)}`));
   const port = 9920 + (width === 390 ? 1 : 2);
@@ -279,7 +279,7 @@ if (!owner) {
   d1(`INSERT INTO crm_widgets (id, account_id, name, public_key, title, features, status, in_app, created_at, updated_at) VALUES ('wid-sw-${run}', '${owner.acct}', 'House ${run}', '${houseKey}', 'Help', '["chat","ticket"]', 'live', 1, '2999-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z')`);
   for (const width of [390, 1280]) {
     const ctx = await browser.newContext({ viewport: { width, height: 860 } });
-    await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+    await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
     await ctx.addCookies([{ name: 'pc_session', value: A.token, url: B }]);
     const app = await ctx.newPage();
     app.on('pageerror', e => errs.push(`app ${width}: ${String(e).slice(0, 160)}`));

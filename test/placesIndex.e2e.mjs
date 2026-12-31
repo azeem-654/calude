@@ -66,7 +66,7 @@ fs.mkdirSync('test-results', { recursive: true });
 for (const [width, height] of [[1280, 900], [390, 844]]) {
   console.log(`\n${width} wide`);
   const page = await (await br.newContext({ viewport: { width, height } })).newPage();
-  await page.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await page.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   page.on('pageerror', e => errs.push(`${width}: ${e}`));
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });
   await page.getByLabel('Email or username').fill(CE);

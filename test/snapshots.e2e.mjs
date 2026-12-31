@@ -166,7 +166,7 @@ const signIn = async (page, email, password) => {
 {
   const DANA = await mkUser('dana@roof.test', 'Purple-kettle-5dana', 'Dana Roofs');
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`dana: ${e}`));
   await page.goto(`${B}/signup?industry=roofing`, { waitUntil: 'networkidle' });
@@ -180,7 +180,7 @@ const signIn = async (page, email, password) => {
 
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`cara@${width}: ${e}`));
   await signIn(page, CARA.email, CARA.password);
@@ -194,7 +194,7 @@ for (const width of [1280, 390]) {
 }
 {
   const ctx = await br.newContext({ viewport: { width: 390, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`owner: ${e}`));
   await signIn(page, OWNER, PW);

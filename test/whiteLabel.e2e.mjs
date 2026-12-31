@@ -53,7 +53,7 @@ async function signIn(page, base, email) {
 
 /* ── Ann brands her workspace and claims her address, on the screens ── */
 const ctxA = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-await ctxA.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await ctxA.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 const pa = await ctxA.newPage();
 const errs = []; pa.on('pageerror', e => errs.push(String(e)));
 await signIn(pa, B, 'ann@acme.test');
@@ -85,7 +85,7 @@ ok('…and her whole logo, not a clipped one', brandRow?.n > 600 && /=*$/.test(b
 const HOST = `http://acme-growth.protectedcentral.com:${PORT}`;
 async function visit(label, expectName) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const perr = []; p.on('pageerror', e => perr.push(String(e)));
   await p.goto(`${HOST}/login`, { waitUntil: 'networkidle' });
@@ -107,7 +107,7 @@ const first = await visit('first visit', 'Acme Growth');
 ok('first visit: her headline is the greeting', /Acme Growth/.test(first), first.slice(0, 200));
 for (const path of ['/pricing', '/appsumo', '/security', '/']) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   await p.goto(`${HOST}${path}`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
@@ -129,7 +129,7 @@ await visit('after the rename', 'Acme Two');
 
 /* ── Ann, signed in at her own address, sees her name in the app ── */
 const ctxC = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-await ctxC.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+await ctxC.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
 const pc = await ctxC.newPage();
 const cerr = []; pc.on('pageerror', e => cerr.push(String(e)));
 await signIn(pc, HOST, 'ann@acme.test');
@@ -142,7 +142,7 @@ await ctxC.close();
 /* ── A second device of Ann's, at the product's own address, shows her name too ── */
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   await signIn(p, B, 'ann@acme.test');
   const nav = p.locator('.nav-logo');
@@ -199,7 +199,7 @@ ok('listing addresses needs a session', !r.success && r.code === 'unauthorised')
   const APEX = `http://protectedcentral.com:${PORT}`;
   const look = async (url, w = 1280) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
-    await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+    await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
     const p = await ctx.newPage();
     const perr = []; p.on('pageerror', e => perr.push(String(e)));
     const res = await p.goto(url, { waitUntil: 'networkidle' });
@@ -248,7 +248,7 @@ ok('listing addresses needs a session', !r.success && r.code === 'unauthorised')
 /* ── An unclaimed name under ours is the plain product, not somebody's brand ── */
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   await p.goto(`http://nobody-here.protectedcentral.com:${PORT}/login`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(800);

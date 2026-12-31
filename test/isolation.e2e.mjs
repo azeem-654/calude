@@ -80,7 +80,7 @@ const local = page => page.evaluate(() => {
 /* ── 1. Dana signs out, Erin signs up in the same browser ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`1: ${e}`));
   await signIn(page, DANA);
@@ -116,7 +116,7 @@ const local = page => page.evaluate(() => {
 {
   await api('auth.php', { action: 'register', email: FAYE.email, password: FAYE.pw, name: FAYE.name, businessName: FAYE.biz });
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`2: ${e}`));
   await signIn(page, DANA);
@@ -172,7 +172,7 @@ const local = page => page.evaluate(() => {
 /* ── 4. The top bar ── */
 for (const width of [1280, 1440, 1655, 1900]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`bar@${width}: ${e}`));
   await signIn(page, { email: OWNER, pw: OPW });
@@ -222,7 +222,7 @@ for (const width of [1280, 1440, 1655, 1900]) {
   const own = await api('leaddir.php', { token: T, accountId: OWNER_ACCT, action: 'search', industry: 'business owners', place: 'australia' });
   ok('…the owner can: "business owners" in "australia" finds the 20 owners', own.success && own.total === 20, JSON.stringify(own).slice(0, 300));
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`5: ${e}`));
   await signIn(page, ERIN);
@@ -258,7 +258,7 @@ for (const width of [1280, 1440, 1655, 1900]) {
   const br2 = await pw.chromium.launch({ args: [`--host-resolver-rules=MAP app.protectedcentral.com 127.0.0.1:${PORT}`] });
   for (const width of [1280, 390]) {
     const ctx = await br2.newContext({ viewport: { width, height: 860 } });
-    await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+    await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
     const page = await ctx.newPage();
     page.on('pageerror', e => errs.push(`6@${width}: ${e}`));
     await page.clock.install();

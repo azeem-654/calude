@@ -629,7 +629,7 @@ async function as(who: Who) {
   const key = `${who}${phone ? '-m' : ''}`;
   if (!contexts[key]) {
     const ctx = await browser.newContext(phone ? { viewport: PHONE, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: VIEW, deviceScaleFactor: SCALE });
-    await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+    await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
     await ctx.addInitScript((med: boolean) => {
       localStorage.setItem('crm_sidebar_mode', JSON.stringify('hidden'));
       localStorage.setItem('crm_motion', 'reduced');

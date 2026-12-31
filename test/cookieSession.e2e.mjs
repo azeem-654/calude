@@ -28,7 +28,7 @@ const b = await pw.chromium.launch();
 /* 1 · Signing in through the page. */
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   await p.goto(`${B}/login`, { waitUntil: 'networkidle' });
   const res = await p.evaluate(async ([e, pwd]) => {
@@ -67,7 +67,7 @@ const b = await pw.chromium.launch();
 {
   const fresh = await fetch(`${B}/api/auth.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', email, password: pw1 }) }).then(r => r.json());
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
@@ -107,7 +107,7 @@ const b = await pw.chromium.launch();
 {
   execSync('npx wrangler d1 execute crmpro --local' + (process.env.PERSIST ? ` --persist-to ${process.env.PERSIST}` : '') + ' --command "DELETE FROM crm_signup_attempts"', { stdio: 'ignore' });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const signupEmail = `stay-${Date.now()}@example.test`;
   await p.goto(`${B}/login`, { waitUntil: 'networkidle' });
@@ -132,7 +132,7 @@ const b = await pw.chromium.launch();
   const state = await ctx.storageState();
   await ctx.close();
   const again = await b.newContext({ viewport: { width: 1280, height: 900 }, storageState: state });
-  await again.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await again.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p2 = await again.newPage();
   await p2.goto(`${B}/`, { waitUntil: 'networkidle' }); await p2.waitForTimeout(1500);
   ok('still signed in after closing and reopening the browser', await inApp(p2));
@@ -159,7 +159,7 @@ const b = await pw.chromium.launch();
    browser sent — and a longer-path copy is sent first). */
 {
   const ctx = await b.newContext();
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const host = new URL(B).hostname;
   await ctx.addCookies([{ name: 'pc_session', value: 'a'.repeat(48), domain: host, path: '/api', httpOnly: true, sameSite: 'Lax' }]);
   const p = await ctx.newPage();

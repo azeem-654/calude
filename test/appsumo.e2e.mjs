@@ -247,7 +247,7 @@ await api('auth.php', { action: 'register', email: L3.email, password: L3.pw, na
 br = await pw.chromium.launch();
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 180)));
@@ -299,7 +299,7 @@ for (const width of [1280, 390]) {
 /* Back from AppSumo's Activate button, signed out: the claim leaves the address bar, survives sign-in, and is spent. */
 {
   const ctx = await br.newContext({ viewport: { width: 390, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 180)));
@@ -326,7 +326,7 @@ for (const width of [1280, 390]) {
 /* The owner's tools render too. */
 {
   const ctx = await br.newContext({ viewport: { width: 390, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 180)));

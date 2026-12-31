@@ -43,7 +43,7 @@ async function open(width, tag, reducedMotion = 'no-preference') {
   const { token, acct, email } = await register(tag);
   lastSession = { token, acct };
   const ctx = await b.newContext({ viewport: { width, height: 900 }, permissions: ['microphone'], reducedMotion });
-  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
     localStorage.setItem('crm_active_account', a);
