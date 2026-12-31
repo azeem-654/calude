@@ -68,6 +68,7 @@ Studio jobs and places phone calls that are due (`VIDEO_CRON`). A scheduled run 
 | **AI Video Studio overhaul in progress** (Shorts wizard, intelligent reframing, thumbnail themes, live preview) — phase ledger and plan | `docs/claude/video-studio-overhaul.md` |
 | **Site demos overhaul** (no stills on the site, 3D pointer, hero tour, per-module demos, new platform film) — brief, gaps and ledger | `docs/claude/site-demos-overhaul.md` |
 | **Construction (Al-Azeem Engineering)**: estimating, design sign-off, quotes, WhatsApp, PKR milestone billing — plan, decisions and ledger | `docs/CONSTRUCTION-PLAN.md` |
+| **The AI client finder** (Protected Central refocused on Explee's flow; other features hidden) — research, plan, steps and what is undecided | `docs/CLIENT-FINDER-PLAN.md` |
 | AI Video Studio | `docs/claude/video-studio.md` |
 | **Protron's sun dashboard** (`/` when `protron-sun` is on, testing only: the map of business workspaces and services, live views of real screens, embed mode `?embed=1`, `/api/network.php`) | `docs/protron-sun/README-INTEGRATION.md` |
 | **Office mode and AI staff** (`/office`: the 3D office, hiring, the one monthly bill for rent, salaries and caller plans, PayFast on the operator's own account; incubated as `office-mode`) | `docs/claude/office.md` |
