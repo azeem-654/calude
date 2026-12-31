@@ -29,6 +29,7 @@
  */
 import { aiFetch, aiStream } from '../../lib/gemini';
 import { SOLUTIONS, CUSTOM, solutionByKey, isOffered } from '../projectSolutions';
+import { clientFinder } from '../clientFinder';
 import { matchSolutions } from '../projectIntake';
 import { tidySpoken } from '../spoken';
 import { featureReady } from '../features';
@@ -48,7 +49,7 @@ export interface StartCard {
   modules: string[];
 }
 
-export const START_CARDS: StartCard[] = [
+const CARDS: StartCard[] = [
   { id: 'social', label: 'Social Media Growth', blurb: 'Finished posts in your brand, on a schedule.', keys: ['social-growth'], focus: 'Grow our social media with a steady schedule of on-brand posts.', modules: ['Graphics Designer & Editor', 'AI Video Studio'] },
   { id: 'leads', label: 'Lead Generation', blurb: 'Find businesses or people who fit, every day.', keys: ['lead-generation'], focus: 'Find new prospects who fit our ideal customer and start conversations with them.', modules: ['AI Prospecting', 'Contacts', 'Email campaigns'] },
   { id: 'outreach', label: 'Email Outreach', blurb: 'A written sequence with follow-ups and replies handled.', keys: ['email-outreach'], focus: 'Run an email outreach sequence with follow-ups, and handle the replies.', modules: ['Email campaigns', 'Unified Inbox'] },
@@ -60,6 +61,10 @@ export const START_CARDS: StartCard[] = [
   { id: 'reactivation', label: 'Customer Reactivation', blurb: 'Past customers given a real reason to come back.', keys: ['customer-reactivation'], focus: 'Bring past customers back with a reactivation campaign.', modules: ['Contacts', 'Email campaigns'] },
   { id: 'custom', label: 'Custom Business Solution', blurb: 'Something else — describe it and Protron plans it.', keys: [CUSTOM], focus: '', modules: ['AI Autopilot'] },
 ];
+
+/* The client finder's cards are the ones whose solutions it offers, and "something else". */
+export const START_CARDS: StartCard[] = clientFinder()
+  ? CARDS.filter(c => c.id === 'custom' || c.keys.every(k => k !== CUSTOM && SOLUTIONS.some(s => s.key === k))) : CARDS;
 
 /** Catalogue entries not already behind a card — offered under "More". */
 export const MORE_SOLUTIONS = SOLUTIONS.filter(s => s.key !== CUSTOM && !START_CARDS.some(c => c.keys.includes(s.key)));

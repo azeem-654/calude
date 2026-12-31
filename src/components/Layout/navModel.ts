@@ -17,6 +17,7 @@
  */
 import { loadSubAccounts } from '../../services/tenancy';
 import { featureReady } from '../../services/features';
+import { clientFinder } from '../../services/clientFinder';
 import { canJoinAffiliate } from '../../services/nativeApp';
 import { saidAgency } from '../../services/businessSetup';
 import {
@@ -99,7 +100,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-export const NAV_GROUPS: NavGroup[] = [
+const ALL_GROUPS: NavGroup[] = [
   {
     id: 'home',
     label: 'Dashboard',
@@ -221,6 +222,30 @@ export const NAV_GROUPS: NavGroup[] = [
 ].map(g => ({ ...g, items: g.items.filter(i => !HELD[i.path]) })).filter(g => g.items.length > 0);
 
 /**
+ * The client finder's menu (services/clientFinder.ts): the screens that find
+ * customers and answer them, and nothing else. Picked out of the full list by
+ * address, so a screen left out here is off the left menu, the phone's Menu,
+ * search and Settings → Features at once, while its address still opens it.
+ */
+function finderGroups(): NavGroup[] {
+  const all = ALL_GROUPS.flatMap(g => g.items);
+  const pick = (path: string, over: Partial<NavItem> = {}): NavItem[] => {
+    const i = all.find(x => x.path === path);
+    return i ? [{ ...i, ...over }] : [];
+  };
+  return [
+    { id: 'home', label: 'Dashboard', path: '/', items: pick('/', { desc: 'People found, emails sent, replies and meetings' }) },
+    { id: 'autopilot', label: 'Campaigns', path: '/autopilot', items: pick('/autopilot', { label: 'Campaigns', desc: 'Who each campaign writes to, what it sends, and what waits for your yes' }) },
+    { id: 'customers', label: 'Replies', items: [...pick('/conversations', { label: 'Inbox' }), ...pick('/contacts'), ...pick('/calendar'), ...pick('/scheduling')] },
+    { id: 'workspace', label: 'Account', items: [...pick('/settings'), ...pick('/billing'), ...pick('/agency')] },
+    /* The operator's own desk. Customer Support is a hidden module for customers; the owner answers them on it. */
+    { id: 'owner', label: 'Owner', items: [...pick('/engagement', { label: 'Support desk', ownerOnly: true }), ...pick('/signups'), ...pick('/lead-directory'), ...pick('/moderation')] },
+  ].filter(g => g.items.length > 0);
+}
+
+export const NAV_GROUPS: NavGroup[] = clientFinder() ? finderGroups() : ALL_GROUPS;
+
+/**
  * Modules with their own button on the top bar rather than a row in a menu.
  * AI Prospecting was in both — its lit button beside AI Autopilot and a row
  * under Customers — and the owner asked on 2026-11-18 for the duplicate to go.
@@ -228,6 +253,8 @@ export const NAV_GROUPS: NavGroup[] = [
  */
 const BAR_ONLY: NavItem[] = [
   { path: '/prospecting', label: 'AI Prospecting', desc: 'Say who to sell to — find businesses, their published emails, checked', icon: Crosshair, aka: ['prospecting', 'find customers', 'prospects', 'leads', 'lead generation', 'find businesses', 'google maps', 'directory', 'lists', 'email finder', 'verify email', 'email verification', 'apollo', 'linkedin'] },
+  /* Off the client finder's menu until its own campaigns replace it, but a customer may have a sequence running: search finds it. */
+  ...(clientFinder() ? ALL_GROUPS.flatMap(g => g.items).filter(i => i.path === '/marketing') : []),
 ];
 
 /** The path with any query string taken off, for matching against the router. */

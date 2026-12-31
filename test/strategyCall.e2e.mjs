@@ -233,6 +233,7 @@ const MICRO = Object.keys(PATH);
 
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 860 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`@${width} ${page.url()}: ${e}`));
 
@@ -355,6 +356,7 @@ r = await sc({ action: 'settings_save', token: T, settings: { ...settings, enabl
 ok('the owner closes bookings', r.d.success && r.d.settings.enabled === false, JSON.stringify(r.d));
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 860 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`closed @${width} ${page.url()}: ${e}`));
   await page.goto(`${B}/`, { waitUntil: 'networkidle' });
@@ -389,6 +391,7 @@ ok('…and opens them again', r.d.success && r.d.settings.enabled === true);
 /* The owner's screen, and the customer's absence of it. */
 const signIn = async (email, password, width) => {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`${email}@${width}: ${e}`));
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });
@@ -431,6 +434,7 @@ for (const width of [1280, 390]) {
 await sc({ action: 'settings_save', token: T, settings: { ...(await sc({ action: 'settings_get', token: T })).d.settings, reviewUrl: 'https://g.page/r/example/review' } });
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 860 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`review@${width}: ${e}`));
   await page.goto(`${B}/book/strategy-call?review=${winner.id}.${RKEY}&stars=5`, { waitUntil: 'networkidle' });

@@ -6,6 +6,8 @@ import { useState, useEffect, lazy, Suspense, type ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import TopNav, { IconRail } from './components/Layout/TopNav';
+import FinderNav from './components/Finder/FinderNav';
+import { clientFinder } from './services/clientFinder';
 import LoginScreen from './components/Auth/LoginScreen';
 import { checkSession, getSession } from './services/auth';
 import { attributeIfPending } from './services/referral';
@@ -90,10 +92,14 @@ const MobileShell = screen(() => import('./components/Mobile/MobileShell'));
 const MobileHome = screen(() => import('./components/Mobile/MobileHome'));
 const MobileSupport = screen(() => import('./components/Mobile/MobileSupport'));
 
+/* The client finder's home and left menu (`client-finder`, testing only). */
+const FinderHome = screen(() => import('./components/Finder/FinderHome'));
+
 /** Home: the phone's own on a phone (the full dashboard is ?full=1), the dashboard elsewhere — Protron's sun where `protron-sun` is on. */
 function HomeScreen() {
   const phone = usePhone();
   const location = useLocation();
+  if (clientFinder()) return <FinderHome />;
   if (phone && !new URLSearchParams(location.search).has('full')) return <MobileHome />;
   return featureReady('protron-sun') ? <ProtronSunPage /> : <Dashboard />;
 }
@@ -483,23 +489,25 @@ function AppLayout({ isClient }: { isClient: boolean }) {
   return (
     /* The page grey lives on a class so dark mode can clear it for the ember
        ground (index.css `.app-shell`). */
-    <div className="app-shell" style={{ minHeight: '100vh' }}>
+    <div className={clientFinder() ? 'app-shell fd-shell' : 'app-shell'} style={{ minHeight: '100vh' }}>
       {/* Above even the nav: "you are not on the live site" outranks everything
           else on the page, including the nav that makes it look like you are. */}
       <StagingBanner />
       {/* Dark mode's ember ground behind every screen (index.css). */}
       <div className="app-ember" data-noinvert aria-hidden="true" />
-      <TopNav />
+      {clientFinder() ? <FinderNav /> : <TopNav />}
       {/* Above everything else, because it is the explanation for anything that
           refuses lower down the page. */}
       <StandingBanner />
       <TrialBar />
-      <IconRail />
+      {!clientFinder() && <IconRail />}
       {phone && <Suspense fallback={null}><MobileShell /></Suspense>}
       <SitePlanHandoff isClient={isClient} />
       <AppSumoHandoff isClient={isClient} />
       {/* A new account's two questions: business type and what first (E1). */}
-      <BusinessSetup />
+      {/* Its answers decide which modules the menus start with; the client
+          finder has one short menu, and its own set-up asks what it needs. */}
+      {!clientFinder() && <BusinessSetup />}
       <DueWorkRunner />
       <ProspectSync />
       <NativeBridge />
@@ -516,7 +524,7 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           button's Live chat (Protron, houseKnowledge.ts) and its Report a
           problem the help button's (ReportProblemHost). The wizard's Protron
           is not this one and stays. */}
-      {featureReady('protron') && featureReady('protron-acts') && <Protron />}
+      {featureReady('protron') && featureReady('protron-acts') && !clientFinder() && <Protron />}
       {/* The 62px is the floating icon rail's width. The rail is hidden below
           760px (see index.css), so on a phone that padding was 62px of nothing
           shoving every screen off-centre to the right; `app-main` takes it back

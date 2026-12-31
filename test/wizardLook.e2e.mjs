@@ -47,6 +47,7 @@ const openAutopilot = async (ctx) => {
 /* ── A machine that allows motion: the loops should be running ── */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, reducedMotion: 'no-preference' });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const { p, errs } = await openAutopilot(ctx);
 
@@ -72,6 +73,7 @@ const openAutopilot = async (ctx) => {
 /* ── A machine asking for reduced motion: every loop must be still ── */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const { p, errs } = await openAutopilot(ctx);
 
@@ -91,6 +93,7 @@ const openAutopilot = async (ctx) => {
 /* ── The campaign wizard uses the same pieces, which is the point of them ── */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, reducedMotion: 'no-preference' });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const p = await ctx.newPage();
   const errs = [];

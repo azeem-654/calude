@@ -125,6 +125,7 @@ const toGoogle = [];
 const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`${width}: ${e}`));
   page.on('request', q => { if (/generativelanguage\.googleapis\.com|:8895\b/.test(q.url())) toGoogle.push(`${width}: ${q.method()} ${q.url()}`); });

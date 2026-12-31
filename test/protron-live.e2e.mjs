@@ -50,6 +50,7 @@ async function openProtron(p, talk = false) {
 
 async function signedIn(width) {
   const ctx = await b.newContext({ viewport: { width, height: width === 390 ? 844 : 860 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     if (!localStorage.getItem('crm_session')) {
       localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));

@@ -59,6 +59,7 @@ const br = await pw.chromium.launch();
 const errs = [];
 async function signIn(who, viewport, isMobile) {
   const ctx = await br.newContext({ viewport, isMobile, hasTouch: isMobile, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`${who.email} ${viewport.width}: ${String(e).slice(0, 200)}`));
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });

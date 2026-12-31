@@ -167,6 +167,7 @@ sql(`INSERT INTO crm_data (account_id, k, v, updated_at) VALUES ('${esc(A)}', 'c
 const b = await pw.chromium.launch();
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   await p.goto(`${B}/shop/general-a?pj=${encodeURIComponent(P2)}`, { waitUntil: 'networkidle' });
   /* Arriving on the link, then browsing on: the address loses ?pj, the visit keeps it. */

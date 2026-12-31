@@ -58,6 +58,7 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - do
 for (const width of [390, 1280]) {
   const W = `${width}px`;
   const ctx = await b.newContext({ viewport: { width, height: width === 390 ? 844 : 860 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     if (!localStorage.getItem('crm_session')) {
       localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'Priya Shah', role: 'agency', accountId: a } }));

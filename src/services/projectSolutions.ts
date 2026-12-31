@@ -41,6 +41,7 @@ import { TEMPLATES } from '../components/Autopilot/workflowTemplates';
 import { LAYOUTS, THEMES, DEFAULT_LAYOUT, DEFAULT_THEME } from './designOptions';
 import { splitTradePlace } from './aiProspecting';
 import { featureReady } from './features';
+import { clientFinder } from './clientFinder';
 
 /* The incubator (docs/INCUBATOR.md): AI Video Studio's editing and Shorts are
    on the testing site only, so on live the Video Content solution offers just
@@ -1866,7 +1867,9 @@ export const TEMPLATE_COUNT = TEMPLATES.length;
 /** What AI Autopilot offers here. Incubated solutions are kept in CATALOGUE so a
  *  business workspace saved on the testing site still finds its own. */
 const HELD_SOLUTIONS = new Set([...(REVIEWS ? [] : ['reputation']), ...(SHOP ? [] : ['ecommerce-store'])]);
-export const SOLUTIONS: Solution[] = CATALOGUE.filter(s => !HELD_SOLUTIONS.has(s.key));
+/* The client finder offers only what finds customers and answers them, like its menu (docs/INCUBATOR.md `client-finder`). */
+const FINDER_SOLUTIONS = new Set(['lead-generation', 'email-outreach', 'sales-followup', 'appointment-booking', 'customer-reactivation']);
+export const SOLUTIONS: Solution[] = CATALOGUE.filter(s => (clientFinder() ? FINDER_SOLUTIONS.has(s.key) : !HELD_SOLUTIONS.has(s.key)));
 
 export const solutionByKey = (key: string): Solution | null => CATALOGUE.find(s => s.key === key) ?? null;
 /** Whether a key the AI or a keyword match proposed may be planned here — the

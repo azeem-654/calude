@@ -45,6 +45,7 @@ const valueFor = (field, type) => {
 
 const b = await pw.chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const p = await ctx.newPage();
 const errs = [];
 p.on('pageerror', e => errs.push(String(e)));

@@ -35,6 +35,7 @@ const seed = (page) => page.addInitScript(([token, acct]) => {
 /* ── The situation being fixed: the OS says reduce ── */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const p = await ctx.newPage();
   const errs = [];
@@ -77,6 +78,7 @@ const seed = (page) => page.addInitScript(([token, acct]) => {
 /* ── The opposite: system allows motion, person wants none ── */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'no-preference' });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const p = await ctx.newPage();
   await p.addInitScript(() => localStorage.setItem('crm_motion', 'reduced'));
@@ -90,6 +92,7 @@ const seed = (page) => page.addInitScript(([token, acct]) => {
 /* ── And the default is still the system's answer ── */
 for (const [mode, expect] of [['reduce', 'reduced'], ['no-preference', 'full']]) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: mode });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await seed(ctx);
   const p = await ctx.newPage();
   await p.goto(`${B}/`, { waitUntil: 'networkidle' });

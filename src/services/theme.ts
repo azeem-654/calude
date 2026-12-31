@@ -16,13 +16,15 @@
  * unless this browser chose dark. `enterApp`/`leaveApp` are called by the
  * signed-in shell (TopNav) as it mounts and unmounts.
  */
+import { clientFinder } from './clientFinder';
+
 export type Theme = 'light' | 'dark';
 /** What the person picked: a theme, or "match the phone" (owner, 2026-12-03: light and dark both, in the phone app). */
 export type ThemeChoice = Theme | 'system';
 const KEY = 'crm_theme';
 
-/** What the app shows when nobody has chosen. */
-const APP_DEFAULT: Theme = 'dark';
+/** What the app shows when nobody has chosen: dark, and light in the client finder, which is designed light (docs/CLIENT-FINDER-PLAN.md §5). */
+const APP_DEFAULT: Theme = clientFinder() ? 'light' : 'dark';
 
 const systemDark = () => { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } };
 

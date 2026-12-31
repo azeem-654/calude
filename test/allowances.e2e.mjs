@@ -112,6 +112,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
 /* ── The customer's Usage card and the board's strip ── */
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`${width}: ${e}`));
   await signIn(page, CUST);
@@ -140,6 +141,7 @@ for (const width of [1280, 390]) {
 /* ── The owner raises the trial's projects ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`owner: ${e}`));
   await signIn(page, OWNER);
@@ -160,6 +162,7 @@ ok('…and a fourth is refused at the new number', (await mk('Developers')).limi
 /* ── The public site's pricing ── */
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const ctx = await br.newContext({ viewport: { width: w, height: h } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`site ${w}: ${e}`));
   /* The home page prices the software with the same cards as /pricing (owner's specification, 2026-10-28). */
@@ -237,6 +240,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
 }
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`owner 2: ${e}`));
   await signIn(page, OWNER);

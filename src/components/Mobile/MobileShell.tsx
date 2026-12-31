@@ -24,7 +24,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bug, CalendarCheck, ChevronRight, Cloud, CloudOff, Crosshair, Home, ListChecks, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
+import { Bug, CalendarCheck, ChevronRight, Cloud, CloudOff, Crosshair, Home, ListChecks, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, MessageCircle, Send, Settings as SettingsIcon, TrendingUp, Users, Wrench, X } from 'lucide-react';
 import { NAV_GROUPS, runsClients } from '../Layout/navModel';
 import { isHidden, BUSINESS_SETUP_EVENT } from '../../services/businessSetup';
 import { getSession, logout } from '../../services/auth';
@@ -35,6 +35,7 @@ import { pendingTasks, taskSummary } from '../../services/dealTasks';
 import { cloudTone, runningText, sinceText, useCloud } from '../../services/cloudPulse';
 import { listRemoteBookings } from '../../services/booking';
 import { isOwnerSession } from './who';
+import { clientFinder } from '../../services/clientFinder';
 import './mobile.css';
 
 interface Tab { id: string; label: string; to: string; icon: typeof Home; match: (p: string) => boolean }
@@ -42,8 +43,11 @@ const HOME: Tab = { id: 'home', label: 'Home', to: '/', icon: Home, match: p => 
 const SUPPORT: Tab = { id: 'support', label: 'Support', to: '/support', icon: MessageCircle, match: p => p === '/support' || p.startsWith('/engagement') || p.startsWith('/conversations') };
 const CONTACTS: Tab = { id: 'contacts', label: 'Contacts', to: '/contacts', icon: Users, match: p => p.startsWith('/contacts') };
 const DEALS: Tab = { id: 'deals', label: 'Deals', to: '/pipelines', icon: TrendingUp, match: p => p.startsWith('/pipelines') };
-const OWNER_TABS = [HOME, SUPPORT, CONTACTS];
-const CUSTOMER_TABS = [HOME, CONTACTS, DEALS];
+/* The client finder (services/clientFinder.ts): campaigns and the replies to them. */
+const CAMPAIGNS: Tab = { id: 'campaigns', label: 'Campaigns', to: '/autopilot', icon: Send, match: p => p.startsWith('/autopilot') || p.startsWith('/prospecting') };
+const INBOX: Tab = { id: 'inbox', label: 'Inbox', to: '/conversations', icon: Inbox, match: p => p.startsWith('/conversations') };
+const OWNER_TABS = clientFinder() ? [HOME, CAMPAIGNS, SUPPORT] : [HOME, SUPPORT, CONTACTS];
+const CUSTOMER_TABS = clientFinder() ? [HOME, CAMPAIGNS, INBOX] : [HOME, CONTACTS, DEALS];
 
 export default function MobileShell() {
   const { pathname } = useLocation();
@@ -151,8 +155,10 @@ function MenuSheet({ pathname, pulse, onClose, go }: { pathname: string; pulse: 
         .filter(i => !(i.forAgencies && !runsClients(isOwner, getSession()?.user.accountId)))
         .filter(i => !isHidden(i.path))
         .filter(i => i.path !== '/settings' && !(isOwner && OWNER_BLOCK.has(i.path)))
+        /* The finder's home is the same on a phone: there is no fuller one to open. */
+        .filter(i => !(clientFinder() && i.path === '/'))
         .map(i => (i.path === '/' ? { ...i, path: '/?full=1', label: 'Full dashboard', icon: LayoutDashboard } : i)),
-      ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: 'AI Prospecting', icon: Crosshair }] : []),
+      ...(g.id === 'autopilot' ? [{ path: '/prospecting', label: clientFinder() ? 'Find people' : 'AI Prospecting', icon: Crosshair }] : []),
     ],
   // eslint-disable-next-line react-hooks/exhaustive-deps -- featuresTick: Settings → Features changed what is shown
   })).filter(g => g.items.length > 0), [isClient, isOwner, featuresTick]);
@@ -329,7 +335,8 @@ function Glance({ owner, pulse, go }: { owner: boolean; pulse: SupportPulse | nu
             <ChevronRight size={18} className="pm-row-go" />
           </button>
         )}
-        {tasks.total > 0 && (
+        {/* Not in the client finder: they are on Deals, which it hides. */}
+        {tasks.total > 0 && !clientFinder() && (
           <button type="button" className="pm-row" onClick={() => go('/pipelines')} data-testid="glance-tasks">
             <span className="pm-row-ic"><ListChecks size={18} /></span>
             <span style={{ minWidth: 0 }}>Deal tasks to do<span className="pm-row-sub">{taskParts || 'None due today'}</span></span>

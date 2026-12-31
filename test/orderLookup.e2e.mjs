@@ -18,6 +18,7 @@ const b = await pw.chromium.launch();
 
 for (const width of [390, 1280]) {
   const ctx = await b.newContext({ viewport: { width, height: 950 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e)));
@@ -70,6 +71,7 @@ for (const width of [390, 1280]) {
 /* A link from a receipt arrives with the reference already in it. */
 {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 950 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(String(e)));

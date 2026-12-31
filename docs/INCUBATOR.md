@@ -32,6 +32,34 @@ A feature newly incubated gets a card there too, if the owner wants it shown.
 
 ## In the incubator (testing site only)
 
+### `client-finder` — Protected Central as an AI client finder (since 2026-12-31)
+
+The owner is moving the product to finding customers (`docs/CLIENT-FINDER-PLAN.md`)
+and asked for every other feature to be hidden "for now". While it is on:
+
+- a **left menu** (`components/Finder/FinderNav.tsx`) replaces the top bar and
+  the icon rail: Dashboard, Campaigns, Find people, Inbox, Contacts, Calendar,
+  Booking pages, Settings, Plan & billing, and for the install owner the support
+  desk, sign-ups, lead library and content review;
+- `/` is one box, **Paste your website**, until there is a business workspace,
+  then that business's dashboard (`components/Finder/FinderHome.tsx`), on a
+  phone too;
+- everything else is off the menus, search and Settings → Features. **Nothing is
+  removed or stopped**: addresses open, records stay, scheduled work runs;
+- the wizard offers only what finds and answers customers
+  (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);
+- the floating Protron and the sign-up questions are not drawn, and light is the
+  look until dark is chosen.
+
+Ask with `clientFinder()` (`services/clientFinder.ts`), not `featureReady`: it
+also knows whether this browser asked for the old layout. The install owner does
+that from the account menu, **Open the old layout** (and **Back to the client
+finder** there); a browser test of the old layout or a hidden module sets `pc_classic_layout`
+in every context it opens, as the ones in `test/` do.
+
+Before release: the plan's other steps, and the decision about customers who
+already have the hidden features (plan §6).
+
 ### `payg` — pay as you go and credit (since 2026-12-26)
 
 No monthly fee, $0.04 for each AI-written email sent, $30 of free credit, and

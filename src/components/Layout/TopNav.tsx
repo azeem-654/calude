@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { featureReady } from '../../services/features';
+import { classicChosen, setClassicLayout } from '../../services/clientFinder';
 import CommandPalette from './CommandPalette';
 import { NAV_GROUPS, activeGroupId, isItemActive, runsClients } from './navModel';
 import { watchPulse, type Pulse } from '../../services/autopilotPulse';
@@ -756,6 +757,12 @@ export default function TopNav() {
                 <NavLink to="/settings" onClick={() => setUserOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderRadius: 10, textDecoration: 'none', color: '#374151', fontSize: 13, fontWeight: 500 }}>
                   <SettingsIcon size={14} /> Settings
                 </NavLink>
+              )}
+              {/* Shown to whoever chose the old layout (Finder/FinderNav.tsx offers it to the install owner). */}
+              {classicChosen() && (
+                <button type="button" onClick={() => setClassicLayout(false)} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 12px', border: 'none', background: 'none', borderRadius: 10, cursor: 'pointer', color: '#374151', fontSize: 13, fontWeight: 500, textAlign: 'left' }}>
+                  <Crosshair size={14} /> Back to the client finder
+                </button>
               )}
               <button onClick={() => { logout().then(() => window.location.reload()); }} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 12px', border: 'none', background: 'none', borderRadius: 10, cursor: 'pointer', color: '#e5484d', fontSize: 13, fontWeight: 600, textAlign: 'left' }}>
                 <LogOut size={14} /> Sign out

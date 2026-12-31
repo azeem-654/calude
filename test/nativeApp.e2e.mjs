@@ -49,6 +49,7 @@ const br = await pw.chromium.launch();
 {
   const file = pathToFileURL('mobile/customer/www/offline.html').href;
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
@@ -89,6 +90,7 @@ const base = (await (await br.newContext()).newPage().then(async p => { const ua
 
 async function open(ua, s = A) {
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, userAgent: ua, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([t, a, e]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token: t, backend: 'php', user: { email: e, name: 'T', role: 'agency', accountId: a } }));
     localStorage.setItem('crm_active_account', a);

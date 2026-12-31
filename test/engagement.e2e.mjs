@@ -217,6 +217,7 @@ ok('a submission status can be set without leaking whether the id exists', setSu
 {
   const b2 = await pw.chromium.launch();
   const page = await (await b2.newContext({ viewport: { width: 1100, height: 800 } })).newPage();
+  await page.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   /* A blank page on a different path, standing in for a customer's own site. */

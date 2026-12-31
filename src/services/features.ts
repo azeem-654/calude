@@ -76,6 +76,10 @@ const REHEARSING = new Set<string>([
      then "Build with $30 free". Testing only: no price on live has changed. The
      server also needs PAYG=on (staging only). */
   'payg',            // pay as you go and credit, and the monthly plans sold as Agency and Agency Plus. Off: the plans and prices are exactly as they were
+  /* 2026-12-31 — docs/CLIENT-FINDER-PLAN.md: the owner is moving the product to
+     finding customers, everything else hidden "for now". Ask through
+     services/clientFinder.ts, which also knows the old layout was asked for. */
+  'client-finder',   // the left menu, the one-box home and only the client-finding screens. Off: the app is exactly as it was
   'marketplace-monitor', // Marketplace monitor (/marketplaces): your listings' public pages read daily. Off: no menu, the page says it is coming
 ]);
 
@@ -89,7 +93,7 @@ const PARKED = new Set<string>([
 
 export type Feature = 'prospects' | 'protron' | 'protron-live' | 'protron-hands' | 'protron-acts' | 'protron-speaks-first' | 'video-studio'
   | 'reviews' | 'jobs-revenue' | 'online-shop' | 'trade-services' | 'medical-billing' | 'phone-calls' | 'protron-chrome' | 'construction' | 'whatsapp'
-  | 'office-mode' | 'protron-sun' | 'marketplace-monitor' | 'payg';
+  | 'office-mode' | 'protron-sun' | 'marketplace-monitor' | 'payg' | 'client-finder';
 
 /** Whether this visitor, on this hostname, may actually use it. */
 export function featureReady(name: Feature): boolean {

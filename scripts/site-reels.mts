@@ -723,7 +723,9 @@ if (process.env.HOLD) {
 const APP = 'http://app.protectedcentral.com';
 const browser = await pw.chromium.launch({ args: [`--host-resolver-rules=MAP app.protectedcentral.com:80 127.0.0.1:${PORT}`] });
 const ctx = await browser.newContext({ viewport: VIEW, deviceScaleFactor: SCALE });
+await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const phoneCtx = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+await phoneCtx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const signIn = ([token, acct]: string[]) => {
   localStorage.setItem('crm_session', JSON.stringify({
     token, backend: 'php', user: { email: 'alex@riverastudio.com', name: 'Alex Rivera', role: 'agency', accountId: acct },

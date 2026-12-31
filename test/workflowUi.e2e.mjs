@@ -22,6 +22,7 @@ const b = await pw.chromium.launch();
 
 const seeded = async (extra = () => {}, width = 1280) => {
   const ctx = await b.newContext({ viewport: { width, height: 950 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   await ctx.addInitScript(([token, acct]) => {
     localStorage.setItem('crm_session', JSON.stringify({ token, backend: 'php', user: { email: 'flow@test.dev', name: 'F', role: 'agency', accountId: acct } }));
     localStorage.setItem('crm_active_account', acct);

@@ -145,6 +145,7 @@ const br = await pw.chromium.launch(process.env.PC_CHROME ? { executablePath: pr
 const shots = process.env.SHOTS;
 const screen = async w => {
   const ctx = await br.newContext({ viewport: { width: w, height: 1000 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const p = await ctx.newPage(); p.setDefaultTimeout(20_000);
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`${B}/login`, { waitUntil: 'domcontentloaded' });

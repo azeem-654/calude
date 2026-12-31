@@ -281,6 +281,7 @@ ui2@stand.test Wrong-pass-2
 pat@gmail.com abcd-efgh-ijkl-mnop`;
 for (const width of [1280, 390]) {
   const ctx = await br.newContext({ viewport: { width, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });

@@ -137,6 +137,7 @@ console.log('\nRefused from its details, before a byte');
 br = await pw.chromium.launch();
 const errs = [];
 const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
+await ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const page = await ctx.newPage();
 page.on('pageerror', e => errs.push(`1280: ${e}`));
 await page.goto(`${B}/login`, { waitUntil: 'networkidle' });
@@ -299,6 +300,7 @@ console.log('\nOver this month\'s minutes');
 console.log('\nA phone');
 {
   const ph = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });
+  await ph.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const p2 = await ph.newPage();
   p2.on('pageerror', e => errs.push(`390: ${e}`));
   await p2.goto(`${B}/video-studio?new=1`, { waitUntil: 'networkidle' });

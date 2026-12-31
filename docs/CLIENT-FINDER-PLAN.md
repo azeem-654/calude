@@ -1,6 +1,7 @@
 # Protected Central as an AI client finder — research and plan
 
-Status: **plan only, nothing built** (31 December 2026). The owner's request:
+Status: **step 1 is built, on testing only** (31 December 2026; section 7). The
+owner's request:
 move Protected Central to what explee.com does, with the same or better design,
 the home screen built like Explee's landing page, and every other feature hidden
 for now.
@@ -399,6 +400,10 @@ Each step lands on testing, is tried by the owner, then the next begins. Live
 moves only on the owner's word.
 
 1. **New shell.** The switch, the left menu, the new home box and an empty dashboard.
+   *Built 31 December 2026.* The dashboard already shows real figures. The box
+   opens today's wizard until step 2, and Campaigns is today's AI Autopilot screen
+   until step 3. What waits for a yes is on the dashboard; Approvals gets its own
+   menu row in step 3.
 2. **The onboarding** (section 5a, screens 1 to 6 and the saved progress). Nothing
    is sent. Screens 7 to 10 come with steps 3 and 4, when what they set up exists.
 3. **Campaigns.** Dashboard table, new campaign (auto-create and CSV), campaign page

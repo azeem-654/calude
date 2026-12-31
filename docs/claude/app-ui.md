@@ -81,6 +81,26 @@ Support in teal.
 - Measured (slow 4G, CPU ×4, 390px): Home ready in 4.6 s, 512 KB, vs 789 KB
   for the full dashboard.
 
+## The client finder's shell (`src/components/Finder`, `client-finder`, 2026-12-31)
+
+On testing this takes the place of the top bar, the icon rail and both home
+screens described below; what it is and how to get the old layout back is in
+`docs/INCUBATOR.md`, the plan in `docs/CLIENT-FINDER-PLAN.md`.
+
+- **One list still decides every menu**: `navModel.ts` `finderGroups()` picks the
+  screens out of the full list, so to bring one back add its address there. The
+  left menu, the phone's Menu, search and Settings → Features all follow.
+- `FinderNav` also does what screens relied on the top bar for (theme, ⌘K,
+  `revealPath`, `CaptureMerger`, `--app-nav-h`/`--app-hdr-h`, which are 0 on a
+  computer: nothing is above the page).
+- Which business workspace is shown is `services/currentProject.ts`, per browser
+  and account. Dashboard figures are `workspaceProgress`, the same reading as a
+  business workspace's Overview; a failed reading says so and never shows a 0.
+- Its colours are classes in `finder.css`, written light: dark mode's inversion
+  does the rest, and the ember recolouring (which matches inline styles) does not
+  touch them.
+- `npm run test:clientfinder` drives it at 390 and 1280.
+
 ## The top bar
 
 `Layout/TopNav.tsx`: the shield (`LogoMark`, no name beside it — a

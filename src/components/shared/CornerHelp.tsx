@@ -47,6 +47,7 @@ import { myAccount, onMyAccount, readNotice, type MyAccount, type Notice } from 
 import { desk } from '../../services/supportDesk';
 import { TROUBLE_EVENT } from '../../services/fieldGuard';
 import { NAV_GROUPS } from '../Layout/navModel';
+import { clientFinder } from '../../services/clientFinder';
 
 interface Chat { open: (view?: string) => void; features: () => string[]; online?: () => boolean | null; isOpen?: () => boolean }
 declare global { interface Window { ProtectedCentralChat?: Chat } }
@@ -171,7 +172,8 @@ export default function CornerHelp() {
 
   const name = useMemo(() => screenName(loc.pathname), [loc.pathname]);
   const phone = usePhone();
-  const notices = acct?.notices ?? [];
+  /* The stock welcome sends people to "AI Autopilot", a name the client finder does not use; its first screen says where to start. */
+  const notices = (acct?.notices ?? []).filter(n => !(clientFinder() && n.body.startsWith('Start in AI Autopilot')));
   /* On a phone a plain message (the welcome, a note from the owner) is a
      toast across the top that goes by itself, shown once: as a card in the
      corner it sat on Create Campaign and the dashboard's tiles at 390px

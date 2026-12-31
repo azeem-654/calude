@@ -100,6 +100,7 @@ import { runBuild, planSteps, type BuildResult, type BuildStep } from './newProj
 import { listChoices } from './newProject/contactFacts';
 import { arrivalDefaults, clearPendingPlan, seedState, stillNeeded, type SitePlan } from '../../services/sitePlan';
 import { trackKnown } from '../../services/funnel';
+import { clientFinder } from '../../services/clientFinder';
 import { checkAllowance } from '../../services/allowances';
 import './newProject/newProject.css';
 
@@ -113,7 +114,12 @@ const PHASES: { key: Phase[]; label: string }[] = [
   { key: ['build', 'domains'], label: 'Build' },
 ];
 
-const EXAMPLES = [
+const EXAMPLES = clientFinder() ? [
+  'Find property managers in Dallas and email them about our roof checks.',
+  'I have 10,000 previous customers. Create an email reactivation campaign.',
+  'Follow up with everyone who asked for a quote and did not answer.',
+  'Follow up with customers who miss appointments and try to rebook them.',
+] : [
   'Study my company website and create one social image post every weekday.',
   'I have 10,000 previous customers. Create an email reactivation campaign.',
   'I have 80 products with images and prices. Build an e-commerce store.',

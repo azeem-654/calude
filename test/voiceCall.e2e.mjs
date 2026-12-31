@@ -229,6 +229,7 @@ const audioStats = (page) => page.evaluate(async () => {
 const page = `<!doctype html><meta name=viewport content="width=device-width"><title>Acme</title><h1>Acme pricing</h1>
 <p>${'Plans and prices. '.repeat(40)}</p>`;
 const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+await ctxA.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 await ctxA.addInitScript(watch);
 const site = await ctxA.newPage();
 site.on('pageerror', e => errs.push(`site: ${String(e).slice(0, 160)}`));
@@ -252,6 +253,7 @@ ok('with the owner\'s photo, loaded', !!face && face.w > 0 && face.src.includes(
 
 /* The business: signed in, on the dashboard — nowhere near Live help. */
 const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ctxB.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 await ctxB.addCookies([{ name: 'pc_session', value: TOK, url: B }]);
 await ctxB.addInitScript(watch);
 await ctxB.addInitScript(([acct]) => {
@@ -421,6 +423,7 @@ ok('no horizontal overflow on the customer\'s page at 390px', s390 === 0, `${s39
 
 /* ── The teaser: on every page load, wide screens only, closed only for that page ── */
 const ctxC = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+await ctxC.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const mk = await ctxC.newPage();
 mk.on('pageerror', e => errs.push(`teaser: ${String(e).slice(0, 160)}`));
 await mk.route('http://acme.localhost:9911/**', r => r.fulfill({
@@ -471,6 +474,7 @@ await teaser.waitFor({ timeout: 9000 }).catch(() => undefined);
 ok('…and is open again on the next load', await teaser.count() === 1);
 {
   const ctxE = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctxE.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
   const appLike = await ctxE.newPage();
   await appLike.route('http://acme.localhost:9911/**', r => r.fulfill({
     contentType: 'text/html', body: `${page}<script src="${B}/widget.js" data-pc-widget="${key}" async></script>`,
@@ -484,6 +488,7 @@ ok('…and is open again on the next load', await teaser.count() === 1);
   await ctxE.close();
 }
 const ctxD = await browser.newContext({ viewport: { width: 390, height: 780 } });
+await ctxD.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
 const phone = await ctxD.newPage();
 await phone.route('http://acme.localhost:9911/**', r => r.fulfill({
   contentType: 'text/html', body: `${page}<script src="${B}/widget.js" data-pc-widget="${key}" data-pc-teaser async></script>`,

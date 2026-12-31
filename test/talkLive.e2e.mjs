@@ -131,6 +131,7 @@ class Person {
     await api('replies.php', { token: reg.token, action: 'save_key', accountId: me.acct, apiKey: keyFor(s), provider: 'gemini' });
     /* An address each: the lock takes ten tries from one. */
     me.ctx = await browser.newContext({ viewport: { width, height }, extraHTTPHeaders: { 'CF-Connecting-IP': `10.9.1.${ip++}` } });
+    await me.ctx.addInitScript(() => localStorage.setItem('pc_classic_layout', '1')); // the layout these screens are in (services/clientFinder.ts)
     await me.ctx.addInitScript(ears);
     const p = me.p = await me.ctx.newPage();
     me.errors = []; p.on('pageerror', e => me.errors.push(String(e)));
