@@ -50,10 +50,14 @@ const AWAY = 45;
 /** Said to the customer as it is. `stop`: trying again by itself would not help. */
 class Said extends Error { constructor(m: string, readonly stop = false) { super(m); } }
 
-/** A page, or nothing: one site that never answers must not hold up the list. */
+/**
+ * A page, or nothing: one site that never answers must not hold up the list.
+ * Stopped, not only left behind: a Worker has six connections at once, and the
+ * AI's call queued behind websites nobody was waiting for any more.
+ */
 async function pageWithin(url: string, ms: number) {
   const late = new Promise<null>(r => { setTimeout(() => r(null), ms); });
-  return Promise.race([fetchPage(url).catch(() => null), late]);
+  return Promise.race([fetchPage(url, AbortSignal.timeout(ms)).catch(() => null), late]);
 }
 
 /**
@@ -268,7 +272,7 @@ async function check({ env, row, answers, found }: Work): Promise<Done> {
       return false;
     });
     await Promise.all(alive.map(async p => {
-      const page = p.website ? await pageWithin(p.website, 7_000) : null;
+      const page = p.website ? await pageWithin(p.website, 5_000) : null;
       if (page?.ok) p.about = clip(aboutOf(page.html, readable(page.html).text), 220);
     }));
     const titles = new Map((found.groups ?? []).map(g => [g.id, `${g.title}: ${g.who}`]));

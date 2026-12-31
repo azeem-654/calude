@@ -295,6 +295,7 @@ const customer = async w => {
   const daily = w === 1280;
   await p.getByRole('button', { name: daily ? 'Save, and find more every day' : 'Save without the daily search' }).click();
   await p.getByTestId('fd-dashboard').waitFor();
+  ok(`${w}: …from its top`, await p.locator('.fd-head h1').evaluate(e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight / 2));
   ok(`${w}: it is a business now, and its dashboard opens`, /Bright Smile of Leeds/.test(await p.locator('main').innerText()) && new URL(p.url()).search === '');
   await p.waitForFunction(() => /People found\s+\d/.test(document.querySelector('main')?.innerText ?? '') && !/Reading your campaigns/.test(document.querySelector('main').innerText));
   ok(`${w}: with the people found`, /People found\s+10\b/.test(await p.locator('main').innerText()), (await p.locator('main').innerText()).slice(0, 400));

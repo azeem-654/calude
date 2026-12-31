@@ -556,8 +556,13 @@ export async function handleProjects(req: Request, env: Env): Promise<Response> 
      * hour" is not an answer. Failure is swallowed on purpose: a project that
      * exists without a board is a project, and refusing to create one because
      * the AI was slow would be the wrong trade.
+     *
+     * Not for one the client finder set up (it names no planner channels): its
+     * screens show no board, and its owner waited 43 seconds at "Saving…" for
+     * it on testing (2026-12-31). The tick makes that one.
      */
-    try {
+    const planner = (d.brief as { plannerChannels?: unknown } | undefined)?.plannerChannels;
+    if (!(Array.isArray(planner) && !planner.length)) try {
       const row = await env.DB.prepare(
         `SELECT id, account_id, name, kind, objective, portfolio_id,
                 revenue_target AS revenueTarget, volume_target AS volumeTarget, goals,

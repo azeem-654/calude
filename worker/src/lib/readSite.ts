@@ -141,7 +141,7 @@ export interface SitePage {
  * that has too few words to describe a business (a landing page that is all
  * pictures still has a logo on it).
  */
-export async function fetchPage(raw: string): Promise<SitePage> {
+export async function fetchPage(raw: string, signal?: AbortSignal): Promise<SitePage> {
   const problem = urlProblem(raw);
   const none = (error: string, url = ''): SitePage => ({ ok: false, url, html: '', error });
   if (problem) return none(problem);
@@ -155,6 +155,7 @@ export async function fetchPage(raw: string): Promise<SitePage> {
         /* Manual, so every hop is checked. Following automatically would let a
            public host redirect us somewhere the first check refused. */
         redirect: 'manual',
+        ...(signal ? { signal } : {}),
         headers: {
           /* Named honestly. A site that does not want to be read by a tool
              should be able to tell it is one. */

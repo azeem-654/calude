@@ -190,6 +190,8 @@ export default function FinderSetup({ id }: { id: string }) {
                 if (!r.ok) { setBusy(''); setError({ field: 'finish', text: r.error }); return; }
                 setCurrentProject(r.projectId);
                 await readPulse(true);
+                /* The dashboard is the same page to the browser, which would keep it scrolled to where the button was. */
+                body.current?.scrollIntoView({ block: 'start' });
                 navigate('/', { replace: true });
               }} />}
       {v.failed && !busyScreen && (
