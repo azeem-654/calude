@@ -217,6 +217,7 @@ const customer = async w => {
   await p.getByRole('button', { name: /No website\?/ }).click(); await p.getByLabel('Business name').waitFor();
   await p.getByRole('button', { name: 'Find customers' }).click();
   ok(`${w}: described, the first empty box is named`, /Type the name/.test(await p.getByRole('alert').innerText()) && await p.getByLabel('Business name').evaluate(e => e === document.activeElement)); await pic('describe');
+  await sleep(700); // fieldGuard.ts looks for the box 450 ms after the refusal
   await p.getByRole('button', { name: 'I have a website' }).click();
   await p.getByLabel('Your website address').fill('brightsmile.test'); await p.keyboard.press('Enter');
   await heading(p, 'Getting to know your business'); await pic('working');
@@ -246,6 +247,7 @@ const customer = async w => {
   ok(`${w}: the UK's email rule is said`, /sole traders/.test(await p.locator('.fd-law').innerText()));
   await place.fill('Zzyzxville'); await p.keyboard.press('Enter');
   ok(`${w}: a place nobody knows is refused under its box`, /could not find "Zzyzxville"/.test(await p.getByRole('alert').innerText()));
+  await sleep(700);
   await place.fill('bradford'); await p.keyboard.press('Enter'); await p.getByText('Bradford, England, United Kingdom', { exact: true }).waitFor();
   await p.getByText('Small and independent').click();
   await fits('where');

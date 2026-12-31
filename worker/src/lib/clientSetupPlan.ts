@@ -165,6 +165,25 @@ export function companyKeys(p: { name: string; email: string; website: string })
   return [p.email.toLowerCase(), mail && !FREE_MAIL.test(mail) ? `d:${mail}` : '', web && !/facebook|instagram|linktr|google|wixsite|yelp/.test(web) ? `d:${web}` : '', n ? `n:${n}` : ''].filter(Boolean);
 }
 
+/** A page about a business on somebody else's directory is not its website, and what it says is not about them alone. */
+export const ownSite = (url: string): string => (/(^|\.)(phonebook|yellowpages|yell|yelp|cylex|hotfrog|businesslist|justdial|indiamart|tripadvisor)\./.test(hostOf(url)) ? '' : url);
+
+/* ── Places ── */
+
+const inside = (a: string, b: string) => a !== b && a.endsWith(`, ${b}`);
+/** One of each, and none that another already covers: with all of Pakistan chosen, Lahore adds nobody. */
+export function apartPlaces(places: PlaceChoice[]): PlaceChoice[] {
+  const one = places.filter((p, i) => places.findIndex(q => q.name === p.name) === i);
+  return one.filter(p => !one.some(q => inside(p.name, q.name)));
+}
+/** The place already chosen that covers this one. */
+export const coveredBy = (places: PlaceChoice[], name: string): string => places.find(p => p.name === name || inside(name, p.name))?.name ?? '';
+/** As it is read out: "Lahore, Pakistan" when the index writes the province only in its own script. The whole name stays the key. */
+export function placeLabel(name: string): string {
+  const parts = name.split(', ');
+  return parts.filter((p, i) => i === 0 || i === parts.length - 1 || /\p{Script=Latin}/u.test(p)).join(', ');
+}
+
 /** Is this one of the businesses never to write to? By name, or by an address somebody typed. */
 export function isRival(p: { name: string; email: string; website: string }, rivals: string[], own: { name: string; site: string }): boolean {
   const keys = new Set(companyKeys(p));

@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Loader, Mail, Plus, ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import { business, FEW } from '../../../worker/src/lib/clientSetupPlan';
+import { apartPlaces, business, coveredBy, FEW, placeLabel } from '../../../worker/src/lib/clientSetupPlan';
 import {
   PER_DAY, discardSetup, findPlace, finishSetup, goSetup, readSetup, retrySetup, saveSetup, stepSetup,
   type Answers, type Group, type Lead, type SetupReply, type SetupView,
@@ -36,6 +36,8 @@ const about = (n: number, more: boolean) => {
   const unit = 10 ** (String(n).length - 2);
   return `${more ? 'more than' : 'about'} ${((more ? Math.floor : Math.round)(n / unit) * unit).toLocaleString()}`;
 };
+/** In a sentence, unless its capitals are its own: "Pre-Engineered", "HVAC". */
+const inLine = (s: string) => (/^\p{Lu}\p{Ll}+(\s|$)/u.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const CARDS = ['Your business', 'Where', 'Who buys', 'First look'];
@@ -215,7 +217,7 @@ function Working({ v, screen, offline, onRetry, onDiscard, onBack }: {
   const detail = (job: string): string => {
     const { pages, about: a, groups, look } = v.found;
     if (job === 'read' && pages?.length) return `Read ${many(pages.filter(p => p.ok).length, 'page', 'pages')}: ${pages.filter(p => p.ok).map(p => { try { return new URL(p.url).pathname.replace(/\/$/, '') || 'home page'; } catch { return p.url; } }).join(', ')}`;
-    if (job === 'understand' && a) return [a.name, a.places[0]?.name].filter(Boolean).join(', ');
+    if (job === 'understand' && a) return [a.name, a.places[0] && placeLabel(a.places[0].name)].filter(Boolean).join(', ');
     if (job === 'groups' && groups) return groups.map(g => g.title).join(', ');
     if (job === 'count' && groups?.some(g => g.count)) return groups.filter(g => g.count).map(g => `${g.title}: ${g.count!.trades.length ? about(g.count!.emails, g.count!.more) : 'none listed'}`).join(', ');
     if (job === 'find' && look) return `${many(look.looked, 'business', 'businesses')} looked at`;
@@ -223,6 +225,9 @@ function Working({ v, screen, offline, onRetry, onDiscard, onBack }: {
     return '';
   };
   const failed = !!v.failed;
+  /* Said after 20 seconds on one stage: a slow answer and a stuck page look the same. */
+  const [slow, setSlow] = useState('');
+  useEffect(() => { const t = window.setTimeout(() => setSlow(v.job), 20_000); return () => window.clearTimeout(t); }, [v.job]);
   return (
     <section className="fd-work">
       <h1 tabIndex={-1}>{s.h}</h1>
@@ -245,7 +250,7 @@ function Working({ v, screen, offline, onRetry, onDiscard, onBack }: {
           {screen === 2 ? <button type="button" className="fd-btn" onClick={() => void onDiscard(site)}>{site ? 'Describe my business instead' : 'Start again'}</button>
             : <button type="button" className="fd-btn" onClick={onBack}>Back</button>}
         </div>
-      ) : <p className="fd-note-line">{offline ? 'No connection. This goes on by itself when you are back online.' : screen === 6 ? 'You can close this page. We carry on, and email you when the list is ready.' : 'You can close this page. Your place is kept.'}</p>}
+      ) : <p className="fd-note-line">{offline ? 'No connection. This goes on by itself when you are back online. ' : slow && slow === v.job ? 'This one is taking longer than usual. It has not stopped. ' : ''}{offline ? '' : screen === 6 ? 'You can close this page. We carry on, and email you when the list is ready.' : 'You can close this page. Your place is kept.'}</p>}
     </section>
   );
 }
@@ -336,7 +341,7 @@ function You({ v, answers, edit, error, onNext }: CardProps & { onNext: () => vo
 
       <fieldset className="fd-set">
         <legend>Who should we never write to?</legend>
-        <p className="fd-help">{v.found.near?.list.length && !answers.rivals ? `These are businesses like yours in ${v.found.near.place}. Take off any that should hear from you.` : 'Competitors, partners, customers you already have. A name or a website.'}</p>
+        <p className="fd-help">{v.found.near?.list.length && !answers.rivals ? `The directory lists these under your trade in ${placeLabel(v.found.near.place)}. Take off any that should hear from you.` : 'Competitors, partners, customers you already have. A name or a website.'}</p>
         <div className="fd-chips">{b.rivals.map(r => <Chip key={r} name={r} onRemove={() => edit({ rivals: b.rivals.filter(x => x !== r) })}>{r}</Chip>)}</div>
         <Adder field="setup.rival" label="Add a business never to write to" placeholder="A business name or website" error={error}
           onAdd={t => { if (!t) return false; if (!b.rivals.includes(t)) edit({ rivals: [...b.rivals, t].slice(0, 20) }); return true; }} />
@@ -360,10 +365,12 @@ function Where({ v, answers, edit, error, busy, go, refuse, setError }: CardProp
     const r = await findPlace(typed);
     setAdding(false);
     if (!r.success) { refuse(r); return false; }
-    if (!b.places.some(p => p.name === r.place.name)) edit({ places: [...b.places, r.place].slice(0, 12) });
+    const has = coveredBy(b.places, r.place.name);
+    if (has && has !== r.place.name) { setError({ field: 'setup.place', text: `${placeLabel(has)} is on the list, and covers it. Remove that one to look only in ${r.place.name.split(',')[0]}.` }); return false; }
+    if (!has) edit({ places: apartPlaces([...b.places, r.place]).slice(0, 12) });
     return true;
   };
-  const wider = [...new Set(b.places.map(p => p.wider).filter(w => w && !b.places.some(p => p.name === w)))].slice(0, 4);
+  const wider = [...new Set(b.places.map(p => p.wider).filter(w => w && !coveredBy(b.places, w)))].slice(0, 4);
   const note = coldEmailNote(b.places.map(p => p.cc));
   const lost = answers.places ? [] : v.found.about?.lost ?? [];
   const sizes: [NonNullable<Answers['size']>, string, string][] = [['any', 'Any size', ''], ['small', 'Small and independent', ''], ['large', 'Larger companies', '']];
@@ -373,12 +380,12 @@ function Where({ v, answers, edit, error, busy, go, refuse, setError }: CardProp
       <p className="fd-lead">{b.places.length ? 'We only look in these places. Add as many as you serve.' : 'Your website does not say where you work, so tell us. We only look in the places you add.'}</p>
       <ul className="fd-rows">
         {b.places.map(p => (
-          <li key={p.name}><div><b>{p.name}</b>{p.why && <small>{p.why}</small>}</div>
-            <button type="button" className="fd-icon" aria-label={`Remove ${p.name}`} onClick={() => edit({ places: b.places.filter(x => x.name !== p.name) })}><X size={15} aria-hidden /></button></li>
+          <li key={p.name}><div><b>{placeLabel(p.name)}</b>{p.why && <small>{p.why}</small>}</div>
+            <button type="button" className="fd-icon" aria-label={`Remove ${placeLabel(p.name)}`} onClick={() => edit({ places: b.places.filter(x => x.name !== p.name) })}><X size={15} aria-hidden /></button></li>
         ))}
       </ul>
       <Adder field="setup.place" label="Add a town, state or country" placeholder="A town, a state or a country" busy={adding} error={error} onAdd={add} />
-      {!!wider.length && <p className="fd-help fd-wider">Look wider: {wider.map(w => <button key={w} type="button" className="fd-text" disabled={adding} onClick={() => void add(w)}>all of {w}</button>)}</p>}
+      {!!wider.length && <p className="fd-help fd-wider">Look wider: {wider.map(w => <button key={w} type="button" className="fd-text" disabled={adding} onClick={() => void add(w)}>all of {placeLabel(w)}</button>)}</p>}
       {!!lost.length && <p className="fd-help">Your website also names {lost.join(' and ')}. We have no businesses there to look through, so {lost.length > 1 ? 'they are' : 'it is'} left out.</p>}
       {note && <p className="fd-law"><CircleAlert size={16} aria-hidden /><span>{note}</span></p>}
 
@@ -410,15 +417,15 @@ function Who({ v, answers, edit, error, busy, working, go }: CardProps) {
     return g.count.emails === 1 && !g.count.more ? '1 publishes an email address' : `${cap(about(g.count.emails, g.count.more))} publish an email address`;
   };
   const widen = async () => {
-    const places = b.places.map(p => (p.wider ? { name: p.wider, cc: p.cc, wider: '' } : p)).filter((p, i, all) => all.findIndex(q => q.name === p.name) === i);
+    const places = b.places.map(p => (p.wider ? { name: p.wider, cc: p.cc, wider: '' } : p));
     /* What is round the new place is looked up, so it can be widened again. */
     const known = await Promise.all(places.map(async p => { if (p.wider || !wider.length) return p; const r = await findPlace(p.name); return r.success ? r.place : p; }));
-    await go('recount', 5, { set: { places: known } });
+    await go('recount', 5, { set: { places: apartPlaces(known) } });
   };
   return (
     <section className="fd-ask">
       <h1 tabIndex={-1}>Who buys from you?</h1>
-      <p className="fd-lead">The kinds of business most likely to need {b.first ? <b>{b.first.charAt(0).toLowerCase() + b.first.slice(1)}</b> : 'what you sell'} in {place}. Start with the best one, or choose a few.</p>
+      <p className="fd-lead">The kinds of business most likely to need {b.first ? <b>{inLine(b.first)}</b> : 'what you sell'} in {place}. Start with the best one, or choose a few.</p>
       <ul className="fd-groups" data-field="setup.groups" tabIndex={-1}>
         {groups.map(g => {
           const can = !!g.count?.emails;
@@ -444,7 +451,7 @@ function Who({ v, answers, edit, error, busy, working, go }: CardProps) {
       {!working && !!on.length && total < FEW && !more && !stay && !!wider.length && (
         <div className="fd-card fd-say fd-few"><CircleAlert size={18} aria-hidden />
           <div><b>Only {many(total, 'business', 'businesses')} can be emailed in {place}.</b><p>That is a small start. Look in a wider area, or stay with these.</p></div>
-          <div className="fd-few-b"><button type="button" className="fd-btn" disabled={!!busy} onClick={() => void widen()}>{busy === 'recount' ? 'Counting…' : `Look in ${wider.map(w => w.wider).join(' and ')}`}</button>
+          <div className="fd-few-b"><button type="button" className="fd-btn" disabled={!!busy} onClick={() => void widen()}>{busy === 'recount' ? 'Counting…' : `Look in ${[...new Set(wider.map(w => placeLabel(w.wider)))].join(' and ')}`}</button>
             <button type="button" className="fd-btn" onClick={() => setStay(true)}>Stay with these</button></div></div>
       )}
       <Refusal error={error} field="setup.groups" />
@@ -514,7 +521,7 @@ function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardP
             </button>
           )}
           {look && removed && (
-            <details className="fd-more"><summary>{many(look.looked, 'business', 'businesses')} looked at, {removed.same + removed.dead + removed.notfit.length} left out</summary>
+            <details className="fd-more"><summary>{many(look.looked, 'business', 'businesses')} looked at, {removed.same + removed.dead + removed.notfit.length} left out{look.waiting ? `, ${look.waiting} more waiting` : ''}</summary>
               <ul>
                 {!!removed.same && <li>{many(removed.same, 'was', 'were')} the same company again, or on your never-write list.</li>}
                 {!!removed.dead && <li>{many(removed.dead, 'has an address', 'have an address')} that takes no email.</li>}

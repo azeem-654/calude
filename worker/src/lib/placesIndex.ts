@@ -667,7 +667,7 @@ export async function placeFor(env: Env, typed: string): Promise<PlaceFound> {
     if (!p) return none('not_found');
     const country = new Intl.DisplayNames(['en'], { type: 'region' }).of(p.cc) ?? p.cc;
     const name = inFull(p);
-    const wider = p.kind === 'country' || p.kind === 'dependency' ? '' : p.kind === 'region' || !p.regionName || p.regionName === p.name ? country : `${p.regionName}, ${country}`;
+    const wider = p.kind === 'country' || p.kind === 'dependency' ? '' : p.kind === 'region' || !p.regionName || p.regionName === p.name || !/\p{Script=Latin}/u.test(p.regionName) ? country : `${p.regionName}, ${country}`;
     return { code: cur.countries[p.cc] ? 'ok' : 'not_loaded', name, cc: p.cc, country, wider };
   } catch (e) {
     console.error('place', e);

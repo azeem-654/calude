@@ -32,7 +32,7 @@ import { countPlaces, placeFor, searchPlaces } from './placesIndex';
 import { aboutOf } from './prospects';
 import { adoptSiteTestOrigin, fetchPage, readable } from './readSite';
 import {
-  LIST_SIZE, POOL_SIZE, bestGroup, business, companyKeys, isRival, newLook, pagesToRead, parse, rankGroups, searchesFor,
+  LIST_SIZE, POOL_SIZE, apartPlaces, bestGroup, business, companyKeys, isRival, newLook, ownSite, pagesToRead, parse, rankGroups, searchesFor,
   type Answers, type Email, type Found, type Group, type Job, type PlaceChoice, type SetupRow, type Source,
 } from './clientSetupPlan';
 
@@ -41,7 +41,7 @@ const list = (v: unknown, each: number, max: number) => [...new Set((Array.isArr
 const later = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 
 /** How long a job may take before somebody else may start it again. */
-const LEASE = 75;
+const LEASE = 150;
 /** Tries by itself before it says so and waits for the customer. */
 const TRIES = 2;
 /** The cron leaves a set-up alone while its browser is still asking. */
@@ -56,12 +56,18 @@ async function pageWithin(url: string, ms: number) {
   return Promise.race([fetchPage(url).catch(() => null), late]);
 }
 
-async function ask<T>(env: Env, row: SetupRow, prompt: string, temperature: number): Promise<T> {
+/**
+ * Somebody is watching, so each job names the quick kind of model it needs
+ * (lib/aiTasks.ts). Left to the module's own task it was Pro, thinking at
+ * length: 20 to 45 seconds an answer on testing, and 75 when the first ran out
+ * of time (2026-12-31).
+ */
+async function ask<T>(env: Env, row: SetupRow, prompt: string, temperature: number, task: 'extract' | 'write'): Promise<T> {
   const no = await aiBudget(env, row.account_id, { job: row.id });
   if (no) throw new Said(no, true);
   const key = await loadAiKey(env, row.account_id);
   if (!key) { await aiRefund(env, row.account_id); throw new Said('Our AI is not available right now. This is on our side, and nothing you typed is lost.', true); }
-  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, timeoutMs: 45_000 });
+  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, task, fast: true, timeoutMs: 20_000 });
   const out = ai.ok ? extractJson<T>(ai.text) : null;
   if (!out) { await aiRefund(env, row.account_id); throw new Said(ai.ok ? 'The AI answered with something that could not be read.' : ai.error); }
   return out;
@@ -121,8 +127,8 @@ async function understand({ env, row, source, found }: Work): Promise<Done> {
     'first: the ONE of those services that is easiest to sell to another business by email. Copy it exactly from the list. firstWhy: one short sentence saying why.',
     'trade: what a business directory would call this business, as a plural: "roofing contractors", "accountants".',
     'customers: who it says it works for, in one line. Empty if it does not say.',
-    'places: up to 4 places it says it is in or serves, the widest useful one first, each written "Town, State or County, Country". why: where the material says so, under 15 words, to the owner: "Your contact page gives an address in Dallas."',
-  ].join('\n'), 0.15);
+    'places: up to 4 places it says it is in or serves, the widest useful one first, each written "Town, State or County, Country". why: where the material says so, under 15 words, to the owner, naming their page and never "material": "Your contact page gives an address in Dallas."',
+  ].join('\n'), 0.15, 'extract');
   const services = list(raw.services, 90, 10);
   const first = clip(raw.first, 90);
   /* A place is only offered when it can be searched. One we cannot is named, not dropped in silence. */
@@ -134,11 +140,11 @@ async function understand({ env, row, source, found }: Work): Promise<Done> {
     const typed = clip(p?.place, 120);
     if (!typed) continue;
     const at = await placeFor(env, typed);
-    if (at.code === 'ok') { if (!places.some(x => x.name === at.name)) places.push({ name: at.name, cc: at.cc, wider: at.wider, why: clip(p.why, 200) }); } else lost.push(typed);
+    if (at.code === 'ok') places.push({ name: at.name, cc: at.cc, wider: at.wider, why: clip(p.why, 200) }); else lost.push(typed);
   }
   const about = {
     name: clip(raw.name, 120) || clip(source.name, 120), what: clip(raw.what, 700), services, first: services.includes(first) ? first : services[0] ?? '',
-    firstWhy: services.includes(first) ? clip(raw.firstWhy, 220) : '', trade: clip(raw.trade, 80), customers: clip(raw.customers, 300), places, lost,
+    firstWhy: services.includes(first) ? clip(raw.firstWhy, 220) : '', trade: clip(raw.trade, 80), customers: clip(raw.customers, 300), places: apartPlaces(places), lost,
   };
   if (!about.name && !about.what) throw new Said('The pages we read did not say enough about the business. Describe it in your own words instead.', true);
   const { text: _text, ...rest } = found;
@@ -172,10 +178,10 @@ async function groups({ env, row, answers, found }: Work): Promise<Done> {
     '',
     'Give 6 different buyer groups, best first. Each is a kind of business that really needs what is sold first, again and again or for a lot of money. Never households, and never businesses that sell the same thing as this one.',
     'Return JSON only: {"groups":[{"title":"","who":"","why":"","fit":0,"trades":[]}]}',
-    'title: 2 to 4 words, plural. who: under 18 words, which of them exactly. why: under 25 words, to the owner ("you"), the reason they would buy; no made-up numbers.',
+    'title: 2 to 4 words, plural. who: under 18 words, which of them exactly. why: under 25 words, why THEY buy, starting with "They": "They must service a steriliser every year." No made-up numbers.',
     'fit: 0 to 100, how likely they are to need it. Be honest: they should differ.',
     'trades: 1 to 3 plain names a public business directory files such businesses under, plural, no places and no adjectives: "property management companies", "hotels", "dentists". The commonest name first.',
-  ].filter(Boolean).join('\n'), 0.4);
+  ].filter(Boolean).join('\n'), 0.4, 'write');
   const out: Group[] = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 6).map((g, i) => {
     const x = (g ?? {}) as Record<string, unknown>;
     return { id: `g${row.run}-${i + 1}`, title: clip(x.title, 60), who: clip(x.who, 160), why: clip(x.why, 220), fit: Math.max(0, Math.min(100, Math.round(Number(x.fit) || 0))), trades: list(x.trades, 60, 3), count: null };
@@ -230,7 +236,7 @@ async function find({ env, answers, found }: Work): Promise<Done> {
       keys.forEach(k => known.add(k));
       mine++;
       look.pool.push({
-        ref: p.ref, name: clip(p.name, 160), email: p.email.toLowerCase(), phone: p.phone, website: p.website, address: p.address, category: p.category, country: p.country ?? '',
+        ref: p.ref, name: clip(p.name, 160), email: p.email.toLowerCase(), phone: p.phone, website: ownSite(p.website), address: p.address, category: p.category, country: p.country ?? '',
         group: q.group, about: '', why: '', emailStatus: '', query: `${q.trade}|${q.place}`.toLowerCase(),
       });
     }
@@ -266,15 +272,15 @@ async function check({ env, row, answers, found }: Work): Promise<Done> {
     const told = Object.entries(answers.fit ?? {}).map(([ref, v]) => ({ p: look.list.find(l => l.ref === ref), v, why: answers.why?.[ref] ?? '' }));
     const notes = [...told.filter(t => t.p || t.why).map(t => `${t.v === 'good' ? 'GOOD' : 'NOT a fit'}: ${t.p ? `${t.p.name} (${t.p.category})` : 'one of them'}${t.why ? `. Why: ${t.why}` : ''}`)];
     const raw = alive.length ? await ask<{ out?: unknown }>(env, row, [
-      'Check a list of businesses before an owner sees it. Take out any that is clearly not the kind of business asked for.',
+      'Check a list of businesses before an owner sees it. Take out any that is not the kind of business asked for, or that plainly has no use for what the owner sells.',
       MATERIAL,
       `<<<\nThe owner sells: ${b.first || b.what} (${b.name})\n>>>`,
       b.size === 'small' ? 'The owner wants small, independent businesses: take out chains, franchises and big companies.' : b.size === 'large' ? 'The owner wants larger companies: take out what is clearly one small shop or one person.' : '',
       notes.length ? `What the owner said about earlier ones (follow it):\n<<<\n${notes.slice(0, 20).join('\n')}\n>>>` : '',
       '<<<', ...alive.map((p, i) => `${i}. ${p.name} | listed as: ${p.category} | wanted as: ${titles.get(p.group) ?? ''} | its website says: ${p.about || 'nothing we could read'}`), '>>>',
       'Return JSON only: {"out":[{"i":0,"keep":true,"why":""}]} with one entry for every number.',
-      'keep false only when the name, the listing or the website shows it is something else. why: under 18 words, to the owner: for one kept, what about it fits, from the line above only; for one taken out, what it is instead. Never invent a fact.',
-    ].filter(Boolean).join('\n'), 0.1) : { out: [] };
+      'keep false only when the name, the listing or the website shows it. why, under 18 words, from the line above only: for one kept, what it does or has that makes it a likely buyer, and empty when the line shows nothing beyond its listing (the owner sees the listing already); for one taken out, what it is instead. Never invent a fact.',
+    ].filter(Boolean).join('\n'), 0.1, 'extract') : { out: [] };
     const verdicts = new Map((Array.isArray(raw.out) ? raw.out : []).map(o => { const x = (o ?? {}) as Record<string, unknown>; return [Number(x.i), { keep: x.keep !== false, why: clip(x.why, 160) }] as const; }));
     alive.forEach((p, i) => {
       const v = verdicts.get(i);
@@ -301,7 +307,9 @@ async function write({ env, row, answers, found }: Work): Promise<Done> {
   const to = ten.find(l => l.ref === answers.writeFor) ?? ten.find(l => l.about && answers.fit?.[l.ref] !== 'bad') ?? ten[0];
   if (!to) return { found: { ...found, email: null }, next: '' };
   const me = await env.DB.prepare('SELECT name FROM crm_users WHERE email = ?').bind(row.user_email).first<{ name: string }>();
-  const from = clip(me?.name, 60) || b.name;
+  const typed = clip(me?.name, 60);
+  /* Signed as a person would: a name typed all in small letters at sign-up is not. */
+  const from = (typed === typed.toLowerCase() ? typed.replace(/(^|\s)\p{L}/gu, c => c.toUpperCase()) : typed) || b.name;
   const page = to.website ? await pageWithin(to.website, 9_000) : null;
   const words = page?.ok ? readable(page.html).text.slice(0, 3_500) : '';
   const group = found.groups?.find(g => g.id === to.group);
@@ -315,7 +323,7 @@ async function write({ env, row, answers, found }: Work): Promise<Done> {
     'Never state a price, a discount, a result, a client, an award or a number that the material does not state. Never say you met, called, visited or are a customer.',
     `Greet the business, as no person's name is known ("Hi ${to.name} team,"). Sign off with "${from}" and "${b.name}" on two lines. No links, no placeholders, no brackets.`,
     'Return JSON only: {"subject":"","body":"","known":""}. subject: under 7 words, no capitals for show. body: with \\n between lines. known: under 20 words, which fact about them you used and where it came from; empty if none.',
-  ].filter(Boolean).join('\n'), 0.5);
+  ].filter(Boolean).join('\n'), 0.5, 'write');
   const body = String(raw.body ?? '').replace(/\r/g, '').replace(/\\n/g, '\n').replace(/[^\P{Cc}\n]+/gu, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1_600);
   if (body.length < 60 || /\[[^\]]{2,40}\]|\{\{/.test(body)) throw new Said('The example email did not come out right.');
   const email: Email = { ref: to.ref, to: to.name, subject: clip(raw.subject, 120), body, from: b.name, known: clip(raw.known, 200) };

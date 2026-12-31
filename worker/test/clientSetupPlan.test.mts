@@ -1,5 +1,5 @@
 /** The set-up's own rules, without a database (`npm run test:setupplan`). */
-import { bestGroup, business, cleanAnswers, companyKeys, groupsKey, isRival, lookAgain, lookKey, newLook, pagesToRead, rankGroups, searchesFor, type Found, type Group, type Lead } from '../src/lib/clientSetupPlan';
+import { apartPlaces, bestGroup, business, cleanAnswers, companyKeys, coveredBy, groupsKey, isRival, lookAgain, lookKey, newLook, ownSite, pagesToRead, placeLabel, rankGroups, searchesFor, type Found, type Group, type Lead } from '../src/lib/clientSetupPlan';
 
 let bad = 0; let good = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) good++; else bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${c ? '' : ` — ${JSON.stringify(d)}`}`); };
@@ -34,6 +34,12 @@ ok('two groups take turns', searchesFor([g('a', 1, 1, ['x', 'y']), g('b', 1, 1, 
 const lead = (ref: string) => ({ ref }) as Lead;
 const again = lookAgain({ ...newLook(), list: [lead('1'), lead('2')], pool: [lead('3')], rounds: 3 }, { 2: 'bad' });
 ok('looking again keeps the good ones and drops the bad', again.list.length === 1 && again.list[0].ref === '1' && again.rounds === 0 && again.pool.length === 1);
+
+const at = (name: string) => ({ name, cc: 'PK', wider: '' });
+ok('a town inside a chosen country is not a second place', apartPlaces([at('Lahore, پنجاب, Pakistan'), at('Pakistan'), at('Dallas, Texas, United States'), at('Pakistan')]).map(p => p.name).join('|') === 'Pakistan|Dallas, Texas, United States');
+ok('…and typing it says which one covers it', coveredBy([at('Texas, United States')], 'Dallas, Texas, United States') === 'Texas, United States' && coveredBy([at('Dallas, Texas, United States')], 'Texas, United States') === '');
+ok('a province written only in its own script is not read out; a town is', placeLabel('Lahore, پنجاب, Pakistan') === 'Lahore, Pakistan' && placeLabel('Leeds, England, United Kingdom') === 'Leeds, England, United Kingdom' && placeLabel('東京, Japan') === '東京, Japan');
+ok('a page on a directory is not their website', ownSite('https://www.phonebook.com.pk/x') === '' && ownSite('https://yellowstone.com') === 'https://yellowstone.com');
 
 console.log(`\n${good} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);
