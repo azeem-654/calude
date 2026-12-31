@@ -598,7 +598,8 @@ export default function Contacts() {
         {/* A desktop folds the filters only — its actions (Find businesses, Import, Export…) stay in reach; a phone folds both (mobile.css). */}
         <style>{'.cl-toolbar[data-fold="1"][data-tools="0"] .cl-filter { display: none !important; }'}</style>
         <div ref={toolbarRef} className="cl-toolbar" data-tools={toolsOpen ? '1' : '0'} data-fold={folded ? '1' : '0'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: '8px', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
+          {/* The buttons wrap under this group before the search box shrinks to a few letters. */}
+          <div style={{ display: 'flex', gap: '8px', flex: '1 1 260px', minWidth: 'min(100%, 260px)', flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: phone ? 'none' : '300px' }}>
               <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input placeholder="Search name, email, company..." value={search} onChange={e => setSearch(e.target.value)}

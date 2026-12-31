@@ -534,7 +534,8 @@ async function searchStep(env: Env, f: FinderRow, s: FinderState, job: Extract<J
   const contacts = parse<{ name?: string; company?: string; email?: string; phone?: string; website?: string }[]>(await dataGet(env.DB, f.account_id, 'crm_contacts'), []);
   const known = knownIndex(contacts);
   const conn = isConnection(f) ? connectionOf(f) : null;
-  const excl = (conn?.exclusions ?? []).map(x => x.trim().toLowerCase()).filter(Boolean);
+  /* A connection's, or the businesses a client-finder set-up was told never to write to (routes/clientSetup.ts). */
+  const excl = (conn?.exclusions ?? parse<{ exclusions?: string[] }>(f.criteria, {}).exclusions ?? []).map(x => x.trim().toLowerCase()).filter(Boolean);
   let fresh = 0;
   for (const p of prospects) {
     /* A connection keeps what it turned away, and why — duplicates found at the

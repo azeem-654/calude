@@ -1,6 +1,6 @@
 # Protected Central as an AI client finder — research and plan
 
-Status: **step 1 is built, on testing only** (31 December 2026; section 7). The
+Status: **steps 1 and 2 are built, on testing only** (31 December 2026; section 7). The
 owner's request:
 move Protected Central to what explee.com does, with the same or better design,
 the home screen built like Explee's landing page, and every other feature hidden
@@ -400,12 +400,20 @@ Each step lands on testing, is tried by the owner, then the next begins. Live
 moves only on the owner's word.
 
 1. **New shell.** The switch, the left menu, the new home box and an empty dashboard.
-   *Built 31 December 2026.* The dashboard already shows real figures. The box
-   opens today's wizard until step 2, and Campaigns is today's AI Autopilot screen
+   *Built 31 December 2026.* The dashboard already shows real figures. Campaigns is today's AI Autopilot screen
    until step 3. What waits for a yes is on the dashboard; Approvals gets its own
    menu row in step 3.
 2. **The onboarding** (section 5a, screens 1 to 6 and the saved progress). Nothing
    is sent. Screens 7 to 10 come with steps 3 and 4, when what they set up exists.
+   *Built 31 December 2026* (`docs/claude/app-ui.md`, *Setting up a business*). Where
+   it differs from 5a, because of what the business index does and does not hold:
+   - **Company size** is a preference (any, small, larger) the AI judges from each
+     website and listing. The index has no head counts, so none are shown.
+   - **"Never write to"** starts with real businesses of the same trade nearby. They
+     are offered as such, never as known competitors.
+   - **No website** means a name, a town and a sentence: the index cannot be
+     searched by name, so no listing is looked up.
+   - Counts are of businesses with a published email address, rounded ("about 180").
 3. **Campaigns.** Dashboard table, new campaign (auto-create and CSV), campaign page
    with chat and Undo, targeting, lead list with a reserve, progress, approvals. The
    search agent works in the five moves under "Behind the scenes".

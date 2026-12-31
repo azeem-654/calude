@@ -454,6 +454,34 @@ const UNSURE = 3;
 const ORDER = [0, 1, 3, 2];
 
 interface Member { tier: number; rank: number; part: number; off: number; len: number; path: string }
+interface Entry { group: Group; box: number[]; rows: number; part: number; off: number; len: number }
+
+/* The index entries of some category groups. Neighbouring groups are
+   neighbouring records, so a whole family of categories is usually one read. */
+async function entries(b: PlacesBucket, at: string, cc: string, groups: Group[]): Promise<Entry[]> {
+  const runs: Group[][] = [];
+  for (const g of groups) {
+    const last = runs.at(-1);
+    const end = last?.at(-1);
+    if (last && end && g[2] - (end[2] + end[3]) < 400) last.push(g); else runs.push([g]);
+  }
+  const out: Entry[] = [];
+  for (let i = 0; i < runs.length; i += 6) {
+    const got = await Promise.all(runs.slice(i, i + 6).map(async r => {
+      const from = r[0][2]; const to = r.at(-1)![2] + r.at(-1)![3];
+      return { r, from, v: new DataView(await part(b, `${at}${cc}.idx`, from * ENTRY, (to - from) * ENTRY)) };
+    }));
+    for (const { r, from, v } of got) for (const group of r) for (let n = group[2]; n < group[2] + group[3]; n++) {
+      const o = (n - from) * ENTRY;
+      out.push({
+        group, box: [0, 4, 8, 12].map(k => v.getInt32(o + k, true) / 1e6),
+        off: v.getUint32(o + 16, true), len: v.getUint32(o + 20, true), rows: v.getUint16(o + 24, true), part: v.getUint16(o + 26, true),
+      });
+    }
+  }
+  return out;
+}
+const apart = (box: number[], w: Place['box']) => !!w && (box[2] < w[0] || box[0] > w[2] || box[3] < w[1] || box[1] > w[3]);
 
 function toProspect(line: string, path: string): { p: Prospect; region: string } | null {
   const [id, name, email, phone, website, street, town, postcode, region, lat, lon, note = ''] = line.split('\t');
@@ -510,33 +538,16 @@ async function run(b: PlacesBucket, trade: string, place: string, pageToken: str
   if (!groups.length) return none;
   if (groups.reduce((n, g) => n + g[3], 0) > MAX_RECORDS) return no('too_wide');
 
-  /* Neighbouring groups are neighbouring records, so a whole family of
-     categories is usually one read. */
-  const runs: Group[][] = [];
-  for (const g of groups) {
-    const last = runs.at(-1);
-    const end = last?.at(-1);
-    if (last && end && g[2] - (end[2] + end[3]) < 400) last.push(g); else runs.push([g]);
-  }
   const members: Member[] = [];
-  for (let i = 0; i < runs.length; i += 6) {
-    const got = await Promise.all(runs.slice(i, i + 6).map(async r => {
-      const from = r[0][2]; const to = r.at(-1)![2] + r.at(-1)![3];
-      return { r, from, v: new DataView(await part(b, `${at}${where.cc}.idx`, from * ENTRY, (to - from) * ENTRY)) };
-    }));
-    for (const { r, from, v } of got) for (const g of r) for (let n = g[2]; n < g[2] + g[3]; n++) {
-      const o = (n - from) * ENTRY;
-      const box = [0, 4, 8, 12].map(k => v.getInt32(o + k, true) / 1e6);
-      const w = where.box;
-      if (w && (box[2] < w[0] || box[0] > w[2] || box[3] < w[1] || box[1] > w[3])) continue;
-      const wide = Math.max(0.01, box[2] - box[0]) * Math.max(0.01, box[3] - box[1]);
-      /* Round a town, nearest its middle first. Over a state or a country,
-         where businesses are thickest first: its cities. */
-      const rank = where.box && !where.region
-        ? km(where, { lat: Math.min(Math.max(where.lat, box[0]), box[2]), lon: Math.min(Math.max(where.lon, box[1]), box[3]) })
-        : wide / v.getUint16(o + 24, true);
-      members.push({ tier: ORDER.indexOf(g[1]), rank, off: v.getUint32(o + 16, true), len: v.getUint32(o + 20, true), part: v.getUint16(o + 26, true), path: g[0] });
-    }
+  for (const { group: g, box, rows, off, len, part: p } of await entries(b, at, where.cc, groups)) {
+    if (apart(box, where.box)) continue;
+    const wide = Math.max(0.01, box[2] - box[0]) * Math.max(0.01, box[3] - box[1]);
+    /* Round a town, nearest its middle first. Over a state or a country,
+       where businesses are thickest first: its cities. */
+    const rank = where.box && !where.region
+      ? km(where, { lat: Math.min(Math.max(where.lat, box[0]), box[2]), lon: Math.min(Math.max(where.lon, box[1]), box[3]) })
+      : wide / rows;
+    members.push({ tier: ORDER.indexOf(g[1]), rank, off, len, part: p, path: g[0] });
   }
   /* The order is the same for every page of a search, which is all a page
      token needs to be a position in it. */
@@ -560,6 +571,108 @@ async function run(b: PlacesBucket, trade: string, place: string, pageToken: str
     }
   }
   return { ...none, prospects: await withoutRemoved(env, prospects), next: pos < members.length ? `pl:${pos}` : '' };
+}
+
+/* ── How many there are, without reading them all ── */
+
+export interface PlacesCount {
+  ok: boolean;
+  /** Businesses that publish an email address; and those with a website we could look for one on. */
+  emails: number;
+  websites: number;
+  /** There are more than that: the rest was not counted. */
+  more: boolean;
+  /** The kinds of business the index has a category for. The others were not counted. */
+  trades: string[];
+}
+
+/** Members read to settle who is inside a boundary, for one count. */
+const COUNT_READS = 24;
+
+/**
+ * How many businesses of these kinds are in these places.
+ *
+ * A member whose whole box is inside the place is counted from the index alone;
+ * one that crosses the edge is read. Past `COUNT_READS` of those the count
+ * stops and says there are more: a number a customer decides on is better too
+ * low than too high. Addresses with a doubt about them are not
+ * counted: the search behind this does not use them either.
+ */
+export async function countPlaces(env: Env, trades: string[], places: string[]): Promise<PlacesCount> {
+  const none: PlacesCount = { ok: false, emails: 0, websites: 0, more: false, trades: [] };
+  const b = env.PLACES as unknown as PlacesBucket | undefined;
+  if (!b) return none;
+  try {
+    const cur = await current(b);
+    if (!cur) return none;
+    const at = cur.prefix;
+    const cats = await remembered(`${at}cats`, 3_600_000, () => whole<[string, number][]>(b, `${at}cats.json`)) ?? [];
+    const known = trades.map(t => ({ t, nodes: matchTrade(t, cats) })).filter(x => x.nodes.length);
+    const nodes = known.flatMap(x => x.nodes);
+    const found = (await Promise.all(places.map(p => resolvePlace(b, at, p)))).filter((p): p is Place => !!p && !!cur.countries[p.cc]);
+    const out: PlacesCount = { ok: true, emails: 0, websites: 0, more: false, trades: known.map(x => x.t) };
+    if (!nodes.length) return out;
+    let reads = COUNT_READS;
+    for (const cc of new Set(found.map(p => p.cc))) {
+      const here = found.filter(p => p.cc === cc);
+      const man = await remembered(`${at}${cc}`, 3_600_000, () => whole<{ g: Group[] }>(b, `${at}${cc}.json`));
+      const groups = (man?.g ?? []).filter(g => g[1] < 2 && nodes.some(n => g[0] === n || g[0].startsWith(`${n}/`)));
+      const add = (tier: number, n: number) => { if (tier === 0) out.emails += n; else out.websites += n; };
+      if (here.some(p => !p.box)) { for (const g of groups) add(g[1], g[4]); continue; }
+      if (groups.reduce((n, g) => n + g[3], 0) > MAX_RECORDS) { out.more = true; continue; }
+      const edge: Entry[] = [];
+      for (const e of await entries(b, at, cc, groups)) {
+        const near = here.filter(p => !apart(e.box, p.box));
+        if (!near.length) continue;
+        const [s, w, n, o] = e.box;
+        const corners: [number, number][] = [[s, w], [s, o], [n, w], [n, o], [(s + n) / 2, (w + o) / 2]];
+        if (near.some(p => corners.every(([la, lo]) => inPlace(p, la, lo)))) add(e.group[1], e.rows); else edge.push(e);
+      }
+      /* Those with an address first: that is the number people decide on. */
+      edge.sort((a, z) => a.group[1] - z.group[1]);
+      const some = edge.slice(0, reads);
+      reads -= some.length;
+      if (edge.length > some.length) out.more = true;
+      for (let i = 0; i < some.length; i += 6) {
+        const text = await Promise.all(some.slice(i, i + 6).map(async e => ({ e, t: await gunzip(await part(b, `${at}${cc}.d${e.part}`, e.off, e.len)) })));
+        for (const { e, t } of text) for (const line of t.split('\n')) {
+          const r = toProspect(line, e.group[0]);
+          if (r && here.some(p => (p.region && r.region ? r.region === p.region : inPlace(p, r.p.lat, r.p.lon)))) add(e.group[1], 1);
+        }
+      }
+    }
+    return out;
+  } catch (e) {
+    console.error('places count', e);
+    return none;
+  }
+}
+
+export interface PlaceFound {
+  /** `loaded` false: the place is real and we hold no businesses there yet. `unreadable`: nothing could be looked up. */
+  code: 'ok' | 'not_found' | 'not_loaded' | 'unreadable';
+  name: string; cc: string; country: string;
+  /** The place round it, to widen to; '' for a country. */
+  wider: string;
+}
+/** What a typed place means, in full, and what is round it. */
+export async function placeFor(env: Env, typed: string): Promise<PlaceFound> {
+  const none = (code: PlaceFound['code']): PlaceFound => ({ code, name: '', cc: '', country: '', wider: '' });
+  const b = env.PLACES as unknown as PlacesBucket | undefined;
+  if (!b) return none('unreadable');
+  try {
+    const cur = await current(b);
+    if (!cur) return none('unreadable');
+    const p = await resolvePlace(b, cur.prefix, typed);
+    if (!p) return none('not_found');
+    const country = new Intl.DisplayNames(['en'], { type: 'region' }).of(p.cc) ?? p.cc;
+    const name = inFull(p);
+    const wider = p.kind === 'country' || p.kind === 'dependency' ? '' : p.kind === 'region' || !p.regionName || p.regionName === p.name ? country : `${p.regionName}, ${country}`;
+    return { code: cur.countries[p.cc] ? 'ok' : 'not_loaded', name, cc: p.cc, country, wider };
+  } catch (e) {
+    console.error('place', e);
+    return none('unreadable');
+  }
 }
 
 /**

@@ -24,6 +24,7 @@
 import { useEffect, useState } from 'react';
 import { hostMatchesServer, isStagingHost } from '../../services/hosts';
 import { authStatus } from '../../services/auth';
+import { classicChosen, setClassicLayout } from '../../services/clientFinder';
 
 /**
  * `at="bottom"` pins it to the foot of the screen: over the public site, whose
@@ -110,6 +111,14 @@ export default function StagingBanner({ at = 'top' }: { at?: 'top' | 'bottom' })
       <a href="https://app.protectedcentral.com" className="stg-link" style={{ color: '#fff', fontWeight: 800, textDecoration: 'underline' }}>
         <span className="stg-long">Go to the live app</span><span className="stg-short">Live app</span>
       </a>
+      {/* The account menu has this too, but in the old layout the AI staff's
+          morning cards can sit on top of the button that opens it. */}
+      {classicChosen() && (
+        <button type="button" className="stg-link" onClick={() => setClassicLayout(false)}
+          style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: '#fff', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}>
+          <span className="stg-long">Back to the client finder</span><span className="stg-short">Client finder</span>
+        </button>
+      )}
     </div>
   );
 }

@@ -8,13 +8,13 @@
  * the same reading as a business workspace's Overview). A zero is a real zero,
  * and a reading that failed says so instead of showing one.
  *
- * The box hands over to today's wizard (`?new=1&from=protron`, the way the
- * dashboard's own box does), which reads the website, shows what it understood
- * and builds only on a press. The plan's own set-up screens (§5a) replace it.
+ * The box starts a set-up (StartBox.tsx), and its cards are at `/?setup=<id>`
+ * (FinderSetup.tsx). An account with no business yet and one half set up opens
+ * that one, on whichever device: nothing answered is asked twice.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, CircleAlert, Globe, Loader, MessageSquareText, PenLine, Search, Users } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Check, CircleAlert, Loader, MessageSquareText, PenLine } from 'lucide-react';
 import { readPulse, watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { fetchWorkflows, type ProjectWorkflow, type WatchStats } from '../../services/autopilot';
 import { workspaceProgress, type ProspectProgress, type WorkspaceProgress } from '../../services/finders';
@@ -23,7 +23,10 @@ import { creditMoney } from '../../../worker/src/lib/allowances';
 import { creditStatus, type CreditStatus } from '../../services/credit';
 import { featureReady } from '../../services/features';
 import { setupSteps } from '../../services/setup';
+import { openSetups, type OpenSetup } from '../../services/clientSetup';
 import type { Project } from '../../services/projects';
+import FinderSetup from './FinderSetup';
+import StartBox from './StartBox';
 import './finder.css';
 
 export default function FinderHome() {
@@ -31,6 +34,8 @@ export default function FinderHome() {
   const [pulse, setPulse] = useState<Pulse | null>(null);
   useEffect(() => watchPulse(setPulse), []);
   const project = useCurrentProject(pulse?.projects ?? []);
+  const setup = params.get('setup') ?? '';
+  const another = params.get('new') === '1';
 
   if (!pulse || pulse.state === 'loading') {
     return <div className="fd fd-wait" role="status"><Loader size={16} className="spin" /> Loading your business…</div>;
@@ -46,88 +51,19 @@ export default function FinderHome() {
       </div>
     );
   }
-  if (!project || params.get('new') === '1') return <StartBox another={!!project} />;
+  if (setup) return <FinderSetup key={setup} id={setup} />;
+  if (!project || another) return <Start business={!!project} another={another} />;
   return <FinderDashboard key={project.id} project={project} pulse={pulse} />;
 }
 
-/* ── Before the first business: one box ─────────────────────────────────── */
-
-/** "example.com", "www.example.com/shop" or a full address, as a full address; '' when it is not one. */
-function websiteOf(typed: string): string {
-  const t = typed.trim();
-  if (!t || /\s/.test(t)) return '';
-  try {
-    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
-    return /^[^.]+(\.[^.]+)+$/.test(u.hostname) && !/\.$/.test(u.hostname) ? u.href.replace(/\/$/, '') : '';
-  } catch { return ''; }
-}
-
-const HOW: { icon: typeof Search; title: string; text: string }[] = [
-  { icon: Globe, title: 'We read your website', text: 'What you sell, where, and who buys it. You correct anything we got wrong.' },
-  { icon: Users, title: 'We find the people', text: 'Real businesses that fit, with the email addresses they publish.' },
-  { icon: MessageSquareText, title: 'You say yes, we write', text: 'A personal email to each one. Nothing is sent without your yes.' },
-];
-
-function StartBox({ another }: { another: boolean }) {
-  const navigate = useNavigate();
-  const box = useRef<HTMLInputElement>(null);
-  const [site, setSite] = useState('');
-  const [words, setWords] = useState<string | null>(null);
-  const [error, setError] = useState('');
-
-  const start = (e: React.FormEvent) => {
-    e.preventDefault();
-    let about: string;
-    if (words === null) {
-      const url = websiteOf(site);
-      if (!url) { setError(site.trim() ? 'That does not look like a website address. Try something like yourbusiness.com.' : 'Paste your website address first.'); box.current?.focus(); return; }
-      about = `My website: ${url}\nRead it to learn what I sell and who buys it.`;
-    } else {
-      if (words.trim().length < 15) { setError('Say a little more: what you sell, and in which town or country.'); return; }
-      about = `I do not have a website. About my business: ${words.trim()}`;
-    }
-    const ask = `Find new customers for my business by email.\n\n${about}\n\nFind businesses that would buy from me, write each one a personal first email and a follow-up, and wait for my approval before anything is sent.`;
-    try { sessionStorage.setItem('pc_protron_handoff', ask.slice(0, 3000)); } catch { /* the wizard opens with an empty box instead */ }
-    navigate('/autopilot?new=1&from=protron');
-  };
-
-  return (
-    <div className="fd fd-start">
-      <div className="fd-start-in">
-        {another && <Link to="/" className="fd-back">Back to the dashboard</Link>}
-        <h1>{another ? 'Add another business' : 'Find your next customers'}</h1>
-        <p className="fd-lead">
-          {words === null
-            ? 'Paste your website. We work out who buys from you, find them, and write to them for you.'
-            : 'Tell us what you sell and where. We find the businesses that need it and write to them for you.'}
-        </p>
-        <form onSubmit={start} noValidate>
-          {words === null ? (
-            <div className="fd-box" data-bad={error ? '1' : undefined}>
-              <Globe size={20} aria-hidden />
-              <input ref={box} data-field="website" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="url" autoFocus
-                aria-label="Your website address" aria-invalid={!!error} aria-describedby={error ? 'fd-start-error' : undefined}
-                placeholder="yourbusiness.com" value={site} onChange={e => { setSite(e.target.value); setError(''); }} />
-              <button type="submit" className="fd-btn fd-btn-main">Find customers <ArrowRight size={16} aria-hidden /></button>
-            </div>
-          ) : (
-            <div className="fd-box fd-box-tall" data-bad={error ? '1' : undefined}>
-              <textarea data-field="about" rows={4} maxLength={2000} autoFocus aria-label="About your business" aria-invalid={!!error} aria-describedby={error ? 'fd-start-error' : undefined}
-                placeholder="We repair commercial roofs in Dallas, Texas. Our best customers are property managers." value={words} onChange={e => { setWords(e.target.value); setError(''); }} />
-              <button type="submit" className="fd-btn fd-btn-main">Find customers <ArrowRight size={16} aria-hidden /></button>
-            </div>
-          )}
-          {error && <p id="fd-start-error" role="alert" className="fd-error">{error}</p>}
-        </form>
-        <button type="button" className="fd-text" onClick={() => { setError(''); setWords(w => (w === null ? '' : null)); }}>
-          {words === null ? 'No website? Describe your business instead' : 'I have a website'}
-        </button>
-        <ol className="fd-how">
-          {HOW.map(h => <li key={h.title}><h.icon size={18} strokeWidth={1.8} aria-hidden /><b>{h.title}</b><span>{h.text}</span></li>)}
-        </ol>
-      </div>
-    </div>
-  );
+/** The box, or the set-up that was left half way when there is no business yet. */
+function Start({ business, another }: { business: boolean; another: boolean }) {
+  const [open, setOpen] = useState<OpenSetup[] | null>(null);
+  const read = useCallback(async () => { const r = await openSetups(); setOpen(r.success ? r.setups : []); }, []);
+  useEffect(() => { void openSetups().then(r => setOpen(r.success ? r.setups : [])); }, []);
+  if (!open) return <div className="fd fd-wait" role="status"><Loader size={16} className="spin" /> Loading…</div>;
+  if (!business && !another && open.length) return <Navigate to={`/?setup=${encodeURIComponent(open[0].id)}`} replace />;
+  return <StartBox another={business} open={open} onChange={() => void read()} />;
 }
 
 /* ── After it: the dashboard ────────────────────────────────────────────── */
@@ -175,7 +111,9 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   }, []);
 
   const board = `/autopilot?project=${encodeURIComponent(project.id)}`;
-  const [word, tone] = STATE[project.status] ?? STATE.off;
+  /* Set up here, a business has nothing to learn first: what is true is whether anything of its own is running. */
+  const plain = project.status === 'learning' && Array.isArray(project.brief?.plannerChannels) && !project.brief.plannerChannels.length;
+  const [word, tone] = plain ? (data?.flows.some(f => f.status === 'active') ? STATE.running : ['Set up', 'good']) : STATE[project.status] ?? STATE.off;
   const p = data?.progress ?? null;
   const cards = (pulse.board[project.id] ?? []).filter(c => c.status === 'awaiting');
   const drafts = (p?.prospects ?? []).filter(x => x.needsYou);

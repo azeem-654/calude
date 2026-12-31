@@ -46,6 +46,10 @@ and asked for every other feature to be hidden "for now". While it is on:
   phone too;
 - everything else is off the menus, search and Settings → Features. **Nothing is
   removed or stopped**: addresses open, records stay, scheduled work runs;
+- the box opens the **set-up** (`components/Finder/FinderSetup.tsx`): four cards from
+  the website to ten real businesses and an example email. It sends nothing.
+  Its server half (`/api/client-setup.php`, the every-minute cron) is not behind the
+  switch, but only these screens start one;
 - the wizard offers only what finds and answers customers
   (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);
 - the floating Protron and the sign-up questions are not drawn, and light is the

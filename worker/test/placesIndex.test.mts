@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SAID, forgetPlaces, matchTrade, placeKey, placesStatus, resolvePlace, searchPlaces, shardOf, type PlacesBucket } from '../src/lib/placesIndex';
+import { SAID, countPlaces, forgetPlaces, placeFor, matchTrade, placeKey, placesStatus, resolvePlace, searchPlaces, shardOf, type PlacesBucket } from '../src/lib/placesIndex';
 import { coldEmailNote } from '../../src/services/emailRules';
 import type { Env } from '../src/lib/db';
 
@@ -62,7 +62,7 @@ ok('a state that does not fit the town is not ignored', (await at('Bradford, Tex
 ok('a place nobody has heard of is not guessed at', (await at('Zzyzxville')) === null);
 
 /* ── Trades, against the real categories ── */
-const real = readFileSync(`${here}categories.txt`, 'utf8').trim().split('\n').map(p => [p, 1] as [string, number]);
+const real = readFileSync(`${here}categories.txt`, 'utf8').trim().split(/\r?\n/).map(p => [p, 1] as [string, number]);
 const nodes = new Set(real.flatMap(([p]) => p.split('/')));
 const lost = [...new Set(SAID.flatMap(([, c]) => c.split(',')))].filter(c => !nodes.has(c));
 ok('every synonym points at a category that exists', !lost.length, lost);
@@ -117,6 +117,26 @@ ok('a town with no outline is searched around its middle', (await searchPlaces(e
 }
 ok('says which place it searched', (await searchPlaces(env(), 'roofers', 'Richmond, VA')).where === 'Richmond, Virginia, United States');
 ok('a whole country', (await searchPlaces(env(), 'plumbers', 'USA')).prospects.length === 3);
+
+/* ── Counting without reading them all ── */
+{
+  forgetPlaces();
+  const c = (t: string[], p: string[], e = env()) => countPlaces(e, t, p);
+  const leeds = await c(['dentists'], ['Leeds']);
+  ok('counts who publishes an address, and who has only a website', leeds.ok && leeds.emails === 151 && leeds.websites === 40 && !leeds.more, leeds);
+  const both = await c(['dentists'], ['Leeds', 'Bradford']);
+  ok('two places next to each other are counted once', both.emails === 181, both);
+  ok('a place inside another is not counted twice', (await c(['dentists'], ['Leeds', 'England'])).emails === (await c(['dentists'], ['England'])).emails);
+  const tx = await c(['roofers', 'astronauts'], ['Texas']);
+  ok('a state, by the records’ own state; a kind nobody lists is left out and named so', tx.emails === 20 && tx.websites === 90 && tx.trades.join() === 'roofers', tx);
+  ok('a whole country', (await c(['roofers'], ['USA'])).emails === 37);
+  ok('a place it does not know counts nobody', (await c(['roofers'], ['Zzyzxville'])).emails === 0);
+  ok('no index is not a count of nought', !(await c(['roofers'], ['Texas'], {} as Env)).ok);
+  const w = async (t: string) => { const p = await placeFor(env(), t); return [p.code, p.name, p.wider].join('|'); };
+  ok('a town says what is round it', (await w('austin')) === 'ok|Austin, Texas, United States|Texas, United States', await w('austin'));
+  ok('a state widens to its country', (await w('Texas')) === 'ok|Texas, United States|United States', await w('Texas'));
+  ok('a country cannot be widened; one not loaded says so; nonsense is not found', (await w('UK')).endsWith('|') && (await w('Munich')).startsWith('not_loaded|Munich') && (await w('Zzyzxville')).startsWith('not_found'));
+}
 
 /* ── Not knowing is said, so the older directories are asked ── */
 for (const [why, e, t, p, code] of [

@@ -101,6 +101,31 @@ screens described below; what it is and how to get the old layout back is in
   touch them.
 - `npm run test:clientfinder` drives it at 390 and 1280.
 
+### Setting up a business (`FinderSetup.tsx`, `/api/client-setup.php`)
+
+One row in `crm_client_setups` per business being set up, finished ones included.
+
+- **`answers` is written only by the customer and `found` only by the jobs**, so a
+  job finishing late can never put back an old word. `business()` in
+  `lib/clientSetupPlan.ts` lays one over the other; the screen and the server use
+  the same function.
+- **One small job a request**: `read → understand → near`, then `groups → count`,
+  then `find → check → write`. The browser asks for the next one (`step`); 45
+  seconds after it stops asking, the every-minute cron does, and says once when the
+  list is ready. Stages on the screen are these jobs, never a timer.
+- `run` goes up with every `go`, and a job writes only if it still matches: the
+  answer changed underneath is not overwritten. `lease_until` keeps two windows
+  from doing the same job twice.
+- `go` with unchanged answers works nothing out again (`groupsKey`, `lookKey`).
+- What a website says is untrusted: it reaches the AI marked as material, a trade the
+  AI names must exist in the index, and a place must be found in it.
+- Finishing saves the ten as `ready` prospects of the new business workspace, "not a
+  fit" as `rejected`, and the never-write list as the daily search's exclusions.
+  **Nothing is sent, and the ten are not put in Contacts.**
+- An unfinished one nobody has opened for 90 days is deleted (`housekeeping.ts`).
+- `npm run test:setupplan` (the rules) and `npm run test:clientsetup` (the screens,
+  against a mock website and AI and the fixture index).
+
 ## The top bar
 
 `Layout/TopNav.tsx`: the shield (`LogoMark`, no name beside it — a

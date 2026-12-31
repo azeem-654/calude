@@ -201,6 +201,23 @@ const fSave = await api('finders.php', { action: 'save', token: B.token, account
 check("B cannot start a finder on A's project from B's workspace", !fSave.ok, JSON.stringify(fSave.data).slice(0, 120));
 const fRec = await api('finders.php', { action: 'record', token: B.token, accountId: B.acct, projectId: pj.data.id, rows: [{ ref: 'x', name: 'x' }] });
 check("B cannot add prospects to A's project", !fRec.ok, JSON.stringify(fRec.data).slice(0, 120));
+/* A set-up in the client finder (routes/clientSetup.ts): A's website, answers and the businesses found for A.
+   B by A's workspace, and B by their own with A's id. No job is run: starting one asks nothing outside. */
+const csA = await api('client-setup.php', { action: 'start', token: A.token, accountId: A.acct, website: 'https://example.com' });
+check('A starts a client-finder set-up', csA.ok && !!csA.data.setup?.id, JSON.stringify(csA.data).slice(0, 160));
+for (const [act, extra] of [['list', {}], ['get', {}], ['step', {}], ['save', { answers: { name: 'x' } }], ['go', { what: 'groups' }], ['retry', {}], ['place', { place: 'Leeds' }], ['start', { website: 'https://example.com' }],
+  ['finish', { projectId: pj.data.id }], ['discard', {}]]) {
+  const viaA = await api('client-setup.php', { action: act, token: B.token, accountId: A.acct, id: csA.data.setup?.id, ...extra });
+  check(`B cannot ${act} a set-up naming A's workspace`, !viaA.ok && viaA.status === 403, JSON.stringify(viaA.data).slice(0, 120));
+  if (['list', 'place', 'start'].includes(act)) continue;
+  const viaB = await api('client-setup.php', { action: act, token: B.token, accountId: B.acct, id: csA.data.setup?.id, ...extra });
+  check(`B cannot ${act} A's set-up from B's workspace`, !viaB.ok && !viaB.data?.setup, JSON.stringify(viaB.data).slice(0, 120));
+}
+const csB = await api('client-setup.php', { action: 'start', token: B.token, accountId: B.acct, website: 'https://example.com' });
+const csTie = await api('client-setup.php', { action: 'finish', token: B.token, accountId: B.acct, id: csB.data.setup?.id, projectId: pj.data.id });
+check("B cannot file their set-up's people under A's project", !csTie.ok, JSON.stringify(csTie.data).slice(0, 120));
+const csStill = await api('client-setup.php', { action: 'get', token: A.token, accountId: A.acct, id: csA.data.setup?.id });
+check("A's set-up is untouched", csStill.ok && csStill.data.setup?.answers?.name === undefined, JSON.stringify(csStill.data).slice(0, 160));
 /* Each prospect's progress (lib/prospectProgress.ts): names, replies and calls of A's customers. */
 for (const [act, extra] of [['progress', {}], ['progress_live', {}], ['progress_one', { prospectId: 'pp-any' }]]) {
   const viaA = await api('finders.php', { action: act, token: B.token, accountId: A.acct, projectId: pj.data.id, ...extra });

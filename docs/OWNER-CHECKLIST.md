@@ -1289,9 +1289,11 @@ $1 a month.
       those less sure (was 7,551,979). All of the gain is in the less sure ones.
 - [ ] **The AI client finder** (added 2026-12-31): read `docs/CLIENT-FINDER-PLAN.md`
       and answer its section 8: mailboxes for cold email, a paid AI key, automatic
-      sending on or off, people data, the $30 free credit, the lawyer. **Step 1 is on testing**: try the new
-      left menu and the "Paste your website" box there and say what to change
-      before step 2 (the full set-up screens) is built. Your account menu has
+      sending on or off, people data, the $30 free credit, the lawyer. **Steps 1 and 2 are on
+      testing**: paste a website there, go through the four cards, and say what to
+      change before step 3 (campaigns) is built. **Choose the mailbox provider now**:
+      step 4 needs mailboxes that have been warming up for weeks. Known and not yet
+      fixed: the first page after signing in takes about 7 seconds. Your account menu has
       **Open the old layout** for everything that is hidden.
 - [ ] Choose which free government registers to add next. Looked at on 2026-12-27;
       how many are new to the index is not measured yet, and a lawyer should see

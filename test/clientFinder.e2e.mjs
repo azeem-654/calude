@@ -53,7 +53,7 @@ const signUp = async (email, businessName) => {
   await run('UPDATE crm_users SET email_verified_at = ? WHERE email = ?', ago(1), email).catch(() => {});
   return { T: u.token, A: u.user.accountId };
 };
-await signUp('new@finder.test', 'New Shop');
+await signUp('new390@finder.test', 'New Shop'); await signUp('new1280@finder.test', 'New Shop');
 const { T, A } = await signUp('roof@finder.test', 'ABC Roofing');
 const pf = await api('projects.php', { action: 'save_portfolio', token: T, accountId: A, name: 'ABC Roofing', description: 'A roofing company in Dallas.' });
 const project = async name => (await api('projects.php', { action: 'save_project', token: T, accountId: A, name, objective: 'Win roofing work', portfolioId: pf.id })).id;
@@ -95,7 +95,7 @@ const open = async (w, email, init) => {
 };
 
 const newcomer = async w => {
-  const { ctx, p, errs, pic, over } = await open(w, 'new@finder.test');
+  const { ctx, p, errs, pic, over } = await open(w, `new${w}@finder.test`);
   await p.getByRole('heading', { name: 'Find your next customers' }).waitFor();
   ok(`${w}: a new account meets one box, and no other question`, await p.getByLabel('Your website address').isVisible() && !(await p.locator('[role="dialog"]').count()) && !/AI Autopilot/.test(await p.locator('body').innerText()));
   ok(`${w}: it is light until dark is chosen`, (await p.evaluate(() => document.documentElement.dataset.theme)) === 'light');
@@ -105,14 +105,14 @@ const newcomer = async w => {
   await p.getByLabel('Your website address').fill('not a site'); await p.getByRole('button', { name: 'Find customers' }).click();
   ok(`${w}: what is not a website is refused in words`, /does not look like a website/.test(await p.getByRole('alert').innerText()));
   await p.getByRole('button', { name: /No website\?/ }).click();
-  ok(`${w}: without a website it can be described`, await p.getByLabel('About your business').isVisible());
+  ok(`${w}: without a website it can be described`, await p.getByLabel('Business name').isVisible());
   await p.getByRole('button', { name: 'I have a website' }).click();
   await p.getByLabel('Your website address').fill('abcroofing.example.com'); await p.keyboard.press('Enter');
-  await p.waitForURL(u => u.pathname === '/autopilot');
-  const box = p.locator('textarea').first(); await box.waitFor();
-  ok(`${w}: the wizard opens with the website in it, and waits`, /https:\/\/abcroofing\.example\.com/.test(await box.inputValue()), await box.inputValue());
-  await pic('wizard');
-  ok(`${w}: the wizard offers only what finds customers`, /Email Outreach/.test(await p.locator('body').innerText()) && !/Social Media Growth|Blog & SEO|E-commerce|online store/i.test(await p.locator('body').innerText()));
+  /* What follows is clientSetup.e2e.mjs. This website does not exist, so this also proves that is said. */
+  await p.waitForURL(u => u.searchParams.has('setup'));
+  await p.getByRole('heading', { name: 'Getting to know your business' }).waitFor();
+  await p.getByRole('button', { name: 'Describe my business instead' }).waitFor();
+  ok(`${w}: the set-up starts here, not in the old wizard, and says when a website does not answer`, new URL(p.url()).pathname === '/' && !/internal error|reference =/.test(await p.locator('main').innerText()), await p.locator('main').innerText()); await pic('setup');
   ok(`${w}: no page errors (new account)`, !errs.length, errs);
   await ctx.close();
 };

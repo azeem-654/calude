@@ -133,7 +133,7 @@ export default function FinderNav() {
   const where = (
     <div className="fd-where">
       <button type="button" className="fd-where-btn" aria-haspopup="menu" aria-expanded={open === 'where'} onClick={() => setOpen(o => (o === 'where' ? '' : 'where'))} data-testid="fd-switcher">
-        <span className="fd-dot" aria-hidden>{(project?.name || account?.name || '?').trim()[0]?.toUpperCase()}</span>
+        <span className="fd-dot" aria-hidden>{project ? project.name.trim()[0]?.toUpperCase() : pulse?.state === 'ready' ? '+' : ''}</span>
         <span className="fd-where-name">
           <b>{project?.name ?? (pulse?.state === 'ready' ? 'No business yet' : pulse?.state === 'unreadable' ? 'Could not be read' : 'Loading…')}</b>
           {!isClient && accounts.length > 1 && account && <small>{account.name}</small>}
