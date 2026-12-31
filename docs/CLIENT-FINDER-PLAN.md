@@ -9,7 +9,8 @@ for now.
 
 Read on 31 December 2026 from its public site, its public API guide
 (`api.explee.com/public/api/llms.txt`), its terms, and the owner's own account
-(looked at only; nothing was changed, sent or approved there).
+(his running project was only looked at). An example project for
+protectedcentral.com was then set up there to watch the onboarding.
 
 ### The flow
 
@@ -28,6 +29,57 @@ Read on 31 December 2026 from its public site, its public API guide
    facts the customer saved, and **sent by itself after 24 hours** unless edited.
    The booking link goes to people who want a call.
 8. **Learn.** The daily budget moves to campaigns that bring leads cheaply.
+
+### Setting up a new project, step by step
+
+Watched on 31 December 2026 with protectedcentral.com. The questions took nine
+short cards (ten with LinkedIn), one per screen, with dots showing progress, a
+Back button, and everything filled in beforehand so most cards need one press.
+
+| | Card | What it asks, and what it filled in |
+|---|---|---|
+| – | Company domain | One box, or "I don't have a website" |
+| – | Setting up | Named stages ("Mapping competitors", "Building campaigns") and a countdown. It said 89 seconds and took about 15 |
+| 1 | Is this your company? | Logo, one sentence on what it does, 15 competitors to remove or add |
+| 2 | Who are your customers? | 27 countries already chosen; five company sizes, none chosen |
+| 3 | Did we get you right? | Two ticks: what you sell, your markets. Each has Edit |
+| 4 | Where to reach leads | Email and LinkedIn (preselected), or email only. Email only removes one later card |
+| 5 | Daily budget | Slider $10 to $200, starting at $15; emails a day, and estimated replies and meetings a month |
+| 6 | Your campaigns | Six buyer groups, each with the problem it solves, **all already switched on** |
+| 7 | Sender name and booking link | Own booking page or your link; connect Google or Outlook. Skipping brings up a warning |
+| 8 | Facts for auto-replies | Pricing, capabilities, proof. All blank, all optional |
+| 9 | How did you hear about us? | Eleven choices, then "Go to dashboard" |
+
+After the cards:
+
+- The dashboard opens at once with "Searching companies and people, ~9 min left"
+  and a button to look at the emails meanwhile. The preview uses made-up people.
+- A **Get started** list of five stays in the corner: check your facts, check your
+  places, add a booking link, review follow-ups, choose who gets reply copies.
+  Each says in one line why it matters.
+- The campaign page shows the agent working. It wrote its own quality rules first,
+  met a trap (100 results, all one hotel chain), limited people per company, then
+  read 50 random rows before saving. It found 99,678 people in about two minutes.
+- Scoring took about three more minutes. The list for approval held **19,543 people
+  at 16,820 companies**, with a first email in the reader's own language and a
+  clock: "Auto-approve in 11 h 58 m".
+- Auto-replies stay paused until there is a calendar or a booking link.
+
+What was weak:
+
+- **Nobody sees a lead or an email before setting a budget.**
+- The 12-hour automatic approval is not mentioned on any card. It appears only on
+  the approval page, and a customer who closes the browser has started sending.
+- 27 countries were chosen with no reason given, and Germany, Austria and
+  Switzerland were left out without saying so on the cards.
+- Card 3 repeats cards 1 and 2. The six groups show no score and no size.
+- The reply facts were blank although our prices are on our website.
+- The first rows for "sales teams" included a human resources manager, a car
+  rental manager and an IoT engineer.
+
+The example project (95648) was left safe: budget $0, automatic management off,
+list not approved, 0 sent, $0 spent. **Setting a budget again restarts its
+campaigns.** The steel structures project was not changed.
 
 ### The screens
 
@@ -138,6 +190,48 @@ Where we aim to be better:
 5. How many people can **really** be emailed, shown before approval.
 6. A phone call to a hot lead who asks for one, under the existing consent rules.
 
+## 5a. Our onboarding
+
+Kept from Explee: one question per screen, everything filled in beforehand, Back
+on every card, live progress, a warning when something important is skipped, and
+a short to-do list afterwards. Added: **the customer sees real leads and a real
+email before any money is mentioned, and nothing starts without a clear yes.**
+
+| | Screen | What it does | Better than Explee because |
+|---|---|---|---|
+| 1 | Paste your website | One box. Without a website: business name and town, or a few sentences | Works for a shop with only a listing |
+| 2 | Watching it work | Each stage as it really happens, with the pages it read | No invented countdown; a stage that fails says so |
+| 3 | Is this you? | Logo, what you sell, which service to sell first, competitors. Edit in place | One confirmation, not two |
+| 4 | Where are your customers? | Starts with the place your website shows, and says why. Add towns or countries; company size | Not 27 countries by default; any country left out is named with the reason |
+| 5 | Who buys from you? | 3 to 6 buyer groups: fit score, the reason, and **how many we can really email**. The best one is on | The score and true size come before the choice |
+| 6 | A first look | 10 real businesses and one email written for one of them. "Good fit" and "Not a fit" correct the search | Explee shows none of this before the budget |
+| 7 | Who is it from? | Your real name, your mailbox, postal address, booking page or link | Your name, not an invented one; the address US law asks for is there from the start |
+| 8 | Answers to common questions | Prices, services and proof **found on your website, each with its page**. Blank when not found | The customer checks instead of writing |
+| 9 | Your limits | Daily cap **and total cap**, with the number of emails and exact cost | No promised meetings until we have measured our own results |
+| 10 | Check and start | One page: who, how many, first emails, caps, what happens next. **Start** or **Save for later** | Nothing approves itself. No clock |
+
+Then the dashboard, with a **Get started** list: approve the first list, connect a
+calendar, check the follow-up, choose who is told about replies, upload a
+do-not-contact list. Each item ticks itself when it is really done.
+
+Rules for building it:
+
+- **Nothing is lost.** Every answer is saved as it is given; closing the browser
+  and returning on a phone opens the same card.
+- **The search runs on the server.** The customer may leave; an email says when the
+  list is ready.
+- Two people may set up two projects at once; each step checks its workspace.
+- The email preview uses a business really found. If none is found, it says so.
+- Screens 1 to 6 cost us AI and searches before any payment: a limit per visitor and
+  per account, metered like everything else.
+- The search checks its own work: a cap per company, a random sample read
+  before saving, job titles that do not match the group removed, and the count
+  removed is shown.
+- "How did you hear about us?" goes on the sign-up page, not between a customer
+  and their first result.
+- Reuse the wizard's website reading (`routes/intake.ts`) and its saved progress
+  where they fit; do not build a second reader.
+
 ## 6. Hiding the other features
 
 One switch, `client-finder`, in `services/features.ts`, on testing first. It hides
@@ -162,8 +256,8 @@ Each step lands on testing, is tried by the owner, then the next begins. Live
 moves only on the owner's word.
 
 1. **New shell.** The switch, the left menu, the new home box and an empty dashboard.
-2. **From website to buyers.** Company profile, competitors, buyer groups with fit
-   scores and reasons, sample businesses, one sample email. Nothing is sent.
+2. **The onboarding** (section 5a, screens 1 to 6 and the saved progress). Nothing
+   is sent. Screens 7 to 10 come with steps 3 and 4, when what they set up exists.
 3. **Campaigns.** Dashboard table, campaign page with chat, lead list, approvals.
    A campaign is one record on top of today's prospects and sequences, not a
    second copy of them.
@@ -200,8 +294,9 @@ no send without approval, no send past a cap, suppression, and both screen width
 
 ## Not checked
 
-- Explee's first-time sign-up screens: the account was already set up, and starting
-  another project would have changed it.
+- Explee's sign-up for a brand-new customer (making the account, saving a card):
+  the new project was made inside an account that already pays.
+- The LinkedIn card, "I don't have a website", and what happens after approval.
 - Its inbox with real replies: the account had none yet.
 - Its prompts, models and servers are not published.
 
