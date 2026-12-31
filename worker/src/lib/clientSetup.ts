@@ -32,7 +32,7 @@ import { countPlaces, placeFor, searchPlaces } from './placesIndex';
 import { aboutOf } from './prospects';
 import { adoptSiteTestOrigin, fetchPage, readable } from './readSite';
 import {
-  LIST_SIZE, POOL_SIZE, apartPlaces, bestGroup, business, companyKeys, isRival, newLook, ownSite, pagesToRead, parse, rankGroups, searchesFor,
+  LIST_SIZE, POOL_SIZE, apartPlaces, bestGroup, business, companyKeys, countryNamed, isRival, newLook, ownSite, pagesToRead, parse, rankGroups, searchesFor,
   type Answers, type Email, type Found, type Group, type Job, type PlaceChoice, type SetupRow, type Source,
 } from './clientSetupPlan';
 
@@ -70,11 +70,12 @@ async function pageWithin(url: string, ms: number) {
  * a limit just under that only throws the wait away.
  */
 async function ask<T>(env: Env, row: SetupRow, prompt: string, temperature: number, task: 'extract' | 'write'): Promise<T> {
-  const no = await aiBudget(env, row.account_id, { job: row.id });
+  const [no, key] = await Promise.all([aiBudget(env, row.account_id, { job: row.id }), loadAiKey(env, row.account_id)]);
   if (no) throw new Said(no, true);
-  const key = await loadAiKey(env, row.account_id);
   if (!key) { await aiRefund(env, row.account_id); throw new Said('Our AI is not available right now. This is on our side, and nothing you typed is lost.', true); }
-  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, task, fast: true, timeoutMs: task === 'write' ? 35_000 : 12_000 });
+  /* Tried once and unreadable: the same model at the same low temperature would say it again. */
+  const kind = row.tries ? 'write' : task;
+  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, task: kind, fast: true, timeoutMs: kind === 'write' ? 35_000 : 12_000 });
   const out = ai.ok ? extractJson<T>(ai.text) : null;
   if (!out) { await aiRefund(env, row.account_id); throw new Said(ai.ok ? 'The AI answered with something that could not be read.' : ai.error); }
   return out;
@@ -134,7 +135,7 @@ async function understand({ env, row, source, found }: Work): Promise<Done> {
     'first: the ONE of those services that is easiest to sell to another business by email. Copy it exactly from the list. firstWhy: one short sentence saying why.',
     'trade: what a business directory would call this business, as a plural: "roofing contractors", "accountants".',
     'customers: who it says it works for, in one line. Empty if it does not say.',
-    'places: up to 4 places it says it is in or serves, the widest useful one first, each written "Town, State or County, Country". why: where the material says so, under 15 words, to the owner, naming their page and never "material": "Your contact page gives an address in Dallas."',
+    'places: at least one when the material names any town, state or country it works in; up to 4 places it says it is in or serves, the widest useful one first, each written "Town, State or County, Country". why: where the material says so, under 15 words, to the owner, naming their page and never "material": "Your contact page gives an address in Dallas."',
   ].join('\n'), 0.15, 'extract');
   const services = list(raw.services, 90, 10);
   const first = clip(raw.first, 90);
@@ -143,10 +144,12 @@ async function understand({ env, row, source, found }: Work): Promise<Done> {
   const lost: string[] = [];
   const said = (Array.isArray(raw.places) ? raw.places : []).slice(0, 4) as { place?: unknown; why?: unknown }[];
   if (!said.length && source.town) said.push({ place: source.town, why: 'You told us your business is there.' });
-  for (const p of said) {
-    const typed = clip(p?.place, 120);
-    if (!typed) continue;
-    const at = await placeFor(env, typed);
+  /* The AI has written "across Pakistan" and left this empty. The country its own pages name most is only a suggestion to correct. */
+  const named = said.length ? '' : countryNamed(found.text ?? '');
+  if (named) said.push({ place: named, why: `Your website names ${named}.` });
+  const looked = await Promise.all(said.map(async p => { const typed = clip(p?.place, 120); return { p, typed, at: typed ? await placeFor(env, typed) : null }; }));
+  for (const { p, typed, at } of looked) {
+    if (!at) continue;
     if (at.code === 'ok') places.push({ name: at.name, cc: at.cc, wider: at.wider, why: clip(p.why, 200) }); else lost.push(typed);
   }
   const about = {

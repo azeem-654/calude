@@ -184,6 +184,22 @@ export function placeLabel(name: string): string {
   return parts.filter((p, i) => i === 0 || i === parts.length - 1 || /\p{Script=Latin}/u.test(p)).join(', ');
 }
 
+const SHORT: [RegExp, string][] = [[/\bU\.?K\.?(?![A-Za-z])/g, 'United Kingdom'], [/\bU\.?S\.?A\.?(?![A-Za-z])/g, 'United States'], [/\bU\.?A\.?E\.?(?![A-Za-z])/g, 'United Arab Emirates']];
+/** The country a text names most often, or ''. */
+export function countryNamed(text: string): string {
+  const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  const count = new Map<string, number>();
+  const add = (n: string, k: number) => { if (k) count.set(n, (count.get(n) ?? 0) + k); };
+  for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) {
+    const cc = String.fromCharCode(a, b);
+    const n = /^(EU|EZ|UN|XA|XB|ZZ)$/.test(cc) ? undefined : names.of(cc);
+    /* Old codes give today's name a second time. */
+    if (n && !count.has(n) && text.includes(n)) add(n, text.split(n).length - 1);
+  }
+  for (const [re, n] of SHORT) add(n, text.match(re)?.length ?? 0);
+  return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
+}
+
 /** Is this one of the businesses never to write to? By name, or by an address somebody typed. */
 export function isRival(p: { name: string; email: string; website: string }, rivals: string[], own: { name: string; site: string }): boolean {
   const keys = new Set(companyKeys(p));

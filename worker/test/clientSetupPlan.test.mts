@@ -1,5 +1,5 @@
 /** The set-up's own rules, without a database (`npm run test:setupplan`). */
-import { apartPlaces, bestGroup, business, cleanAnswers, companyKeys, coveredBy, groupsKey, isRival, lookAgain, lookKey, newLook, ownSite, pagesToRead, placeLabel, rankGroups, searchesFor, type Found, type Group, type Lead } from '../src/lib/clientSetupPlan';
+import { apartPlaces, bestGroup, business, cleanAnswers, companyKeys, countryNamed, coveredBy, groupsKey, isRival, lookAgain, lookKey, newLook, ownSite, pagesToRead, placeLabel, rankGroups, searchesFor, type Found, type Group, type Lead } from '../src/lib/clientSetupPlan';
 
 let bad = 0; let good = 0;
 const ok = (n: string, c: boolean, d: unknown = '') => { if (c) good++; else bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${c ? '' : ` — ${JSON.stringify(d)}`}`); };
@@ -40,6 +40,8 @@ ok('a town inside a chosen country is not a second place', apartPlaces([at('Laho
 ok('…and typing it says which one covers it', coveredBy([at('Texas, United States')], 'Dallas, Texas, United States') === 'Texas, United States' && coveredBy([at('Dallas, Texas, United States')], 'Texas, United States') === '');
 ok('a province written only in its own script is not read out; a town is', placeLabel('Lahore, پنجاب, Pakistan') === 'Lahore, Pakistan' && placeLabel('Leeds, England, United Kingdom') === 'Leeds, England, United Kingdom' && placeLabel('東京, Japan') === '東京, Japan');
 ok('a page on a directory is not their website', ownSite('https://www.phonebook.com.pk/x') === '' && ownSite('https://yellowstone.com') === 'https://yellowstone.com');
+
+ok('the country a website names most', countryNamed('Steel structures across Pakistan. Offices in Lahore, Pakistan. We once built in Oman.') === 'Pakistan' && countryNamed('Covering the UK and Ireland, from our UK depot') === 'United Kingdom' && countryNamed('We sell gloves. Call us.') === '');
 
 console.log(`\n${good} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);

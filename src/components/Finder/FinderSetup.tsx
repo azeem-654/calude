@@ -379,7 +379,7 @@ function Where({ v, answers, edit, error, busy, go, refuse, setError }: CardProp
   return (
     <section className="fd-ask">
       <h1 tabIndex={-1}>Where are your customers?</h1>
-      <p className="fd-lead">{b.places.length ? 'We only look in these places. Add as many as you serve.' : 'Your website does not say where you work, so tell us. We only look in the places you add.'}</p>
+      <p className="fd-lead">{b.places.length ? 'We only look in these places. Add as many as you serve.' : 'We could not tell where you work, so tell us. We only look in the places you add.'}</p>
       <ul className="fd-rows">
         {b.places.map(p => (
           <li key={p.name}><div><b>{placeLabel(p.name)}</b>{p.why && <small>{p.why}</small>}</div>
