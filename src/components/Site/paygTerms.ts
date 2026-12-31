@@ -14,6 +14,9 @@ const n = (v: number) => v.toLocaleString('en-US');
 export const releasedLines = (lines: string[]) => (featureReleased('video-studio') ? lines : lines.filter(l => !/AI Shorts?\b/.test(l)))
   .map(l => (/AI-written emails? a month/.test(l) ? `${l}, then ${creditMoney(CREDIT.email)} each if you add credit` : l));
 
+/** Custom's offer, the same way. */
+export const releasedOffer = (lines: string[]) => (featureReleased('video-studio') ? lines : lines.map(l => l.replace(/, Shorts\b/, '')));
+
 const SOON: MeterId[] = [...(featureReleased('phone-calls') ? [] : ['voice_minutes' as const]), ...(featureReleased('protron-chrome') ? [] : ['agent_steps' as const])];
 
 /** The comparison with pay as you go as its first column. */

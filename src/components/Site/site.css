@@ -1022,7 +1022,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
   line-height: 1;
 }
 .dc-plan-price span { font-size: 21px; margin-top: 6px; color: var(--lime); }
-.dc-plan-price small { font-size: 13px; font-weight: 600; color: var(--muted); align-self: flex-end; margin-bottom: 5px; }
+.dc-plan-price small { letter-spacing: normal; font-size: 13px; font-weight: 600; color: var(--muted); align-self: flex-end; margin-bottom: 5px; }
 
 .dc-plan-sub {
   margin-top: 11px;
@@ -1172,7 +1172,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
   .dc-wall-card h4 { justify-content: center; }
   .dc-tile p { margin-left: auto; margin-right: auto; }
   .dc-wall-card li,
-  .dc-plan li { justify-content: center; text-align: left; }
+  .dc-plan li { justify-content: flex-start; text-align: left; } /* ticks in one column: centred, each short line started somewhere else */
   .dc-plan-price { justify-content: center; }
   .dc-foot-base { justify-content: center; text-align: center; }
 }
@@ -2751,7 +2751,8 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 .dc-plan-terms { margin-top: 2px; opacity: .85; }
 .dc-plans-4 .dc-plan { padding: 26px 20px; }
 .dc-plans-4 .dc-plan-price { font-size: 42px; }
-.dc-plan-tag { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); min-height: 3em; }
+.dc .dc-plan-tag { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); min-height: 3em; }
+@media (min-width: 1181px) { .dc .dc-plans-4:not(.dc-plans-3) .dc-plan-tag { min-height: 4.5em; } }
 .dc-billing-toggle {
   display: flex; width: fit-content; max-width: 100%; margin: 0 auto 30px; padding: 4px; gap: 4px;
   border-radius: 999px; border: 1px solid var(--edge); background: var(--glass);
@@ -2864,7 +2865,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 .pcp { min-height: 100vh; }
 .pcp-main { max-width: 1240px; margin: 0 auto; padding: 110px clamp(16px, 4vw, 44px) 80px; position: relative; }
 .pcp-head { margin-bottom: 18px; }
-.dc .pcp-service { max-width: 860px; margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(200, 242, 77, 0.32); background: rgba(200, 242, 77, 0.06); font-size: 14px; line-height: 1.6; color: var(--muted); }
+.dc .pcp-service { max-width: 860px; margin: 0 auto 18px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(200, 242, 77, 0.32); background: rgba(200, 242, 77, 0.06); font-size: 14px; line-height: 1.6; color: var(--muted); }
 .dc .pcp-service b { color: var(--text); }
 .dc .pcp-service a { color: var(--lime); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
 .pcp-head .tc-h1 em { font-style: normal; color: var(--lime); }
@@ -2872,7 +2873,8 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 .pcp-sec { scroll-margin-top: 80px; margin-top: clamp(40px, 6vw, 72px); }
 .pcp-h2 { font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; letter-spacing: -0.03em; margin: 0; text-align: center; }
 .pcp-h3 { font-size: 16px; font-weight: 800; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
-.pcp-lead { max-width: 700px; margin: 10px auto 24px; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.65; }
+/* `.dc` in front: the reset `.dc p, .dc ul { margin: 0 }` outranks a lone class, and these sat off-centre or against the table. */
+.dc .pcp-lead { max-width: 700px; margin: 10px auto 24px; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.65; }
 .pcp-inline-btn { margin-top: 14px; }
 
 /* The comparison: one table, its header kept under the nav while it scrolls. */
@@ -2888,7 +2890,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 .pc-compare td { color: var(--text); font-weight: 600; }
 .pc-group th { text-align: left; padding-top: 22px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lime); }
 .pc-switch { display: none; }
-.pc-notes { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.dc .pc-notes { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 
 /* A phone cannot read five columns: one plan at a time, chosen above. */
 @media (max-width: 760px) {
@@ -2909,7 +2911,7 @@ html.dc-root { scroll-padding-top: var(--dc-nav-h); }
 .pcp-faq { max-width: 820px; margin: 18px auto 0; display: grid; gap: 10px; }
 .pcp-faq details { border: 1px solid var(--edge); border-radius: 16px; background: var(--glass); padding: 14px 18px; }
 .pcp-faq summary { cursor: pointer; font-weight: 700; font-size: 15px; }
-.pcp-faq p { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.dc .pcp-faq p { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
 
 .pcp-form { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
 .pcp-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }

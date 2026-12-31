@@ -68,6 +68,7 @@ export default function CreditAdmin() {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <input data-field="credit.email" aria-label="Customer email" placeholder="customer@example.com" value={email} onChange={e => setEmail(e.target.value)} style={{ ...BOX, flex: '1 1 220px' }} />
+          <span aria-hidden="true" style={{ fontSize: 13, color: MUTED }}>$</span>
           <input data-field="credit.gift" aria-label="US dollars of credit" inputMode="numeric" value={dollars} onChange={e => setDollars(e.target.value)} style={{ ...BOX, width: 70 }} />
           <button type="button" style={BUTTON} disabled={!email.trim() || !!busy} onClick={() => void give()}>{busy === 'give' ? 'Giving…' : 'Give credit'}</button>
         </div>

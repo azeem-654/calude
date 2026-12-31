@@ -21,7 +21,7 @@ import { BILLING_TERMS, hasYearly } from './pricingTerms';
 import './site.css';
 import { featureReady } from '../../services/features';
 import { PaygCard } from './PaygPricing';
-import { PAYG_ON, paygComparison, paygNote, releasedLines } from './paygTerms';
+import { PAYG_ON, paygComparison, paygNote, releasedLines, releasedOffer } from './paygTerms';
 import {
   CARD_PLANS, COMPARE_NOTES, CUSTOM_OFFER, DEFAULT_TABLE, annualSaving, comparison, dollars, featureLines, fetchPlans,
   type Cell, type PlanDef, type PlanTable,
@@ -88,7 +88,7 @@ export function PlanCards({ table, yearly: askedYearly = false, customHref, onCu
             <p className="dc-plan-tag">
               {!custom && yearly ? `Saves $${dollars(annualSaving(p))} a year · ` : ''}{p.tagline}
             </p>
-            <ul>{(custom ? CUSTOM_OFFER : PAYG_ON ? releasedLines(featureLines(p)) : featureLines(p)).map(f => <li key={f}><Check size={12} /> {f}</li>)}</ul>
+            <ul>{(custom ? (PAYG_ON ? releasedOffer(CUSTOM_OFFER) : CUSTOM_OFFER) : PAYG_ON ? releasedLines(featureLines(p)) : featureLines(p)).map(f => <li key={f}><Check size={12} /> {f}</li>)}</ul>
 
             <button type="button" className="dc-plan-more" aria-expanded={shown} aria-controls={`pd-${p.id}`}
               onClick={() => setOpen(shown ? '' : p.id)}>

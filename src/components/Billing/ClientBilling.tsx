@@ -220,7 +220,7 @@ export default function ClientBilling() {
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(195px, 100%), 1fr))' }}>
             {credit?.canStart && <PaygPlanCard onStarted={creditChanged} />}
             {SOLD_PLANS(table.plans).map(p => (
-              <div key={p.id} data-plan={p.id} style={{ background: '#fff', border: p.featured ? `2px solid ${INK}` : '1px solid #e3e6ea', borderRadius: 16, padding: 18, display: 'grid', gap: 10, alignContent: 'start' }}>
+              <div key={p.id} data-plan={p.id} style={{ background: '#fff', border: p.featured && !credit?.canStart ? `2px solid ${INK}` : '1px solid #e3e6ea', borderRadius: 16, padding: 18, display: 'grid', gap: 10, alignContent: 'start' }}>
                 <div style={{ fontWeight: 800, color: INK }}>{p.name}</div>
                 <div style={{ fontSize: 26, fontWeight: 800, color: INK }}>
                   ${dollars(yearly ? p.annualCents : p.monthlyCents)}<small style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>/{yearly ? 'year' : 'month'}</small>
@@ -234,7 +234,7 @@ export default function ClientBilling() {
                 </ul>
                 <button type="button" disabled={!!busy || payments === false} onClick={() => void subscribe(p.id, p.name)}
                   style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4, padding: '11px 14px', borderRadius: 12, fontSize: 14, fontWeight: 700,
-                    border: `1px solid ${INK}`, background: p.featured ? INK : '#fff', color: p.featured ? '#c8f24d' : INK,
+                    border: `1px solid ${INK}`, background: p.featured && !credit?.canStart ? INK : '#fff', color: p.featured && !credit?.canStart ? '#c8f24d' : INK,
                     cursor: busy || payments === false ? 'default' : 'pointer', opacity: payments === false ? 0.45 : 1 }}>
                   {busy === p.id ? <Loader size={15} className="spin" /> : <>Choose {p.name}</>}
                 </button>

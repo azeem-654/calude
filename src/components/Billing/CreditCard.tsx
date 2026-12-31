@@ -8,7 +8,7 @@
  * incubator as `payg`: while that is off this is never drawn.
  */
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Coins, Loader } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Coins, Loader } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CREDIT, FREE_START, creditMoney, meterOf } from '../../services/allowances';
 import { canBuyPlans } from '../../services/nativeApp';
@@ -41,7 +41,7 @@ function line(h: HistoryRow): string {
   if (h.kind === 'purchase') return 'Credit added';
   if (h.kind === 'reversal') return 'Payment refunded';
   const [one, many] = WHAT[h.what] ?? (() => { const m = meterOf(h.what); return m ? [m.one, `${m.one}s`] : ['item', 'items']; })();
-  if (h.kind === 'back') return `Given back: ${h.n} ${h.n === 1 ? one : many} that did not go`;
+  if (h.kind === 'back') return `Given back: ${h.n} ${h.what === 'email' ? `AI email${h.n === 1 ? '' : 's'} not delivered` : `${h.n === 1 ? one : many} not made`}`;
   /* An extra-emails row is one campaign, not one email. */
   return h.what === 'ai_emails' ? 'Extra AI emails' : `${h.n.toLocaleString('en-US')} ${h.n === 1 ? one : many}`;
 }
@@ -114,7 +114,7 @@ export default function CreditCard({ credit, onChange }: { credit: CreditStatus;
       <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', margin: '16px 0 0' }}>
         <div data-credit-balance>
           <div style={{ fontSize: 12.5, color: MUTED }}>You have</div>
-          <div style={{ fontSize: 30, fontWeight: 800, color: w.balance <= 0 ? '#b91c1c' : INK, fontVariantNumeric: 'tabular-nums' }}>{creditMoney(w.balance)}</div>
+          <div style={{ fontSize: 30, fontWeight: 800, color: w.balance <= 0 && w.state !== 'none' ? '#b91c1c' : INK, fontVariantNumeric: 'tabular-nums' }}>{creditMoney(w.balance)}</div>
           <div style={{ fontSize: 12.5, color: MUTED }}>about {emails.toLocaleString('en-US')} AI email{emails === 1 ? '' : 's'}</div>
         </div>
         <div>
@@ -178,7 +178,7 @@ export default function CreditCard({ credit, onChange }: { credit: CreditStatus;
 
       {credit.history.length > 0 && (
         <details style={{ marginTop: 18 }} data-credit-history>
-          <summary style={{ cursor: 'pointer', fontWeight: 700, color: INK, fontSize: 13.5, minHeight: 32 }}>The last 30 days</summary>
+          <summary style={{ cursor: 'pointer', fontWeight: 700, color: INK, fontSize: 13.5, minHeight: 32, display: 'flex', alignItems: 'center', gap: 6 }}>The last 30 days <ChevronDown size={15} aria-hidden="true" /></summary>
           <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 6, fontSize: 13, color: '#3f4247' }}>
             {credit.history.map(h => (
               <li key={`${h.day}${h.kind}${h.what}`} style={{ display: 'flex', gap: 10, justifyContent: 'space-between', borderTop: `1px solid ${LINE}`, paddingTop: 6 }}>

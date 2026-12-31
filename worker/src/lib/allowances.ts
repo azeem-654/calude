@@ -461,7 +461,8 @@ export function plansOnSale(plans: PlanDef[], payg: boolean): PlanDef[] {
   if (!payg) return plans.filter(p => p.kind !== 'usage');
   return plans.map(p => p.id === 'growth' ? { ...p, name: 'Agency', tagline: 'An agency with up to five clients: your brand, your price, every client in a workspace of their own.' }
     : p.id === 'scale' ? { ...p, name: 'Agency Plus', tagline: 'A bigger agency: up to 40 clients, and six times the emails and AI.' }
-      : p);
+      : p.id === 'custom' ? { ...p, tagline: 'More than Agency Plus, or something it does not do. Agreed with you.' }
+        : p);
 }
 
 /** The deal plan a number of stacked AppSumo codes reaches: 1 → tier 1 … 3 or more → tier 3. */
