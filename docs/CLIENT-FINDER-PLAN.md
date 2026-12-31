@@ -78,8 +78,9 @@ What was weak:
   rental manager and an IoT engineer.
 
 The example project (95648) was left safe: budget $0, automatic management off,
-list not approved, 0 sent, $0 spent. **Setting a budget again restarts its
-campaigns.** The steel structures project was not changed.
+0 sent, $0 spent. One campaign's targeting was edited as a test, and a trial
+"dental clinics" campaign was made, searched and archived. **Setting a budget again
+can start its campaigns.** The steel structures project was not changed.
 
 ### The screens
 
@@ -97,6 +98,135 @@ campaigns.** The steel structures project was not changed.
 | Channels, LinkedIn sequence | Email on, LinkedIn optional |
 | Own domains and mailboxes | Its own network, or your brand: $29 a month for a domain and 5 mailboxes, first emails about 8 days later |
 | Suppress list, Integrations, Plans, Refer | CSV do-not-contact; Zapier, HubSpot, GoHighLevel, Make, n8n, Slack |
+
+### Every tab in the left menu, and what we build for it
+
+Opened one by one on 31 December 2026. "Step" is the step in section 7.
+
+| Tab | What it does at Explee | Ours | Step |
+|---|---|---|---|
+| Dashboard | Figures, daily budget, campaign table, holiday notices, last replies | The same, plus a total cap and bounces shown openly | 1, 3 |
+| New campaign | **Auto-create**: a name and a place, the rest is filled in about 5 seconds. **Import leads**: CSV up to 30,000 rows | Both. A town in the name sets the place, and we ask before going wider | 3 |
+| Campaign | Offer, customer problem, places, booking link, example clients, "must be" and "must not be" rules, keywords, job titles. Each edit saves itself | The same fields | 3 |
+| Campaign chat | "Leave out franchises, only US and UK" changed the places, added a "must not be" rule and removed three example clients in about 50 seconds, then asked whether to do the same in the other five campaigns | The same, and it lists what it changed with an Undo | 3 |
+| Progress | Found, can be emailed, no usable address, still checking, results per email | The same | 3 |
+| Inbox | Email, LinkedIn or all; "needs reply"; reply box with file and booking link | The same, with phone calls in the same thread | 5 |
+| Sent | Every message with its lead, status and CSV export. The address stays hidden until they reply | The same, and the customer sees the address | 4 |
+| Approvals | Waiting and approved lists | Nothing ever approves itself | 3 |
+| Project docs | Company profile, up to 20 reply facts, documents and files (25 MB each), "Update from website" | The same; each fact shows the page it came from | 2, 5 |
+| Channels | Email on or off, LinkedIn on or off, for the project and for each campaign | Email, phone, assisted LinkedIn | 4, 8 |
+| Email sequence | First email; follow-ups (1 every 3 days, up to 3 on the paid plan); up to 4 versions with a share each; AI writes from instructions, or "my copy" with fill-in words; sender name; 30 languages; preview for a real lead | The same. When an instruction and a setting disagree, say so | 4 |
+| LinkedIn sequence | Connection note (300 characters), message once accepted, follow-up after 4 working days | The same three texts, written for the person to send | 8 |
+| Auto-replies | Instructions; own booking page or link; delay from 0 to 24 hours; copies to a colleague; a nudge to a quiet hot lead after 2 working days | The same; sending by itself is off until switched on | 5 |
+| Sending schedule | Days and hours per country in the reader's own time; public holidays: all, main ones, or off | The same | 4 |
+| Targeting | Places and company size for the whole project. Changing them drops everyone not yet written to and searches again | The same, and it says how many people will be dropped first | 3 |
+| Integrations | Claude and ChatGPT, Zapier, HubSpot, GoHighLevel, Make, n8n, Slack, CSV, API key, signed webhooks | Webhooks, Sheets and CSV first (we have them) | 8 |
+| Suppress list | People, companies, whole country endings such as .de | The same | 4 |
+| Own domains and mailboxes | Section "The sending network" below | The same, later | 4 |
+| Refer and earn | Referral link | Our affiliate programme exists | 7 |
+
+Its public home page box leads straight into the same cards; there is no separate
+demo.
+
+### Behind the scenes
+
+**Known** means Explee publishes it or it was seen in the account. The rest is
+marked as our reading.
+
+*The search agent.* Four stages: research the company, find competitors, find
+companies and people, outreach. For the third, each campaign gets its own small
+workspace where an AI agent runs searches on two large tables (people joined to
+their company; business types) and short programs on the results. Watched twice, it
+works like this:
+
+1. Write the quality rules first, from the "must be" and "must not be" boxes.
+2. Try a small sample. Notice traps: one dental chain filled the first 60 rows.
+3. Add a size limit and a limit per company; remove chains and odd job titles.
+4. Have a second AI mark 1,500 rows for fit, read the rejected ones, and reword the
+   question when good companies were rejected by mistake.
+5. Read a random sample, save the whole list, and load the best 11,000 first.
+   The rest is a reserve for when those run out.
+
+*Finding the address.* Its own lookup first, then paid finders one after another
+until one answers, then a check that the address exists. Its supplier list names
+FullEnrich, Findymail, Icypeas, LeadMagic, Wiza, Enrow and others as finders and
+checkers, with ZeroBounce, MillionVerifier and No2Bounce among the checkers. The
+address is checked again when it is time to send.
+
+*States of a campaign.* Finding, review, sending, listening (all sent, waiting for
+replies), stopped, with a reason: stopped by the customer, budget used, people used
+up, payment problem. Changing who it looks for drops everyone not yet written to
+and searches again about 5 minutes after the last change.
+
+*Rules around sending.* The do-not-contact list is read again just before each
+email. Replies go only to people who wrote back, at most 3 for each message
+received. Texts written by the customer are checked before they are saved.
+
+*One danger to avoid.* Its API guide says that starting a campaign that was stopped
+during review **sends without any further approval**. With a $0 budget its own page
+said "It starts sending once the budget is above $0", while Approvals said
+"nothing to approve". Ours: a budget, a resume or a restart is never an approval.
+
+*Suppliers it names* ([list](https://explee.com/legal/subprocessors)): AI from
+OpenAI, Anthropic and OpenRouter, plus rented graphics cards (Vast.ai); servers at
+OVH, Hetzner, DigitalOcean and others; Cloudflare; Serpent for web search; Resend
+for its own account emails.
+
+### The sending network
+
+This is what "no mailbox needed" means. **There are no human sales staff.** Explee
+rents a very large number of ready-made mailboxes and sends a few emails from each.
+
+- It names ten or so mailbox suppliers: Zapmail, Mailreef, Winnr, InboxKit, IceMail,
+  Aerosend, Mission Inbox, LiteMail, Sky Senders, plus Google and Microsoft hosting,
+  and Instantly for warm-up.
+- A shared mailbox is picked for each person at the moment of sending. If the
+  customer has their own mailboxes, those go first.
+- A mailbox moves through: setting up, warming, ramping up, sending, resting,
+  retired. **Resting** means its domain landed in spam, so it stops and comes back
+  later.
+- With your own brand: at least 2 domains, 5 mailboxes each, $29 a month per
+  domain, .com only, in your name. 7 days of warm-up, then 14 days growing from 10 a
+  day to 25 a day per mailbox. It never sends from the customer's main domain, so
+  the main one cannot be harmed.
+
+Ours, in the same order: rent mailboxes from one or two suppliers through a common
+interface, so a supplier can be replaced; keep each mailbox's state, daily limit,
+bounces and spam results; pick one at send time; rest or retire bad ones by itself.
+Search summaries put the price at **about $3 a mailbox a month**, so 40 mailboxes
+(1,000 emails a day) is about $120 plus domains. Get the price, the API and written
+permission for cold email from the supplier before buying.
+Protected Central's own mail stays on Cloudflare and never sends cold email.
+
+### LinkedIn
+
+**How Explee does it: from its servers, not from the customer's computer.** The
+customer types their LinkedIn password into Explee, or pastes the sign-in cookie. A
+French company, Unipile, then uses the account through an internet address in the
+same country. The browser can be closed. Unipile itself says it works by
+"reverse engineering" LinkedIn.
+
+**A tool that moves the mouse like a person is not allowed either.** LinkedIn's rule
+([help page](https://www.linkedin.com/help/linkedin/answer/a1341387)) covers bots,
+browser extensions and AI agents that automate activity, *including* tools that act
+through the person's own browser. The penalty is a restricted account. So nobody can
+promise that copying human movement is safe, and we will not build something whose
+purpose is to avoid being noticed.
+
+**What we build: assisted LinkedIn. We prepare, the person presses.**
+
+- A short daily list: who to connect with, who accepted, who to follow up.
+- For each one: the profile link, the note and the message already written, with
+  **Copy and open LinkedIn**. The customer pastes and presses Send themselves, then
+  marks it done; the next step appears when it is due.
+- A low daily limit set by us, so nobody overdoes it.
+- **No LinkedIn password, no cookie, no extension touching linkedin.com.** Protron
+  for Chrome must refuse to press or read there for this feature.
+- If LinkedIn gives us official access as a partner one day, the same screens can
+  use it.
+
+It is slower than automation: roughly a few minutes a day for 20 people. In return
+the customer's account is not put at risk by our software.
 
 ### Price
 
@@ -118,7 +248,15 @@ at $229 a month.
 - Results vary. Its own median is $9 per hot lead. One reviewer sent about 660
   emails for 1 hot lead; another account is reported at 7,834 emails for 12.
 - Trustpilot complaints: charged more than expected, hard to stop, "hot leads"
-  that were not. The budget is a daily cap, not a total one.
+  that were not. The budget is a daily cap. A monthly cap exists in its API, but
+  only from $500, so it does not protect a small customer.
+- **It can ignore the place you asked for.** A trial campaign named "Independent
+  dental clinics in Austin, Texas" kept all 27 countries, then searched the whole
+  United States because Austin had "only 1,400 people". Of 98,940 people found,
+  531 were in the Austin area. It said so only in the middle of the chat.
+- **A written instruction can lose to a setting.** Told "write in English", the
+  preview still came out in Portuguese, because the language box said "lead's
+  language". No warning.
 - Emails leave under made-up sender names, not the customer's.
 
 ## 2. What may and may not be copied
@@ -139,6 +277,8 @@ at $229 a month.
 |---|---|---|
 | [Splee](https://github.com/Iweisc/splee), modelled on Explee | AGPL-3.0 | **Ideas only.** Using its code would oblige us to publish ours |
 | [AgentSDR](https://github.com/Kandid-ai/AgentSDR) | MIT | May be reused with its notice; useful for reply sorting |
+| [autogtm by emergentai](https://github.com/emergentai/autogtm) | MIT | The nearest to our flow: research, buyers, emails, approval, replies. Very new (December 2026) |
+| [autogtm by cmn-labs](https://github.com/cmn-labs/autogtm) | Own licence, not read | Ideas only. One article calls it Explee's code; it is another company's |
 | [Open Cold Email](https://github.com/darkzOGx/open-cold-email) | MIT | May be reused with its notice; useful for warm-up |
 
 Explee's own code is not public. None of the code above has been run or audited.
@@ -152,7 +292,7 @@ Explee's own code is not public. None of the code above has been run or audited.
 | Find businesses | Our index: 74.8M businesses, 32.1M with an email | Search from many angles and score each one |
 | Find the person | Published names through Hunter (owner's key), company-register directors | **Big gap:** no database of people |
 | Write the email | Yes, with a researched line | Preview for a real lead before sign-up |
-| Send | Customer's mailbox, or a domain we host | **Biggest gap:** no warmed-up network |
+| Send | Customer's mailbox, or a domain we host | **Biggest gap:** no network of rented, warmed-up mailboxes, so customers must bring their own |
 | Send times | Schedules | Recipient's own hours, weekends, holidays |
 | Replies | Reads the inbox, drafts answers | Hot-lead sorting, reply facts, delay timer |
 | Booking | Booking page and calendar | Connect it to replies |
@@ -189,6 +329,9 @@ Where we aim to be better:
 4. A strict meaning of "hot lead", correctable with one press.
 5. How many people can **really** be emailed, shown before approval.
 6. A phone call to a hot lead who asks for one, under the existing consent rules.
+7. **The place asked for is kept.** If a town has too few people, the customer is
+   told the number and chooses: stay, or go wider.
+8. LinkedIn without handing over a password.
 
 ## 5a. Our onboarding
 
@@ -258,18 +401,24 @@ moves only on the owner's word.
 1. **New shell.** The switch, the left menu, the new home box and an empty dashboard.
 2. **The onboarding** (section 5a, screens 1 to 6 and the saved progress). Nothing
    is sent. Screens 7 to 10 come with steps 3 and 4, when what they set up exists.
-3. **Campaigns.** Dashboard table, campaign page with chat, lead list, approvals.
+3. **Campaigns.** Dashboard table, new campaign (auto-create and CSV), campaign page
+   with chat and Undo, targeting, lead list with a reserve, progress, approvals. The
+   search agent works in the five moves under "Behind the scenes".
    A campaign is one record on top of today's prospects and sequences, not a
    second copy of them.
-4. **Sending.** Mailbox rotation, warm-up on the server, recipient's hours and
-   holidays, daily and total caps, own domains.
-5. **Replies.** Hot-lead inbox, reply facts, drafted answers, booking link.
+4. **Sending.** First our own network of rented mailboxes, so a customer connects
+   nothing; then their own mailbox or own domains as a choice. Mailbox states,
+   rotation, warm-up on the server, address finding and checking, versions,
+   follow-ups, languages, recipient's hours and holidays, daily and total caps,
+   suppress list, Sent page.
+5. **Replies.** Hot-lead inbox, reply facts, drafted answers, delay, nudge, copies to
+   a colleague, booking link.
 6. **Automatic management.** Moves budget to what works, pauses what does not.
 7. **Billing and launch.** Credit on live, public home page and pricing, lawyer's
    answers in, one real campaign for one of the owner's businesses from start to
    finish. Then promote.
-8. **Later.** Integrations, connecting Claude and ChatGPT, LinkedIn. LinkedIn
-   restricts automated activity, so an account can be limited: decide separately.
+8. **Later.** Assisted LinkedIn (see "LinkedIn" in section 1), more integrations,
+   connecting Claude and ChatGPT.
 
 Tests for each step: tenant isolation (`test:security`), money (`test:credit`),
 no send without approval, no send past a cap, suppression, and both screen widths.
@@ -279,8 +428,9 @@ no send without approval, no send past a cap, suppression, and both screen width
 
 1. **Mailboxes.** Cold email needs many warmed addresses. New domains need weeks of
    warm-up. As a guide, 1,000 emails a day at 25 per mailbox is 40 mailboxes;
-   at Explee's own $29 for 5, about $232 a month. The provider must allow cold
-   email in its terms.
+   at Explee's own $29 for 5, about $232 a month; rented directly, perhaps $120
+   plus domains. The provider must allow cold email in its terms. **Needed before
+   step 4, and because of the warm-up it is worth choosing during step 2.**
 2. **A paid AI key.** The free Google allowance cannot write thousands of emails a day.
 3. **Automatic sending.** Recommended: the customer approves each campaign's first
    list; automatic approval and replies are off until they switch them on. This
@@ -296,15 +446,25 @@ no send without approval, no send past a cap, suppression, and both screen width
 
 - Explee's sign-up for a brand-new customer (making the account, saving a card):
   the new project was made inside an account that already pays.
-- The LinkedIn card, "I don't have a website", and what happens after approval.
+- "I don't have a website", and what happens after approval.
+- LinkedIn in use: no account was connected, and it was left switched off.
+- The rest of the own-domains order (only the first of 5 screens was opened).
+- Mailbox suppliers' terms, APIs and exact prices, and Google's and Microsoft's
+  current rules for cold email: read them before step 4.
+- "11× higher reply rate" on LinkedIn is Explee's own claim, with no source.
 - Its inbox with real replies: the account had none yet.
-- Its prompts, models and servers are not published.
+- Its prompts and exact models are not published; its suppliers are.
 
 ## Sources
 
 [Explee](https://explee.com/), [API guide](https://api.explee.com/public/api/llms.txt),
-[terms](https://explee.com/terms-of-use), [costs](https://explee.com/agents/cost),
+[suppliers](https://explee.com/legal/subprocessors), [terms](https://explee.com/terms-of-use), [costs](https://explee.com/agents/cost),
 [data](https://explee.com/agents/data), [Theo Reviews](https://theoreviews.com/reviews/autogtm-explee/),
 [Kompanion](https://kompanion.online/en/explee-review/) and
 [Trustpilot](https://www.trustpilot.com/review/explee.com) (both from search summaries, not opened),
-[Teamscope](https://teamscope.io/blog/explee-review-alternatives) (a competitor).
+[Teamscope](https://teamscope.io/blog/explee-review-alternatives) (a competitor),
+[Unipile limits](https://developer.unipile.com/docs/provider-limits-and-restrictions),
+[LinkedIn on automation](https://www.linkedin.com/help/linkedin/answer/a1341387),
+[The Agent Times](https://theagenttimes.com/articles/explee-ships-autogtm-an-open-source-agent-stack-for-autonomo-6377335c),
+mailbox prices from search summaries ([Zapmail](https://www.saleshandy.com/blog/zapmail-pricing/),
+[InboxKit](https://prospeo.io/s/inboxkit-pricing-reviews-pros-and-cons)).
