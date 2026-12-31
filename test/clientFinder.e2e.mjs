@@ -72,6 +72,7 @@ await add('crm_bookings', { id: 'bk-j', account_id: A, manage_key: 'k2', slot_da
 await prospect('grant', 'Grant & Sons Lettings', { person_name: 'Peter Grant' }); await mail('grant', 28);
 await add('crm_reply_drafts', { id: 'rd-1', account_id: A, mailbox_id: 'm', uid: '1', to_email: 'grant@p.test', in_subject: 'Re: Roof checks', in_body: 'Do you cover Fort Worth?', subject: 'Re', body: 'Yes', status: 'waiting', created_at: ago(3) });
 await prospect('elm', 'Elm Street Rentals', { person_name: 'Rachel Kim' }); await mail('elm', 26, { status: 'failed' });
+await add('crm_notices', { id: 'nt-1', to_email: 'roof@finder.test', title: 'Mina: good morning', body: 'Nothing was finished yesterday.', link: 'https://app.test/office?talk=1', link_label: 'Talk to Mina', emailed: 'skipped', created_at: ago(1) });
 
 const pw = createRequire(path.join(process.env.PC_PW ?? '/opt/node22/lib/node_modules', 'x.js'))('playwright');
 const br = await pw.chromium.launch(process.env.PC_CHROME ? { executablePath: process.env.PC_CHROME } : {});
@@ -129,6 +130,7 @@ const customer = async w => {
   ok(`${w}: what stops emails going out is said`, /Before emails can go out/.test(say) && /mailbox/i.test(say), say.slice(-900));
   ok(`${w}: the dashboard fits`, (await over()) <= 0, await over()); await pic('dash');
   ok(`${w}: the old bar, rail and floating Protron are gone`, !(await p.locator('.app-header, .icon-rail, .pt-launch').count()));
+  ok(`${w}: no morning note from the hidden AI office`, !/good morning/.test(await p.locator('body').innerText()));
   if (w < 800) {
     await p.getByTestId('tab-menu').click();
     const m = await p.getByTestId('menu-sheet').innerText();
