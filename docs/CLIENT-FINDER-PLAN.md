@@ -229,8 +229,8 @@ Rules for building it:
   removed is shown.
 - "How did you hear about us?" goes on the sign-up page, not between a customer
   and their first result.
-- Reuse the wizard's website reading (`routes/intake.ts`) and its saved progress
-  where they fit; do not build a second reader.
+- Reuse the wizard's website reading (`routes/intake.ts`); do not build a second
+  reader. The wizard does not keep half-finished answers today, so that part is new.
 
 ## 6. Hiding the other features
 
