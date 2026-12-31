@@ -57,17 +57,20 @@ async function pageWithin(url: string, ms: number) {
 }
 
 /**
- * Somebody is watching, so each job names the quick kind of model it needs
+ * Somebody is watching, so each job names the kind of model it needs
  * (lib/aiTasks.ts). Left to the module's own task it was Pro, thinking at
  * length: 20 to 45 seconds an answer on testing, and 75 when the first ran out
- * of time (2026-12-31).
+ * of time. Measured there on 2026-12-31: Flash-Lite 3 seconds, Flash 21. So
+ * Lite does everything but the email, which is read as writing and is made
+ * while the ten are already on the screen; it gets the time Flash takes, since
+ * a limit just under that only throws the wait away.
  */
 async function ask<T>(env: Env, row: SetupRow, prompt: string, temperature: number, task: 'extract' | 'write'): Promise<T> {
   const no = await aiBudget(env, row.account_id, { job: row.id });
   if (no) throw new Said(no, true);
   const key = await loadAiKey(env, row.account_id);
   if (!key) { await aiRefund(env, row.account_id); throw new Said('Our AI is not available right now. This is on our side, and nothing you typed is lost.', true); }
-  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, task, fast: true, timeoutMs: 20_000 });
+  const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: row.account_id, task, fast: true, timeoutMs: task === 'write' ? 35_000 : 12_000 });
   const out = ai.ok ? extractJson<T>(ai.text) : null;
   if (!out) { await aiRefund(env, row.account_id); throw new Said(ai.ok ? 'The AI answered with something that could not be read.' : ai.error); }
   return out;
@@ -181,7 +184,7 @@ async function groups({ env, row, answers, found }: Work): Promise<Done> {
     'title: 2 to 4 words, plural. who: under 18 words, which of them exactly. why: under 25 words, why THEY buy, starting with "They": "They must service a steriliser every year." No made-up numbers.',
     'fit: 0 to 100, how likely they are to need it. Be honest: they should differ.',
     'trades: 1 to 3 plain names a public business directory files such businesses under, plural, no places and no adjectives: "property management companies", "hotels", "dentists". The commonest name first.',
-  ].filter(Boolean).join('\n'), 0.4, 'write');
+  ].filter(Boolean).join('\n'), 0.4, 'extract');
   const out: Group[] = (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 6).map((g, i) => {
     const x = (g ?? {}) as Record<string, unknown>;
     return { id: `g${row.run}-${i + 1}`, title: clip(x.title, 60), who: clip(x.who, 160), why: clip(x.why, 220), fit: Math.max(0, Math.min(100, Math.round(Number(x.fit) || 0))), trades: list(x.trades, 60, 3), count: null };
@@ -288,6 +291,8 @@ async function check({ env, row, answers, found }: Work): Promise<Done> {
       p.why = v?.why ?? '';
       if (look.list.length < LIST_SIZE) look.list.push(p); else look.pool.unshift(p);
     });
+    /* The ones we can say something about first. */
+    look.list.sort((x, y) => Number(!x.why) - Number(!y.why));
     look.removed.notfit = look.removed.notfit.slice(-20);
     look.rounds++;
   }
