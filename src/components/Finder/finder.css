@@ -340,6 +340,10 @@ html[data-theme="dark"] .fd-pill:not([data-tone]), html[data-theme="dark"] .fd-p
 .fd-leads li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--fd-line); }
 .fd-leads li:first-child { border-top: 0; padding-top: 0; }
 .fd-lead-who { display: grid; gap: 2px; font-size: 13.5px; line-height: 1.5; color: var(--fd-soft); overflow-wrap: anywhere; min-width: 0; }
+.fd-lead-person { color: var(--fd-ink); }
+.fd-lead-who .fd-lead-person b { font-size: 14px; }
+.fd-lead-own { font-size: 12.5px; }
+.fd-lead-own[data-own="1"] { color: var(--fd-accent); }
 .fd-lead-who b { font-size: 15.5px; font-weight: 600; color: var(--fd-ink); }
 .fd-lead-who p { color: var(--fd-ink); margin-top: 3px; }
 .fd-lead-who a { color: inherit; }

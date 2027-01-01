@@ -99,6 +99,8 @@ const robo = async () => {
   await sending(u, 'ok', { id, ids: [M1.hello.id] }); await turn();
   ok('a new mailbox writes to no customer, whatever was pressed', !post.some(m => /practice/.test(m.to)));
 
+  /* As if a supplier had given us them: its terms ask that the first email says so by name. */
+  await sql(`UPDATE crm_project_prospects SET note = json_set(COALESCE(NULLIF(note, ''), '{}'), '$.who', json('{"how":"supplier","own":true,"via":"Icypeas"}')) WHERE campaign_id = ?`, id);
   /* Grown up. */
   await grownUp();
   ok('now emails can go', (await sending(u, 'mails', { id, show: 'read' })).success && (await camp(u, 'get', { id })).road.state === 'open');
@@ -107,6 +109,7 @@ const robo = async () => {
   ok('only the one that was read goes, and once', out().length === 1 && out()[0].to === M1.hello.to_email, out().map(m => m.to));
   const first = out()[0], text = plain(first.raw);
   ok('from our mailbox in their name, with their address and a way to stop', /^"?Dana Hill"? <\w+@outreach-/.test(head(first.raw, 'From')) && /@outreach-/.test(first.from) && text.includes('4 Mill Lane') && /unsubscribe/i.test(head(first.raw, 'List-Unsubscribe') + text) && head(first.raw, 'Subject') === 'Your steriliser service', [head(first.raw, 'From'), text]);
+  ok('a supplier gave us their address: the first email says which', text.includes('Your work contact details came from Icypeas.'), text);
   const ed = await sending(u, 'edit', { id, mail: M1.later.id, subject: 'Mine now', body: 'Hi there,\n\nI wrote this one myself, every word of it.\n\nDana' });
   ok('one is changed by hand, and a gap is refused', ed.success && (await sending(u, 'edit', { id, mail: M1.holiday.id, subject: 'x y', body: 'Hi [first name], this is long enough.' })).field === 'mail.body' && !(await sending(u, 'edit', { id, mail: M1.hello.id, subject: 'Too late', body: 'This one has gone already.' })).success);
   await camp(u, 'save', { id, brief: { offer: 'A half-yearly steriliser service' } });
@@ -170,6 +173,7 @@ const robo = async () => {
   ok('a follow-up is written when it is due, and waits to be read', fw.status === 'read' && /Follow-up 1/.test(fw.body) && asked.some(a => a.includes('EMAIL 1:')), fw);
   await sending(u, 'ok', { id, ids: [fw.id] }); await turn(2);
   const fs1 = post.filter(m => m.to === w3);
+  ok('…which the follow-up does not repeat', plain(fs1[0].raw).includes('came from Icypeas') && !plain(fs1[1].raw).includes('Icypeas'));
   ok('it goes as an answer to the first, from the same mailbox', fs1.length === 2 && fs1[1].from === fs1[0].from && head(fs1[1].raw, 'In-Reply-To') === head(fs1[0].raw, 'Message-ID') && head(fs1[1].raw, 'Subject') === 'Re: Your steriliser service', fs1.map(m => [m.from, head(m.raw, 'Subject'), head(m.raw, 'In-Reply-To')]));
   await arrives(fs1[1].from, 'mailer-daemon@mx.test', ['Subject: Undelivered Mail Returned to Sender', 'Content-Type: multipart/report; report-type=delivery-status; boundary="b1"'], `--b1\r\nContent-Type: text/plain\r\n\r\nYour message could not be delivered.\r\n\r\n--b1\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; mx.test\r\n\r\nFinal-Recipient: rfc822; ${w3}\r\nAction: failed\r\nStatus: 5.1.1\r\nDiagnostic-Code: smtp; 550 5.1.1 no such user\r\n\r\n--b1--\r\n`);
   await sleep(500);

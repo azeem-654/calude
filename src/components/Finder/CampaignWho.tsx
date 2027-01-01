@@ -7,17 +7,20 @@ import { coldEmailNote } from '../../services/emailRules';
 import type { Brief } from '../../services/clientCampaign';
 import type { TabProps } from './FinderCampaign';
 import { Adder, Chip } from './parts';
-import { about } from './words';
+import { about, inDirectory } from './words';
 
-type ListKey = 'trades' | 'must' | 'not' | 'examples' | 'never';
+type ListKey = 'trades' | 'roles' | 'must' | 'not' | 'examples' | 'never';
 const LISTS: { k: ListKey; h: string; help: string; label: string; hint: string; max: number }[] = [
   { k: 'trades', h: 'What they are', help: 'The words a business directory lists them under.', label: 'Add a kind of business', hint: 'Hotels', max: 8 },
+  { k: 'roles', h: 'Who should get it there', help: 'The jobs of the people who can say yes, the most important first. Without any, we choose them from your offer.', label: 'Add a job title', hint: 'Production Manager', max: 6 },
   { k: 'must', h: 'Each one must be', help: 'Everybody is checked against this, from their website and listing.', label: 'Add a rule they must meet', hint: 'Open all year', max: 10 },
   { k: 'not', h: 'And must not be', help: '', label: 'Add who to leave out', hint: 'Part of a chain', max: 10 },
   { k: 'never', h: 'Never write to', help: 'Single businesses: your customers, your rivals.', label: 'Add a business never to write to', hint: 'The name of a business', max: 60 },
   { k: 'examples', h: 'Like these', help: 'Customers you would like more of. They are never written to because of this.', label: 'Add an example', hint: 'The name of a good customer', max: 10 },
 ];
 const SIZES: [Brief['size'], string][] = [['any', 'Any size'], ['small', 'Small and independent'], ['large', 'Larger companies']];
+
+const REACHES: [Brief['reach'], string][] = [['any', 'A named person, or the business when nobody is found'], ['person', 'Only people with their own work address']];
 
 export default function CampaignWho({ c, save, busy, error, setError, refuse }: TabProps) {
   const b = c.brief;
@@ -41,7 +44,7 @@ export default function CampaignWho({ c, save, busy, error, setError, refuse }: 
   const note = coldEmailNote(b.places.map(p => p.cc));
   return (
     <section className="fd-card fd-who" aria-label="Who we look for">
-      {c.found && <p className="fd-help">{c.found.trades.length || c.found.emails ? `The business directory has ${about(c.found.emails, c.found.more)} of these with an email address.` : 'The business directory has none of these with an email address.'} We choose by kind, place and your rules. It lists businesses, not the people who work there.</p>}
+      {c.found && <p className="fd-help">{inDirectory(c) ? `The business directory has ${about(inDirectory(c), c.found.more)} of these${c.sites ? '' : ' with an email address'}.` : 'The business directory has none of these with an email address.'} We choose by kind, place and your rules. Then we look for the right person at each one: on its own website{c.sites ? ' first, then with our supplier of business contacts' : ''}.</p>}
       <fieldset className="fd-set"><legend>Where</legend>
         <div className="fd-chips">{b.places.map(p => <Chip key={p.name} name={placeLabel(p.name)} onRemove={off ? undefined : () => void save({ places: b.places.filter(x => x.name !== p.name) })}>{placeLabel(p.name)}</Chip>)}</div>
         {c.lost && !b.places.length && <p className="fd-error">We could not find “{c.lost}”. Try the town with its state or country, like “Dallas, Texas”.</p>}
@@ -56,6 +59,8 @@ export default function CampaignWho({ c, save, busy, error, setError, refuse }: 
           <div className="fd-chips">{b[l.k].map(x => <Chip key={x} name={x} onRemove={off ? undefined : () => void save({ [l.k]: b[l.k].filter(y => y !== x) })}>{x}</Chip>)}</div>
           {l.k === 'trades' && !!c.reworded.length && <p className="fd-help">We changed these words ourselves, because the first ones did not find the right businesses.</p>}
           <Adder field={`campaign.${l.k}`} label={l.label} placeholder={l.hint} off={off} error={error} onAdd={add(l)} />
+          {l.k === 'roles' && <div className="fd-segs">{REACHES.map(([k, label]) => <label key={k} data-on={b.reach === k ? '1' : undefined}><input type="radio" name="fd-reach" disabled={off} checked={b.reach === k} onChange={() => void save({ reach: k })} />{label}</label>)}</div>}
+          {l.k === 'roles' && <p className="fd-help">{b.reach === 'person' ? 'A business where we find nobody’s own address is left out. You will have fewer, and each email reaches somebody by name.' : 'When we find a name but not their address, the email greets them at the shared address of the business.'}</p>}
         </fieldset>
       ))}
       <fieldset className="fd-set"><legend>Size</legend>

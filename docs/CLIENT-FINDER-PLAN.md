@@ -355,14 +355,13 @@ thread, so one sent from a private address still arrives in the right place; a d
 
 | Supplier | Search by job title | Price | Use inside a product |
 |---|---|---|---|
-| [Icypeas](https://icypeas.com/pricing) | Yes | $89 for 10,000 credits: about $0.009 an address found, far less for a name | Not stated |
+| [Icypeas](https://icypeas.com/pricing) | Yes | $89 for 10,000 credits: about $0.009 an address found, far less for a name | Yes: its [terms](https://www.icypeas.com/legal/terms-of-service), sections 7 and 8, allow use in our product and for our customers, with conditions (§7 step 9) |
 | [FullEnrich](https://fullenrich.com/pricing.md) | Yes | About $0.05 an address found | Yes, by agreement |
 | [Prospeo](https://prospeo.io/api-docs/search-person) | Yes | Price page could not be read; misses are free | Not stated |
 | [People Data Labs](https://www.peopledatalabs.com/pricing/person) | Not checked | From $98 for 350 credits | Not read |
 
 At $0.04 an email only the first price leaves room. None states how many people it has in
-Pakistan. Before choosing: ask for written permission to use it for our customers, and try
-50 known companies.
+Pakistan. Icypeas was built in (§7 step 9); before paying for the larger plan, try 50 known companies.
 
 **The legal risk is real.** LinkedIn sued Proxycurl, a seller of its profiles, which closed in
 July 2025 and was ordered to delete the data
@@ -554,6 +553,32 @@ moves only on the owner's word.
      release is in `docs/INCUBATOR.md`, `client-finder`.
 8. **Later.** Assisted LinkedIn (see "LinkedIn" in section 1), more integrations,
    connecting Claude and ChatGPT.
+9. **The person who decides** (asked for and built on 2 January 2027, before step 8).
+   Every business that fits is looked into before it is shown:
+   - Which jobs to write to is worked out from the offer, shown under "Who should get it
+     there", and the customer's to change, there or in the chat.
+   - In this order: the company's own website (up to five pages; a name counts only when it
+     stands there beside that job); Icypeas, when the owner's key is saved on Platform
+     services; Hunter, when it is the connected verifier; and the way that very company
+     writes its addresses, only when a mailbox check says the address exists.
+   - Nobody found: the shared address, and the list says so. Or "Only people with their
+     own work address", and the business is left out.
+   - Each person shows their job, whose address it is, where it is from, and the profile
+     link when the supplier has one. The Inbox shows the same beside an answer.
+   - Somebody who opted out, or is a contact already, is not written to through their
+     company's shared address instead.
+   - **Icypeas' conditions, built in:** the first email says by name that the contact
+     details came from it, and how to object. **Not built:** the clause our own terms need
+     (`docs/LAWYER-QUESTIONS.md`, 11). If Icypeas sends us somebody's objection, it must be
+     taken over within 30 days, by hand today.
+   - Limits for each customer account: 200 addresses a day and 1,000 a month
+     (`BUDGET.people`), and an ended trial stops it. Price: $19 for 1,000 or $89 for 10,000
+     credits a month (read 2 January 2027); one credit is one address found.
+   - **Not tried with a real key.** Nothing was bought. The website reader was run on
+     34 real company sites from our own test data (mostly US estate agents, and Pakistani
+     industry): 18 opened, 5 of those name somebody with their job, and 1 prints such a person's
+     own address. So websites alone are not enough: **reaching people at most companies
+     needs the supplier.** Small sample, and the AI's reading of those pages was not part of it.
 
 Tests for each step: tenant isolation (`test:security`), money (`test:credit`),
 no send without approval, no send past a cap, suppression, and both screen widths.
@@ -575,8 +600,9 @@ no send without approval, no send past a cap, suppression, and both screen width
 3. **Automatic sending.** Recommended: the customer approves each campaign's first
    list; automatic approval and replies are off until they switch them on. This
    keeps "Nothing is sent, promised or charged without the owner's yes".
-4. **People data.** Start with business addresses and published names. A bought
-   people database later needs a licence that allows customers to use it. The
+4. **People data.** Built (step 9), and working from companies' own websites. To reach
+   people at companies that name nobody: an Icypeas account, and its key pasted on Platform
+   services. Try the small plan first. The
    Leads.cm permission question in the owner checklist is still open.
 5. **The $30 free credit.** Creem cannot check a card without a purchase, and
    Explee asks for one. An account that never pays could cost us about $11 to $17.

@@ -153,7 +153,7 @@ WHERE THINGS ARE IN THE APP (menu name — address; say the name, give the addre
 - Settings — ${APP}/settings · Plan & billing — ${APP}/billing · Agency & clients (agencies only) — ${APP}/agency
 
 NOT OFFERED
-It finds businesses, not private people, and has no list of employees or job titles: names come only from a file the customer uploads. It does not write on LinkedIn or WhatsApp and does not phone anybody. Social posts, blog articles, websites, funnels, videos and an online shop are not part of it. Somebody who already uses one of those here should send a ticket.
+It finds businesses, not private people, who are reached for their work only. At each business it looks for the person who decides: on the business's own website, and with a supplier of business contacts where one is connected. It does not find somebody everywhere; then it uses the shared address of the business, or leaves the business out when the customer wants named people only. Never promise how many people it will find. It does not write on LinkedIn or WhatsApp and does not phone anybody. Social posts, blog articles, websites, funnels, videos and an online shop are not part of it. Somebody who already uses one of those here should send a ticket.
 
 GETTING HELP
 - This chat; on this same help button, "Report a problem" (with a screenshot), "Submit a ticket" (we reply by email) and "Check ticket status"; email ${SUPPORT_EMAIL}.

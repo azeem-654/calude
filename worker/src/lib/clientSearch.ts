@@ -14,6 +14,7 @@ import type { Env } from './db';
 import { basicVerdict, mailDns, type MailDns } from './emailVerify';
 import { searchPlaces } from './placesIndex';
 import { aboutOf } from './prospects';
+import { nameOf } from './peoplePlan';
 import { fetchPage, readable } from './readSite';
 import { answerOf, companyKeys, isRival, ownSite, type Email, type Lead, type Look, type Size } from './clientSetupPlan';
 
@@ -70,6 +71,8 @@ export interface Gather {
   own: { name: string; site: string };
   /** Companies already known, by any of `companyKeys`: never offered again. */
   known?: Set<string>;
+  /** Those with a website and no address too: the person there is looked for afterwards. */
+  sites?: boolean;
 }
 
 /**
@@ -93,7 +96,7 @@ export async function gather(env: Env, look: Look, queue: Search[], o: Gather): 
     let mine = share(q.group);
     let whole = true;
     for (const p of r.prospects) {
-      if (!p.email || refs.has(p.ref)) continue;
+      if (!(p.email || o.sites && ownSite(p.website)) || refs.has(p.ref)) continue;
       /* Enough of these: the rest of the page is read again when more are wanted. */
       if (mine >= each) { whole = false; break; }
       refs.add(p.ref);
@@ -186,7 +189,7 @@ export async function signer(env: Env, email: string, or: string): Promise<strin
 
 export interface Letter {
   from: string; business: string; what: string; selling: string;
-  to: Pick<Lead, 'ref' | 'name' | 'category' | 'address' | 'about' | 'website'> & { person?: string };
+  to: Pick<Lead, 'ref' | 'name' | 'category' | 'address' | 'about' | 'website'> & { person?: string; role?: string };
   /** Why this kind of business needs it. */
   need: string;
   /** a | b: two ways to open, so that what people answer can be compared. */
@@ -201,17 +204,19 @@ export interface Letter {
 export async function writeLetter(env: Env, who: Asker, l: Letter): Promise<Email> {
   const page = l.to.website ? await pageWithin(l.to.website, 9_000) : null;
   const words = page?.ok ? readable(page.html).text.slice(0, 3_500) : '';
-  const hello = l.to.person ? `Hi ${l.to.person.split(' ')[0]},` : `Hi ${l.to.name} team,`;
+  const to = l.to.person ? nameOf(l.to.person)?.first ?? l.to.person.split(' ')[0] : '';
+  const hello = to ? `Hi ${to},` : `Hi ${l.to.name} team,`;
   const raw = await ask<{ subject?: unknown; body?: unknown; known?: unknown }>(env, who, [
     'Write one first email from a business owner to another business. It must read as if a busy, polite person wrote it by hand to this one business.',
     MATERIAL,
-    `<<<\nFROM: ${l.from}, ${l.business}. ${l.what}\nSelling first: ${l.selling}\nTO: ${l.to.name}. Listed as: ${l.to.category}. Address: ${l.to.address}. Its website says: ${l.to.about}\n${words}\nWhy they may need it: ${l.need}\n>>>`,
+    `<<<\nFROM: ${l.from}, ${l.business}. ${l.what}\nSelling first: ${l.selling}\nTO: ${l.to.name}. Listed as: ${l.to.category}. Address: ${l.to.address}. Its website says: ${l.to.about}\n${words}${l.to.person && l.to.role ? `\nIt goes to ${l.to.person}, whose job there is ${l.to.role}` : ''}\nWhy they may need it: ${l.need}\n>>>`,
     l.change ? `The owner asked for this change to the last version: <<<${l.change}>>>\nThe last version:\n<<<${l.last ?? ''}>>>` : '',
     'Rules: 50 to 100 words in the body. Plain words, short sentences, no exclamation marks, no flattery, no "I hope this finds you well".',
     l.style === 'b'
       ? 'Open with the problem, as one short question a business like theirs would recognise. Then one true, specific thing about THEM from the material that made you think of it, if there is one. Then what you do. End with one easy question.'
       : 'Open with one true, specific thing about THEM from the material. If nothing specific is there, open with why you are writing. Then what you do and why it matters to a business like theirs. End with one easy question.',
     'Never state a price, a discount, a result, a client, an award or a number that the material does not state. Never say you met, called, visited or are a customer.',
+    l.to.person && l.to.role ? 'Write it for that person\'s job: what it means for the work they are in charge of. Do not tell them what their job is, and do not say how you found them.' : '',
     `Greet them with "${hello}"${l.to.person ? '' : ", as no person's name is known"}. Sign off with "${l.from}" and "${l.business}" on two lines. No links, no placeholders, no brackets.`,
     l.lang ? `Write the subject and the body in the main language of business in ${l.lang}, greeting included. If that is English, write English. Write "known" in English.` : '',
     'Return JSON only: {"subject":"","body":"","known":""}. subject: under 7 words, no capitals for show. body: with \\n between lines. known: under 20 words, which fact about them you used and where it came from; empty if none.',

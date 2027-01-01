@@ -4,7 +4,7 @@ import { Check, CircleAlert, Loader, ThumbsDown } from 'lucide-react';
 import { approvePeople, moreCampaign, movePeople, readPeople, writeCampaign, type People, type Person, type Stage } from '../../services/clientCampaign';
 import type { TabProps } from './FinderCampaign';
 import { Refusal } from './parts';
-import { about, businesses, cap, many, notSent, siteName } from './words';
+import { about, businesses, cap, inDirectory, many, notSent, siteName, whoseAddress } from './words';
 
 const STAGES: [Stage, string][] = [['waiting', 'To check'], ['approved', 'Approved'], ['no', 'Turned down']];
 const PAGE = 50;
@@ -41,11 +41,12 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
   const approve = (p: Person) => act(`p-${p.id}`, () => approvePeople(c.id, { ids: [p.id] }));
   const approveAll = () => {
     if (!list) return;
-    const { total, last, kinds, noSite } = list;
+    const { total, last, kinds, noSite, own } = list;
     setAsk({
       title: `Approve ${noun(total)}?`, yes: `Approve ${total.toLocaleString()}`,
       text: <><p>{notSent(c.sendOn)}</p>
         {!!kinds.length && <p>They are listed as: {kinds.map(k => `${k.kind} (${k.n.toLocaleString()})`).join(', ')}.</p>}
+        {c.kind === 'find' && <p>{own ? `${many(own, 'goes', 'go')} to a person at their own work address${total > own ? `, ${(total - own).toLocaleString()} to a shared address of the business` : ''}.` : 'All of them go to a shared address of the business, like info@.'}</p>}
         {noSite > 0 && c.kind === 'find' && <p>{many(noSite, 'has', 'have')} no website we could read, so {noSite === 1 ? 'it was' : 'they were'} judged by {noSite === 1 ? 'its' : 'their'} directory entry alone.</p>}</>,
       onYes: async () => {
         await act('all', () => approvePeople(c.id, { all: true, before: last, expect: total }), r => {
@@ -57,8 +58,8 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
     });
   };
 
-  const reserve = c.found ? Math.max(0, c.found.emails - c.tally.looked) : 0;
-  const canMore = c.kind === 'find' && !working && c.status === 'on' && !c.failed && !c.needs && !!c.found?.emails && !c.dry;
+  const reserve = Math.max(0, inDirectory(c) - c.tally.looked);
+  const canMore = c.kind === 'find' && !working && c.status === 'on' && !c.failed && !c.needs && inDirectory(c) > 0 && !c.dry;
   const more = <button type="button" className="fd-btn" disabled={busy === 'more'} onClick={() => { setStage('waiting'); setTold(''); void act('more', () => moreCampaign(c.id)); }}>{busy === 'more' && <Loader size={15} className="spin" aria-hidden />} Find 50 more</button>;
 
   return (
@@ -70,6 +71,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
         {stage === 'waiting' && have > 0 && c.status === 'on' && <button type="button" className="fd-btn fd-btn-main" disabled={!list || !!busy} onClick={approveAll}><Check size={16} aria-hidden /> Approve all {have.toLocaleString()}</button>}
       </div>
       {told && <p className="fd-told" role="status"><Check size={15} aria-hidden /> {told}</p>}
+      {c.whoNote && c.counts.finding + c.counts.waiting > 0 && <p className="fd-help">{c.whoNote === 'limit' ? 'Today’s limit for looking up people is used up. Where a website names nobody, the shared address of the business is used.' : 'Our supplier of business contacts does not answer properly just now. Names come from each company’s own website until it does.'}</p>}
       {working && <p className="fd-told" role="status"><Loader size={15} className="spin" aria-hidden /> {doing(c)}</p>}
 
       {bad ? <div className="fd-none" role="alert"><CircleAlert size={15} aria-hidden /> The list could not be read. <button type="button" className="fd-text" onClick={() => void load(stage)}>Try again</button></div>
@@ -84,7 +86,9 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
                   <div className="fd-lead-who">
                     <b>{p.name}</b>
                     <span>{c.kind === 'import' ? [p.person !== p.name && p.person, p.role].filter(Boolean).join(', ') : `${cap(p.category)}${p.address ? `, ${p.address}` : ''}`}</span>
+                    {c.kind === 'find' && p.person && <span className="fd-lead-person"><b>{p.person}</b>{p.role ? `, ${p.role}` : ''}{p.who?.profile ? <> · <a href={p.who.profile} target="_blank" rel="noreferrer noopener">LinkedIn</a></> : p.who?.page ? <> · <a href={p.who.page} target="_blank" rel="noreferrer noopener">Where we read it</a></> : null}</span>}
                     <span className="fd-lead-at">{p.email}{p.website && <> · <a href={/^https?:/.test(p.website) ? p.website : `https://${p.website}`} target="_blank" rel="noreferrer noopener">{siteName(p.website)}</a></>}</span>
+                    {p.who && stage !== 'no' && <span className="fd-lead-own" data-own={p.who.own ? '1' : undefined}>{whoseAddress(p.person, p.who)}</span>}
                     {stage === 'no' ? p.no && <p>{p.no}</p> : p.why && <p>{p.why}</p>}
                   </div>
                   {no?.id === p.id ? (
@@ -110,7 +114,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
         )}
       <Refusal error={error} field="campaign.people" />
       {canMore && (c.counts.waiting + c.counts.approved > 0 || c.tired) && (
-        <div className="fd-reserve"><p>{c.tired ? `We read ${businesses(c.tally.looked)} and few fit, so we stopped. ` : ''}{c.found!.more || reserve ? `The directory has ${about(Math.max(reserve, 1), c.found!.more)} more with an email address, not read yet.` : ''}</p>{more}</div>
+        <div className="fd-reserve"><p>{c.tired ? `We read ${businesses(c.tally.looked)} and few fit, so we stopped. ` : ''}{c.found!.more || reserve ? `The directory has ${about(Math.max(reserve, 1), c.found!.more)} more${c.sites ? '' : ' with an email address'}, not read yet.` : ''}</p>{more}</div>
       )}
       {c.kind === 'find' && <p className="fd-note-line">Business data: Overture Maps Foundation, Foursquare, © OpenStreetMap contributors</p>}
     </section>
@@ -120,6 +124,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
 const doing = (c: TabProps['c']) => c.job === 'draft' ? 'Working out who to look for…'
   : c.job === 'count' ? 'Counting them in the business directory…'
   : c.job === 'recheck' ? `Checking the ${c.counts.checking.toLocaleString()} found again, with your new rules…`
+  : c.job === 'who' ? `Finding who decides at each one${c.counts.finding ? `. ${c.counts.finding.toLocaleString()} to go` : ''}…`
   : c.job === 'reword' ? 'Few of them fit. Looking for better words to search with…'
   : c.job === 'mail' ? `Checking the addresses. ${c.counts.checking.toLocaleString()} to go…`
   : c.job === 'write' ? 'Writing an example email…'
@@ -129,11 +134,13 @@ function Nobody({ c, stage, working, onWho }: { c: TabProps['c']; stage: Stage; 
   if (stage === 'approved') return <p className="fd-none">Nobody is approved yet. {notSent()}</p>;
   if (stage === 'no') return <p className="fd-none">You have not turned anybody down.</p>;
   if (working) return null;
+  if (c.counts.finding) return <p className="fd-none">For {c.counts.finding.toLocaleString()} we still look for the right person.</p>;
   if (c.counts.checking) return <p className="fd-none">{c.counts.checking.toLocaleString()} still to be checked.</p>;
   if (c.counts.approved) return <p className="fd-none"><Check size={15} aria-hidden /> Nobody is waiting for you.</p>;
   if (c.kind === 'import') return <p className="fd-none">Nobody on the list can be written to. Progress says why.</p>;
   const why = c.lost ? `We could not find “${c.lost}” on the map.` : c.needs === 'places' ? 'Say where to look, and the search starts.' : c.needs ? 'Say what kind of business to look for, and the search starts.'
-    : c.found && !c.found.emails ? 'The business directory has none of these with an email address there. Try a wider area, or another word for them.'
+    : c.found && !inDirectory(c) ? 'The business directory has none of these there that can be emailed. Try a wider area, or another word for them.'
+    : c.brief.reach === 'person' && c.tally.nobody ? `We found nobody with a work address of their own. ${businesses(c.tally.nobody)} fitted but ${c.tally.nobody === 1 ? 'was' : 'were'} left out for that.`
     : c.status === 'stopped' ? 'The campaign is stopped. Start it again to go on looking.' : 'Nobody found yet fits your rules.';
   return <div className="fd-none"><span>{why}</span> <button type="button" className="fd-text" onClick={onWho}>Change who we look for</button></div>;
 }

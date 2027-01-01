@@ -33,6 +33,7 @@ import OpenAiKeysPanel from './OpenAiKeysPanel';
 import AiEngineCard from './AiEngineCard';
 import GeoapifyKeyPanel from './GeoapifyKeyPanel';
 import EmailVerifierPanel from './EmailVerifierPanel';
+import PeopleFinderPanel from './PeopleFinderPanel';
 import CompaniesHousePanel from './CompaniesHousePanel';
 import GoogleSignInPanel from './GoogleSignInPanel';
 import LeadDirectoryAdmin from './LeadDirectoryAdmin';
@@ -68,7 +69,7 @@ const PILL: Record<State, { text: string; bg: string; fg: string; Icon: typeof C
 };
 
 /* The two embedded below, by service id, so "Set it" can scroll to them. */
-const EMBEDDED: Record<string, string> = { google_places: 'platform-google-maps', google_oauth: 'platform-google-signin', email_verifier: 'platform-email-verifier', companies_house: 'platform-companies-house', lead_directory: 'platform-lead-directory', strategy_call: 'platform-strategy-call', hosted_mail: 'platform-hosted-mail' };
+const EMBEDDED: Record<string, string> = { google_places: 'platform-google-maps', google_oauth: 'platform-google-signin', email_verifier: 'platform-email-verifier', people_finder: 'platform-people-finder', companies_house: 'platform-companies-house', lead_directory: 'platform-lead-directory', strategy_call: 'platform-strategy-call', hosted_mail: 'platform-hosted-mail' };
 
 export default function PlatformServices({ openTab }: { openTab: (id: string) => void }) {
   const [services, setServices] = useState<Service[] | null>(null);
@@ -172,6 +173,7 @@ export default function PlatformServices({ openTab }: { openTab: (id: string) =>
       <div id="platform-openai-keys" style={{ scrollMarginTop: 16 }}><OpenAiKeysPanel /></div>
       <div id="platform-geoapify" style={{ scrollMarginTop: 16 }}><GeoapifyKeyPanel /></div>
       <div id="platform-companies-house" style={{ scrollMarginTop: 16 }}><CompaniesHousePanel /></div>
+      <div id="platform-people-finder" style={{ scrollMarginTop: 16 }}><PeopleFinderPanel /></div>
       <div id="platform-email-verifier" style={{ scrollMarginTop: 16 }}><EmailVerifierPanel /></div>
       <div id="platform-source-policy" style={{ scrollMarginTop: 16 }}><SourcePolicyPanel /></div>
       <div id="platform-lead-directory" style={{ scrollMarginTop: 16 }}><LeadDirectoryAdmin /></div>

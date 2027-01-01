@@ -4,6 +4,7 @@
  * (worker/test/clientRepliesPlan.test.mts), and the browser reads them too.
  */
 import { nextOpen } from './sendNetworkPlan';
+import type { Who } from './peoplePlan';
 
 /* ── What an answer is about ── */
 
@@ -149,7 +150,7 @@ export interface Line {
 export interface TalkOpen extends TalkView {
   lines: Line[]; /** The message a typed answer is for. */ last: string; to: string; draft: string; used: Fact[]; gap: string; /** In the draft and in no fact. */ unbacked: string[]; waitWhy: string;
   /** '' when they may be answered. */ no: string;
-  person: { name: string; role: string; phone: string; website: string; address: string; category: string };
+  person: { name: string; role: string; phone: string; website: string; address: string; category: string; about: string; who: Who | null };
   link: string; auto: boolean; /** Whether an email can leave at all. */ canSend: boolean;
 }
 export interface RulesView { rules: Rules; facts: Fact[]; factsAt: string; site: string; /** Their booking page here, when there is one. */ page: string }

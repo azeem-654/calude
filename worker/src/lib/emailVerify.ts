@@ -352,6 +352,8 @@ export async function askProvider(env: Env, v: VerifierKey, email: string): Prom
 export const BUDGET = {
   verify: { day: 100, month: 500 },
   find: { day: 10, month: 40 },
+  /* Work addresses found by the supplier of people (lib/people.ts): about a cent each, and only those found. */
+  people: { day: 200, month: 1_000 },
 } as const;
 export type Spend = keyof typeof BUDGET;
 
@@ -383,11 +385,11 @@ export async function spend(env: Env, accountId: string, kind: Spend, n: number)
 }
 
 /** This month's spending across the install, for the owner's card. */
-export async function monthTotals(env: Env): Promise<{ verify: number; find: number }> {
+export async function monthTotals(env: Env): Promise<{ verify: number; find: number; people: number }> {
   const rows = await env.DB.prepare('SELECT kind, SUM(n) AS n FROM crm_verifier_usage WHERE period = ? GROUP BY kind')
     .bind(periods().month).all<{ kind: string; n: number }>().catch(() => ({ results: [] as { kind: string; n: number }[] }));
   const of = (k: string) => Number(rows.results?.find(r => r.kind === k)?.n ?? 0);
-  return { verify: of('verify'), find: of('find') };
+  return { verify: of('verify'), find: of('find'), people: of('people') };
 }
 
 export type VerifierAccess =

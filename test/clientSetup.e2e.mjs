@@ -304,7 +304,7 @@ const customer = async w => {
   const pj = await read('SELECT id, brief FROM crm_projects WHERE account_id = ?', who.A), pf = await read('SELECT profile FROM crm_portfolios WHERE account_id = ?', who.A);
   ok(`${w}: one business workspace, with its profile and logo, and no old planner on it`, pj.length === 1 && JSON.parse(pj[0].brief).plannerChannels.length === 0 && /^data:image\/png/.test(JSON.parse(pf[0].profile).logoUrl ?? ''), [pj, pf.length]);
   const kept = await read('SELECT name, stage, status, note, campaign_id FROM crm_project_prospects WHERE account_id = ?', who.A);
-  ok(`${w}: the ten are kept in it, waiting for a yes, with why they fit`, second.every(n => kept.some(k => k.name === n && k.stage === 'waiting' && k.status === 'ready' && k.campaign_id && /its own chairs/.test(k.note))), kept.slice(0, 3));
+  ok(`${w}: the ten are kept in it, with why they fit, and nobody is approved`, second.every(n => kept.some(k => k.name === n && ['finding', 'waiting'].includes(k.stage) && k.status === 'ready' && k.campaign_id && /its own chairs/.test(k.note))), kept.slice(0, 3));
   const camp = (await read('SELECT brief, kind FROM crm_client_campaigns WHERE account_id = ?', who.A)).map(c => JSON.parse(c.brief));
   ok(`${w}: the campaign knows what to offer, where, and who to leave out`, camp.length === 1 && camp[0].offer === 'Dental chairs' && camp[0].places.length === 2 && camp[0].never.includes('leedsdental9.example.com') && camp[0].size === 'small' && camp[0].trades[0] === 'dentists', camp);
   ok(`${w}: nobody is approved by saving`, !kept.some(k => k.stage === 'approved') && !(await read('SELECT id FROM crm_prospect_finders WHERE account_id = ?', who.A)).length);

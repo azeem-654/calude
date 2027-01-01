@@ -220,15 +220,15 @@ export async function handleClientSetup(req: Request, env: Env, ctx: ExecutionCo
         const mine = seenOnes.filter(p => p.group === g.id && answers.fit?.[p.ref] !== 'bad');
         const email = found.email && mine.some(p => p.ref === found.email!.ref) ? { ...found.email, key: emailKey(brief) } : undefined;
         const work = { count: g.count, ...(email ? { email } : {}) };
-        return insertCampaign(env, { id: campaignOf(g.id), accountId, projectId, email: user.email, name: g.title, kind: 'find', brief, work, job: nextJob('find', brief, work, { ...NO_COUNTS, waiting: mine.length }, ROUND), watched: false });
+        return insertCampaign(env, { id: campaignOf(g.id), accountId, projectId, email: user.email, name: g.title, kind: 'find', brief, work, job: nextJob('find', brief, work, { ...NO_COUNTS, finding: mine.length }, ROUND), watched: false });
       }),
       ...seenOnes.map(p => {
         const no = answers.fit?.[p.ref] === 'bad';
         return env.DB.prepare(
           `INSERT OR IGNORE INTO crm_project_prospects (id, account_id, project_id, campaign_id, stage, ref, name, email, phone, website, address, category, email_status, query, source, status, found_at, note)
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'free', ?,?,?)`,
-        ).bind(`pp-${crypto.randomUUID()}`, accountId, projectId, groups.some(g => g.id === p.group) ? campaignOf(p.group) : '', no ? 'no' : 'waiting', p.ref, p.name, p.email, p.phone.slice(0, 40), p.website.slice(0, 300), p.address.slice(0, 300), p.category.slice(0, 80),
-          p.emailStatus, p.query.slice(0, 200), no ? 'removed' : 'ready', now, JSON.stringify({ about: p.about, why: p.why, ...(no && answers.why?.[p.ref] ? { no: answers.why[p.ref] } : {}) }));
+        ).bind(`pp-${crypto.randomUUID()}`, accountId, projectId, groups.some(g => g.id === p.group) ? campaignOf(p.group) : '', no ? 'no' : 'finding', p.ref, p.name, p.email, p.phone.slice(0, 40), p.website.slice(0, 300), p.address.slice(0, 300), p.category.slice(0, 80),
+          p.emailStatus, p.query.slice(0, 200), no ? 'removed' : 'ready', now, JSON.stringify({ about: p.about, why: p.why, at: p.email, ...(no && answers.why?.[p.ref] ? { no: answers.why[p.ref] } : {}) }));
       }),
       env.DB.prepare("UPDATE crm_client_setups SET status = 'done', project_id = ?, job = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(projectId, now, id, accountId),
     ]);

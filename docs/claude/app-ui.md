@@ -131,7 +131,7 @@ One row in `crm_client_setups` per business being set up, finished ones included
 
 One row in `crm_client_campaigns` says who to look for; the people are the business
 workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
-(`checking`, `waiting`, `approved`, `no`). The rules are `lib/clientCampaignPlan.ts`
+(`checking`, `finding`, `waiting`, `approved`, `no`). The rules are `lib/clientCampaignPlan.ts`
 (pure), the jobs `lib/clientCampaign.ts`, and searching, judging and writing are
 `lib/clientSearch.ts`, shared with the set-up.
 
@@ -152,6 +152,17 @@ workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
   shows it with Undo. None at all under those names: once, a broader kind, and then
   (`broad`, `strict` in `judge`) only those shown to be the right sort are kept. Taken
   back, it is not done again.
+- **Who to write to** (2027-01-02): what fits is kept as `finding`, and the job `who` looks
+  for the person there before anybody sees it (`lib/people.ts`, rules in
+  `lib/peoplePlan.ts`, `npm run test:peopleplan`; the owner's key is
+  `/api/people-finder.php`). `note.who` says whose address it is and where it is from
+  (`own` only when it is theirs), `note.at` keeps the company's shared address, and
+  `note.pend` is a search at the supplier that had not ended. `brief.roles` are the jobs,
+  `brief.reach` 'person' leaves out businesses without a named person's address. Other
+  jobs send those waiting back to `finding`; approved people are never changed. A name
+  from the AI counts only when `proven` finds it on the page beside its job.
+  `who.via` puts the supplier's name in the first email (`dress`): **its terms demand
+  it, so never drop it**. Somebody who opted out is dropped, not replaced by info@.
 - A failure nobody is watching is tried again every 15 minutes for a day (`AGAIN`);
   `answerOf` reads an AI answer that came without its wrapper.
 - The chat reads settings out of a sentence and nothing else; it cannot approve, send or

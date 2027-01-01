@@ -12,14 +12,15 @@ import { API_BASE } from './apiBase';
 import { sessionToken } from './auth';
 import { getActiveAccountId } from './tenancy';
 import type { Brief, CampaignView, ImportRow, Said } from '../../worker/src/lib/clientCampaignPlan';
+import type { Who } from '../../worker/src/lib/peoplePlan';
 import type { Road } from '../../worker/src/lib/sendNetworkPlan';
 
 export type { Brief, CampaignView, Counts, ImportRow, Op, Said } from '../../worker/src/lib/clientCampaignPlan';
 export interface CampaignReply { success?: boolean; error?: string; field?: string; code?: string; offline?: boolean; /** It would turn this many people away. */ confirm?: number }
 export interface Opened extends CampaignReply { campaign: CampaignView; /** Left out by an answer about its emails only. */ log?: Said[]; /** Whether our mailboxes can send. */ road: Road }
-export interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; person: string; role: string; emailStatus: string; place: string; why: string; about: string; no: string; foundAt: string }
+export interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; person: string; role: string; emailStatus: string; place: string; why: string; about: string; no: string; foundAt: string; /** How the person was found, and whether the address is their own. */ who: Who | null }
 export type Stage = 'waiting' | 'approved' | 'no';
-export interface People extends CampaignReply { stage: Stage; offset: number; total: number; last: string; noSite: number; kinds: { kind: string; n: number }[]; people: Person[] }
+export interface People extends CampaignReply { stage: Stage; offset: number; total: number; last: string; noSite: number; /** How many have a work address of their own. */ own: number; kinds: { kind: string; n: number }[]; people: Person[] }
 
 async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T & CampaignReply> {
   try {

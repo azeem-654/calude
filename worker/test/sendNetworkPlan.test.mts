@@ -50,6 +50,8 @@ ok('written ahead: ten at least, a day at most, never more than were approved or
 /* ── The letter ── */
 const L = dress('Hi <b>Ann</b>,\nA line.', { business: 'Bright & Co', address: '1 High St, Leeds', stop: 'https://x.test/u?a=1&b=2' });
 ok('who it is from, where they are and how to stop are under every email', [L.html, L.text].every(t => /1 High St, Leeds/.test(t) && /stop/.test(t)) && L.html.includes('a=1&amp;b=2') && L.html.includes('&lt;b&gt;') && !/<img|http-equiv/i.test(L.html));
+const V = dress('x', { business: 'B', address: 'A', stop: '', via: 'Some <b>Supplier' });
+ok('where their details came from is said, when a supplier gave them', V.text.includes('Your work contact details came from Some <b>Supplier.') && V.html.includes('Some &lt;b&gt;Supplier') && !L.text.includes('came from'), V);
 ok('without a link the word stop still works', /Reply "stop"\./.test(dress('x', { business: 'B', address: 'A', stop: '' }).text));
 
 /* ── What comes back ── */

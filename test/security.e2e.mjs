@@ -277,6 +277,10 @@ for (const [act, extra] of [['progress', {}], ['progress_live', {}], ['progress_
    workspace's: a customer reads none of it and changes none of it by id. */
 const scList = await api('strategy-call.php', { action: 'list', token: B.token, view: 'upcoming' });
 check("B cannot list the owner's strategy calls", scList.status === 403 && !scList.ok, JSON.stringify(scList.data).slice(0, 120));
+for (const act of ['status', 'save', 'test', 'remove']) {
+  const r = await api('people-finder.php', { action: act, token: B.token, apiKey: 'a-key-of-my-own-1234567890' });
+  check(`B cannot ${act} the owner's key for finding people`, r.status === 403 && !r.ok && !('status' in r.data), JSON.stringify(r.data).slice(0, 120));
+}
 const scSet = await api('strategy-call.php', { action: 'settings_save', token: B.token, settings: { enabled: true, timezone: 'UTC', notifyEmail: 'b@evil.example' } });
 check("B cannot change the strategy call settings", scSet.status === 403 && !scSet.ok, JSON.stringify(scSet.data).slice(0, 120));
 const scGet = await api('strategy-call.php', { action: 'settings_get', token: B.token });

@@ -293,6 +293,15 @@ for (const name of ['Hunter', 'ZeroBounce', 'MillionVerifier']) {
   ok(`Settings → Platform services: a malformed ${name} key is refused at a box on screen`, (await deadEnds()).length === 0 && /does not look like/.test(await card.innerText()), JSON.stringify(await deadEnds()));
 }
 
+{
+  const card = p.locator('#platform-people-finder');
+  await card.locator('[data-field="people.key"]').fill('not a key');
+  await card.getByRole('button', { name: 'Save key', exact: true }).click();
+  await settle();
+  ok('Settings → Platform services: a malformed people finder key is refused at a box on screen', (await deadEnds()).length === 0 && /does not look like/.test(await card.innerText()), JSON.stringify(await deadEnds()));
+  if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/people-card.png` });
+}
+
 /* ── 2d · Contacts → Find businesses: both boxes refuse by name ──
    Checked before any key or budget, so this runs on an install with no
    Google Maps key at all. */

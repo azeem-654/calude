@@ -26,24 +26,31 @@ export interface Brief {
   /** Businesses never to write to. */
   never: string[];
   size: Size;
+  /** The jobs of the people to write to there, the best first. Empty: worked out from the offer (lib/people.ts). */
+  roles: string[];
+  /** any: the company's own address when nobody is found there. person: only people with a work address of their own. */
+  reach: Reach;
   /** A booking page or website to point to. */
   link: string;
 }
-export const NO_BRIEF: Brief = { offer: '', problem: '', places: [], trades: [], must: [], not: [], examples: [], never: [], size: 'any', link: '' };
+export type Reach = 'any' | 'person';
+export const NO_BRIEF: Brief = { offer: '', problem: '', places: [], trades: [], must: [], not: [], examples: [], never: [], size: 'any', roles: [], reach: 'any', link: '' };
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, n);
-const LISTS = { trades: [60, 8], must: [160, 10], not: [160, 10], examples: [120, 10], never: [120, 60] } as const;
+const LISTS = { trades: [60, 8], roles: [60, 6], must: [160, 10], not: [160, 10], examples: [120, 10], never: [120, 60] } as const;
 const WORDS = { offer: 400, problem: 400, link: 300 } as const;
 export type ListField = keyof typeof LISTS;
 export type WordField = keyof typeof WORDS;
 const isList = (k: string): k is ListField => k in LISTS;
 const isWord = (k: string): k is WordField => k in WORDS;
+type Choice = 'size' | 'reach';
+const isChoice = (k: string): k is Choice => k === 'size' || k === 'reach';
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export type Op =
   | { field: 'places'; add: PlaceChoice[]; out: PlaceChoice[] }
   | { field: ListField; add: string[]; out: string[] }
-  | { field: WordField | 'size'; to: string; was: string };
+  | { field: WordField | Choice; to: string; was: string };
 
 /** The brief as it is stored or sent, each field clipped to its shape. */
 export function cleanBrief(raw: unknown): Brief {
@@ -57,6 +64,7 @@ export function cleanBrief(raw: unknown): Brief {
   }
   for (const k of Object.keys(WORDS) as WordField[]) b[k] = clip(d[k], WORDS[k]);
   b.size = d.size === 'small' || d.size === 'large' ? d.size : 'any';
+  b.reach = d.reach === 'person' ? 'person' : 'any';
   b.places = (Array.isArray(d.places) ? d.places : []).map(p => {
     const x = (p ?? {}) as Record<string, unknown>;
     return { name: clip(x.name, 120), cc: /^[A-Z]{2}$/.test(String(x.cc)) ? String(x.cc) : '', wider: clip(x.wider, 120), ...(x.why ? { why: clip(x.why, 240) } : {}) };
@@ -71,7 +79,7 @@ export function changesTo(b: Brief, patch: Record<string, unknown>): Op[] {
   for (const k of Object.keys(patch)) {
     if (isList(k)) ops.push({ field: k, add: next[k].filter(x => !b[k].some(y => same(x, y))), out: b[k].filter(x => !next[k].some(y => same(x, y))) });
     else if (k === 'places') ops.push({ field: 'places', add: next.places.filter(x => !b.places.some(y => y.name === x.name)), out: b.places.filter(x => !next.places.some(y => y.name === x.name)) });
-    else if (isWord(k) || k === 'size') ops.push({ field: k, to: next[k], was: b[k] });
+    else if (isWord(k) || isChoice(k)) ops.push({ field: k, to: next[k], was: b[k] });
   }
   return real(b, ops);
 }
@@ -116,7 +124,9 @@ export function narrower(b: Brief, add: PlaceChoice[]): PlaceChoice[] {
 }
 
 const SIZE: Record<Size, string> = { any: 'any size', small: 'small and independent', large: 'larger companies' };
+const REACH: Record<Reach, string> = { any: 'A named person, or the company\'s own address when nobody is found', person: 'Only people with a work address of their own' };
 const TITLE: Record<ListField, [string, string]> = {
+  roles: ['Write to this job', 'Stop writing to this job'],
   trades: ['Look for', 'Stop looking for'], must: ['New rule, must be', 'Rule taken off, must be'], not: ['New rule, must not be', 'Rule taken off, must not be'],
   examples: ['Example added', 'Example removed'], never: ['Never write to', 'May be written to again'],
 };
@@ -126,6 +136,7 @@ export function inWords(ops: Op[]): string[] {
     if (o.field === 'places') return [...o.add.map(p => `Look in ${placeLabel(p.name)}`), ...o.out.map(p => `Stop looking in ${placeLabel(p.name)}`)];
     if ('add' in o) { const [yes, no] = TITLE[o.field]; return [...(o.add as string[]).map(x => `${yes}: ${x}`), ...(o.out as string[]).map(x => `${no}: ${x}`)]; }
     if (o.field === 'size') return [`Size: ${SIZE[o.to as Size] ?? o.to}`];
+    if (o.field === 'reach') return [`Who gets it: ${REACH[o.to as Reach] ?? o.to}`];
     return [`${o.field === 'offer' ? 'What you offer' : o.field === 'problem' ? 'The problem you solve' : 'Link'}: ${o.to || 'taken out'}`];
   });
 }
@@ -137,6 +148,10 @@ export interface Effect {
   search: boolean;
   /** Those waiting must be looked at again with the new rules. */
   recheck: boolean;
+  /** Another person is wanted at each: who it is to be is looked up again for those waiting. */
+  people: boolean;
+  /** Those without an address of their own are no longer wanted. */
+  named: boolean;
   /** Was this one found somewhere, or as something, no longer asked for? By the search that found it, "trade|place". */
   drops: (query: string) => boolean;
 }
@@ -148,24 +163,30 @@ export function effect(before: Brief, ops: Op[]): Effect {
   /* Taken out because a wider one now covers it: everybody found there still counts. */
   const gonePlaces = lower(before.places.map(p => p.name).filter(n => !coveredBy(after.places, n)));
   const added = (f: ListField) => ops.some(o => o.field === f && 'add' in o && o.add.length > 0), taken = (f: ListField) => ops.some(o => o.field === f && 'add' in o && o.out.length > 0);
-  const sized = ops.some(o => o.field === 'size');
+  const sized = ops.some(o => o.field === 'size'), reached = ops.some(o => o.field === 'reach');
   return {
-    search: ops.some(o => o.field === 'places') || added('trades') || taken('trades') || taken('must') || taken('not') || taken('never') || sized,
+    search: ops.some(o => o.field === 'places') || added('trades') || taken('trades') || taken('must') || taken('not') || taken('never') || sized || (reached && after.reach === 'any'),
     recheck: added('must') || added('not') || added('never') || (sized && after.size !== 'any'),
+    people: added('roles') || taken('roles'),
+    named: reached && after.reach === 'person',
     drops: query => { const at = query.toLowerCase().indexOf('|'); return at > 0 && (goneTrades.has(query.slice(0, at).toLowerCase()) || gonePlaces.has(query.slice(at + 1).toLowerCase())); },
   };
 }
 
 /* ── What is stored ── */
 
-export type Job = '' | 'draft' | 'count' | 'find' | 'check' | 'reword' | 'recheck' | 'mail' | 'write';
-export interface Tally { looked: number; same: number; dead: number; notfit: number; stopped: number }
+export type Job = '' | 'draft' | 'count' | 'find' | 'check' | 'who' | 'reword' | 'recheck' | 'mail' | 'write';
+export interface Tally { looked: number; same: number; dead: number; notfit: number; stopped: number; /** Found with a work address of their own; a name, but the company's address; no name at all; and left out because nobody could be written to. */ own: number; named: number; shared: number; nobody: number }
 export interface Work {
   /** What the customer typed for a new campaign's place, until it is drafted. */
   placeTyped?: string;
   /** A place that was named and could not be found. */
   lost?: string;
   count?: GroupCount | null;
+  /** Businesses with a website and no address are read too: somebody can find the person there (lib/people.ts `canFindPeople`). */
+  sites?: boolean;
+  /** Why fewer people were looked up than there are: today's limit, or our supplier. */
+  whoNote?: '' | 'limit' | 'supplier';
   look?: Look;
   tally?: Tally;
   /** Read since the last time people were asked for: the search stops and says so rather than read for ever. */
@@ -189,8 +210,9 @@ export interface CampaignRow {
   lease_until: string; seen_at: string; told_at: string; created_at: string; updated_at: string;
   sending: string; send_on: number; send_why: string; /** Automatic management (lib/clientManage.ts). */ share: number; weight: number; held: number; paused_why: string; judged_from: string;
 }
-export interface Counts { checking: number; waiting: number; approved: number; no: number }
-export const NO_COUNTS: Counts = { checking: 0, waiting: 0, approved: 0, no: 0 };
+/** checking: looked at again by new rules. finding: fits, and the right person there is being looked for. */
+export interface Counts { checking: number; finding: number; waiting: number; approved: number; no: number }
+export const NO_COUNTS: Counts = { checking: 0, finding: 0, waiting: 0, approved: 0, no: 0 };
 
 /** People at a time, and the most one campaign holds. */
 export const ROUND = 50;
@@ -207,17 +229,20 @@ export const emailKey = (b: Brief) => JSON.stringify([b.offer, b.problem]);
 
 /** The next piece of work, from how things stand. '' when it is the customer's turn. */
 export function nextJob(kind: 'find' | 'import', b: Brief, w: Work, c: Counts, want: number): Job {
-  const have = c.waiting + c.approved + c.checking;
+  const have = c.waiting + c.approved + c.checking + c.finding;
+  const there = (w.count?.emails ?? 0) + (w.sites ? w.count?.websites ?? 0 : 0);
   const people = c.waiting + c.approved > 0;
   /* Somebody pressed "Write to this one" and is looking at the box. */
   if (w.writeFor && people) return 'write';
   const write: Job = people && w.email === undefined ? 'write' : '';
   if (kind === 'import') return c.checking ? 'mail' : write;
   if (c.checking) return 'recheck';
+  /* Before the next ones are looked for: who was found is shown a handful at a time. */
+  if (c.finding) return 'who';
   if (!b.places.length || !b.trades.length) return '';
   if (!w.count) return 'count';
   /* None under these names: once, the broader kind they may be filed under ("Flour mills" in Punjab: none, 2027-01-01). */
-  if (!w.count.emails) return w.reworded ? write : 'reword';
+  if (!there) return w.reworded ? write : 'reword';
   if (have >= want || w.tired) return write;
   if (w.look?.pool.length) return 'check';
   return w.look?.dry ? write : 'find';
@@ -260,7 +285,7 @@ export function cleanRows(raw: unknown): { rows: ImportRow[]; bad: number; twice
 /* ── What the browser is given ── */
 
 const parse = <T>(s: string, or: T): T => { try { return JSON.parse(s) as T; } catch { return or; } };
-export const NO_TALLY: Tally = { looked: 0, same: 0, dead: 0, notfit: 0, stopped: 0 };
+export const NO_TALLY: Tally = { looked: 0, same: 0, dead: 0, notfit: 0, stopped: 0, own: 0, named: 0, shared: 0, nobody: 0 };
 
 export function campaignView(r: CampaignRow, counts: Counts, mails: MailCounts = NO_MAILS) {
   const brief = cleanBrief(parse(r.brief, {}));
@@ -270,7 +295,7 @@ export function campaignView(r: CampaignRow, counts: Counts, mails: MailCounts =
   return {
     id: r.id, projectId: r.project_id, name: r.name, kind: r.kind, want: r.want, createdAt: r.created_at, updatedAt: r.updated_at, run: r.run,
     ...v, state: stateOf(v), brief,
-    found: w.count ?? null, lost: w.lost ?? '', tally: { ...NO_TALLY, ...w.tally }, tired: !!w.tired, dry: !!w.look?.dry && !w.look.pool.length, reworded: w.reworded ?? [], away: w.away ?? [],
+    found: w.count ?? null, sites: !!w.sites, whoNote: w.whoNote ?? '', lost: w.lost ?? '', tally: { ...NO_TALLY, ...w.tally }, tired: !!w.tired, dry: !!w.look?.dry && !w.look.pool.length, reworded: w.reworded ?? [], away: w.away ?? [],
     emailFailed: w.emailFailed ?? '',
     sending: cleanSending(parse(r.sending, {})), sendOn: !!r.send_on && !r.held, sendWhy: r.send_why, mails,
     /** Paused together with the others. */ held: !!r.send_on && !!r.held, /** Why we paused it; '' when we did not. */ pausedWhy: r.send_on ? '' : r.paused_why, /** Emails a day automatic management gives it; -1 when only its own limit counts. */ share: r.share,

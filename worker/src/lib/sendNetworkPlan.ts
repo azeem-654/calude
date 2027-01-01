@@ -168,12 +168,12 @@ export function notReady(s: Sending, offer: string): { field: string; text: stri
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** The letter as typed, then who it is from and how to stop it. Plain on purpose: no pictures, no tracking. */
-export function dress(body: string, o: { business: string; address: string; stop: string }): { html: string; text: string } {
-  const who = `${o.business}, ${o.address}`;
+export function dress(body: string, o: { business: string; address: string; stop: string; /** Who gave us their details, by name: its terms ask for that at first contact (lib/people.ts). */ via?: string }): { html: string; text: string } {
+  const who = `${o.business}, ${o.address}`, via = o.via ? `Your work contact details came from ${o.via}.` : '';
   return {
-    text: `${body}\n\n--\n${who}\nDon't want to hear from us? Reply "stop"${o.stop ? `, or open ${o.stop}` : ''}.`,
+    text: `${body}\n\n--\n${who}\n${via ? `${via}\n` : ''}Don't want to hear from us? Reply "stop"${o.stop ? `, or open ${o.stop}` : ''}.`,
     html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${esc(body).replace(/\n/g, '<br>')}</div>`
-      + `<p style="margin-top:28px;font-family:Arial,sans-serif;font-size:12px;color:#667">${esc(who)}<br>Don’t want to hear from us? Reply “stop”${o.stop ? `, or <a href="${esc(o.stop)}" style="color:#667">unsubscribe here</a>` : ''}.</p>`,
+      + `<p style="margin-top:28px;font-family:Arial,sans-serif;font-size:12px;color:#667">${esc(who)}<br>${via ? `${esc(via)}<br>` : ''}Don’t want to hear from us? Reply “stop”${o.stop ? `, or <a href="${esc(o.stop)}" style="color:#667">unsubscribe here</a>` : ''}.</p>`,
   };
 }
 

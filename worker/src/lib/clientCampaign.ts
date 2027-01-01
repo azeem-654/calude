@@ -22,11 +22,14 @@
  * 2. A first handful, judged one by one against them.
  * 3. One of each company, and nobody already in this business workspace.
  * 4. When few pass, the ones turned away are read and the kinds reworded, once.
- * 5. The rest is a reserve: counted, and only read when more are asked for.
+ * 5. Who to write to at each one that fits (`who`, lib/people.ts), before it is shown.
+ * 6. The rest is a reserve: counted, and only read when more are asked for.
  */
 import { dataGet, nowIso, type Env } from './db';
 import { notify } from './office';
-import { countPlaces, placeFor } from './placesIndex';
+import { canFindPeople, findWho, jobsFor, type Pending } from './people';
+import type { Who } from './peoplePlan';
+import { countPlaces, placeFor, removedOf } from './placesIndex';
 import { adoptSiteTestOrigin } from './readSite';
 import { suppressedSet } from './suppression';
 import { MATERIAL, Said, ask, canBeMailed, clip, gather, judge, list, signer, writeLetter } from './clientSearch';
@@ -99,12 +102,13 @@ export interface Change { ok: boolean; /** People it would turn away: said first
 export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o: { confirm?: boolean; log?: LogLine; /** Our own rewording taken back is not done again. */ undo?: boolean } = {}): Promise<Change> {
   const before = cleanBrief(parse(row.brief, {}));
   /* A list the customer brought is theirs: only what is written to them can change. */
-  const ops = real(before, asked).filter(x => row.kind === 'find' || 'to' in x && x.field !== 'size');
+  const ops = real(before, asked).filter(x => row.kind === 'find' || 'to' in x && x.field !== 'size' && x.field !== 'reach');
   if (!ops.length) return { ok: true, ops };
   const fx = effect(before, ops);
-  const mine = fx.search || fx.recheck
-    ? (await env.DB.prepare("SELECT id, query, stage FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking')").bind(row.account_id, row.id).all<{ id: string; query: string; stage: string }>()).results ?? [] : [];
-  const gone = mine.filter(p => fx.drops(p.query));
+  const mine = fx.search || fx.recheck || fx.people || fx.named
+    ? (await env.DB.prepare("SELECT id, query, stage, COALESCE(json_extract(NULLIF(note, ''), '$.who.own'), 0) AS own FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking', 'finding')").bind(row.account_id, row.id).all<{ id: string; query: string; stage: string; own: number }>()).results ?? [] : [];
+  /* Those whose person is still being looked for may turn out to have one. */
+  const gone = mine.filter(p => fx.drops(p.query) || (fx.named && p.stage === 'waiting' && !p.own));
   if (gone.length && !o.confirm) return { ok: false, confirm: gone.length, ops };
 
   const after = apply(before, ops);
@@ -114,20 +118,25 @@ export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o:
   const still = 'AND EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)';
   const args: unknown[] = [JSON.stringify(after), now, ...(log ? [JSON.stringify(log)] : [])];
   const batch: D1PreparedStatement[] = [];
-  if (fx.search || fx.recheck) {
+  if (fx.search || fx.recheck || fx.people || fx.named) {
     const work = parse<Work>(row.work, {});
     const where = ops.some(x => x.field === 'places' || x.field === 'trades');
-    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: o.undo ? [] : undefined, broad: undefined } : {}) };
+    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: o.undo ? [] : undefined, broad: undefined } : {}), /* It greets whoever had the job before. */ ...(fx.people && work.email ? { email: undefined } : {}) };
     const left = mine.filter(p => !gone.includes(p));
     /* Some may still be being looked at for the change before this one. */
     const checking = fx.recheck ? left.length : left.filter(p => p.stage === 'checking').length;
     const c = await countOne(env, row.account_id, row.id);
-    const counts: Counts = { ...c, checking, waiting: left.length - checking };
+    const rest = left.filter(p => !(fx.recheck || p.stage === 'checking'));
+    const finding = fx.people ? rest.length : rest.filter(p => p.stage === 'finding').length;
+    const counts: Counts = { ...c, checking, finding, waiting: left.length - checking - finding };
     for (let i = 0; i < gone.length; i += 80) {
       const some = gone.slice(i, i + 80);
-      batch.push(env.DB.prepare(`DELETE FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking') AND id IN (${some.map(() => '?').join(',')}) ${still}`).bind(row.account_id, row.id, ...some.map(x => x.id), row.id, row.run + 1));
+      batch.push(env.DB.prepare(`DELETE FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking', 'finding') AND id IN (${some.map(() => '?').join(',')}) ${still}`).bind(row.account_id, row.id, ...some.map(x => x.id), row.id, row.run + 1));
     }
-    if (fx.recheck) batch.push(env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'checking' WHERE account_id = ? AND campaign_id = ? AND stage = 'waiting' ${still}`).bind(row.account_id, row.id, row.id, row.run + 1));
+    /* Another job: whoever was found goes, and the company's own address is back until the right person is found. */
+    if (fx.people) batch.push(env.DB.prepare(`UPDATE crm_project_prospects SET stage = CASE stage WHEN 'waiting' THEN 'finding' ELSE stage END, email = CASE WHEN json_type(NULLIF(note, ''), '$.at') IS NULL THEN email ELSE json_extract(note, '$.at') END, person_name = '', person_role = '',
+      note = json_remove(COALESCE(NULLIF(note, ''), '{}'), '$.who', '$.pend') WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking', 'finding') ${still}`).bind(row.account_id, row.id, row.id, row.run + 1));
+    if (fx.recheck) batch.push(env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'checking' WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'finding') ${still}`).bind(row.account_id, row.id, row.id, row.run + 1));
     sets.push('work = ?', 'job = ?', 'run = run + 1', 'tries = 0', "failed = ''", "lease_until = ''", "told_at = ''", 'seen_at = ?');
     args.push(JSON.stringify(next), row.status === 'on' ? nextJob(row.kind, after, next, counts, row.want) : '', now);
   }
@@ -162,13 +171,13 @@ export async function understandChat(env: Env, row: CampaignRow, text: string): 
   const raw = await ask<Record<string, unknown>>(env, row, [
     'You look after one campaign that finds businesses for its owner to write to. The owner just wrote to you. Work out which settings they want changed, and answer in one or two short, plain sentences.',
     MATERIAL,
-    `The campaign now:\n${JSON.stringify({ name: row.name, whatIsOffered: b.offer, problemItSolves: b.problem, places: b.places.map(p => p.name), kinds: b.trades, mustBe: b.must, mustNotBe: b.not, neverWriteTo: b.never.slice(0, 20), size: b.size })}`,
+    `The campaign now:\n${JSON.stringify({ name: row.name, whatIsOffered: b.offer, problemItSolves: b.problem, places: b.places.map(p => p.name), kinds: b.trades, mustBe: b.must, mustNotBe: b.not, neverWriteTo: b.never.slice(0, 20), size: b.size, jobsToWriteTo: b.roles, onlyNamedPeople: b.reach === 'person' })}`,
     `Facts: ${c.waiting} people wait for the owner's yes, ${c.approved} are approved, ${c.no} were turned down by the owner. ${w.count ? `The directory has about ${w.count.emails} such businesses with an email address.` : ''} ${m.sent} emails were sent and ${m.replied} people answered. Sending is ${row.send_on ? 'on' : 'off'}. The owner starts, pauses and sets sending on the Sending tab; you cannot send, approve or remove anybody.`,
     before.length ? `Said before:\n<<<\n${before.join('\n')}\n>>>` : '',
     `The owner's message:\n<<<\n${text}\n>>>`,
-    'Return JSON only: {"reply":"","places_add":[],"places_remove":[],"kinds_add":[],"kinds_remove":[],"must_add":[],"must_remove":[],"not_add":[],"not_remove":[],"never_add":[],"size":"","offer":"","problem":""}',
+    'Return JSON only: {"reply":"","places_add":[],"places_remove":[],"kinds_add":[],"kinds_remove":[],"must_add":[],"must_remove":[],"not_add":[],"not_remove":[],"never_add":[],"jobs_add":[],"jobs_remove":[],"only_named":"","size":"","offer":"","problem":""}',
     'Leave out or leave empty everything they did not ask to change. To take something out, copy it exactly from the campaign. Change only what was asked, and do not add ideas of your own.',
-    'places: "Town, State or County, Country". "Only" a place means add it and remove the others. kinds: names a public business directory uses, plural. must and not: short rules about a business, under 12 words, without "must": "a franchise", "open at weekends". never_add: names of single businesses. size: small, large or any.',
+    'places: "Town, State or County, Country". "Only" a place means add it and remove the others. kinds: names a public business directory uses, plural. must and not: short rules about a business, under 12 words, without "must": "a franchise", "open at weekends". never_add: names of single businesses. jobs: the job titles of the people to write to there, like "Production Manager". only_named: "yes" to write only to people with a work address of their own, "no" to use the company\'s address when nobody is found. size: small, large or any.',
     'reply: what you will change and nothing about how it turned out. If the message is a question, answer it from the facts above, or say you do not know. If it cannot be done with these settings, say so.',
   ].filter(Boolean).join('\n'), 0.1, 'extract');
   const add = await Promise.all(list(raw.places_add, 120, 6).map(async t => ({ typed: t, at: await placeFor(env, t) })));
@@ -185,6 +194,8 @@ export async function understandChat(env: Env, row: CampaignRow, text: string): 
     { field: 'must', add: list(raw.must_add, 160, 5), out: list(raw.must_remove, 160, 10) },
     { field: 'not', add: list(raw.not_add, 160, 5), out: list(raw.not_remove, 160, 10) },
     { field: 'never', add: list(raw.never_add, 120, 10), out: [] },
+    { field: 'roles', add: list(raw.jobs_add, 60, 6), out: list(raw.jobs_remove, 60, 6) },
+    ...(['yes', 'no'].includes(String(raw.only_named)) ? [{ field: 'reach', to: raw.only_named === 'yes' ? 'person' : 'any', was: b.reach } as Op] : []),
     ...(['any', 'small', 'large'].includes(size) ? [{ field: 'size', to: size, was: b.size } as Op] : []),
     ...(['offer', 'problem'] as const).filter(k => clip(raw[k], 400)).map(k => ({ field: k, to: clip(raw[k], 400), was: b[k] }) as Op),
   ];
@@ -231,7 +242,7 @@ async function draft({ env, row, brief, work }: Ctx): Promise<Done> {
 async function count({ env, brief, work }: Ctx): Promise<Done> {
   const c = await countPlaces(env, brief.trades, brief.places.map(p => p.name));
   if (!c.ok) throw new Said('The business directory could not be read just now.');
-  return { work: { ...work, count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
+  return { work: { ...work, sites: await canFindPeople(env), count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
 }
 
 /** Everybody this business workspace already has, its Contacts too: a customer of theirs must not get a first email. */
@@ -253,7 +264,7 @@ async function find({ env, row, brief, work }: Ctx): Promise<Done> {
   const me = await sellerOf(env, row.account_id, row.project_id);
   const trades = work.count?.trades.length ? work.count.trades : brief.trades;
   const queue = trades.flatMap(trade => brief.places.map(p => ({ group: '', trade, place: p.name })));
-  await gather(env, look, queue, { size: POOL, rivals: brief.never, own: { name: me?.name ?? '', site: me?.site ?? '' }, known: await knownTo(env, row) });
+  await gather(env, look, queue, { size: POOL, rivals: brief.never, own: { name: me?.name ?? '', site: me?.site ?? '' }, known: await knownTo(env, row), sites: work.sites });
   const round = { judged: 0, kept: 0, ...work.round, searches: (work.round?.searches ?? 0) + 1 };
   return { work: { ...work, look, round, tired: work.tired || round.searches >= ROUND_SEARCHES, tally: more(work, { looked: look.refs.length - was, same: look.removed.same - same }) } };
 }
@@ -282,7 +293,7 @@ async function check(x: Ctx): Promise<Done> {
   const some = look.pool.splice(0, perCheck(row)).filter(p => !isRival(p, brief.never, { name: '', site: '' }));
   const no = await suppressedSet(env, row.account_id);
   const asked = some.filter(p => !no.has(p.email));
-  const alive = await canBeMailed(env, asked);
+  const alive = [...await canBeMailed(env, asked.filter(p => p.email)), ...asked.filter(p => !p.email)];
   const out = await judgeAs(x, alive);
   const keep = out.filter(j => j.keep);
   const now = nowIso();
@@ -296,16 +307,16 @@ async function check(x: Ctx): Promise<Done> {
   if (keep.length) {
     await env.DB.batch(keep.map(({ lead: p, why }) => env.DB.prepare(
       `INSERT OR IGNORE INTO crm_project_prospects (id, account_id, project_id, campaign_id, stage, ref, name, email, phone, website, address, category, email_status, query, source, status, found_at, note)
-       SELECT ?,?,?,?, 'waiting', ?,?,?,?,?,?,?,?,?, 'free', 'ready', ?, ? WHERE EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)`,
+       SELECT ?,?,?,?, 'finding', ?,?,?,?,?,?,?,?,?, 'free', 'ready', ?, ? WHERE EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)`,
     ).bind(`pp-${crypto.randomUUID()}`, row.account_id, row.project_id, row.id, p.ref, p.name, p.email, p.phone.slice(0, 40), p.website.slice(0, 300), p.address.slice(0, 300), p.category.slice(0, 80),
-      p.emailStatus, p.query.slice(0, 200), now, JSON.stringify({ about: p.about, why }), row.id, row.run)));
+      p.emailStatus, p.query.slice(0, 200), now, JSON.stringify({ about: p.about, why, at: p.email }), row.id, row.run)));
   }
   return { work: w, ...(shouldReword(w) ? { next: 'reword' as Job } : {}) };
 }
 
 /** Most were turned away. Read what they were, and ask the directory for better kinds: shown to the customer, and theirs to change back. */
 async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
-  const none = !work.count?.emails;
+  const none = !work.count?.emails && !(work.sites && work.count?.websites);
   const raw = await ask<{ kinds?: unknown }>(env, askAs(row), [
     none ? 'A public business directory has nothing under the names a search used. Choose the kinds it may file these businesses under instead.' : 'A search of a public business directory brings up the wrong businesses. Choose better words to search it with.',
     MATERIAL,
@@ -314,7 +325,7 @@ async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
   ].join('\n'), 0.2, 'extract');
   const kinds = list(raw.kinds, 60, 4);
   const c = kinds.length ? await countPlaces(env, kinds, brief.places.map(p => p.name)) : null;
-  const ops = c?.ok && c.emails ? changesTo(brief, { trades: kinds }) : [];
+  const ops = c?.ok && (c.emails || work.sites && c.websites) ? changesTo(brief, { trades: kinds }) : [];
   /* No better words: go on with the old ones, and do not ask again. */
   if (!ops.length || !c) return { work: { ...work, reworded: [] } };
   const after = apply(brief, ops);
@@ -322,10 +333,10 @@ async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
   return { brief: after, work: { ...work, reworded: kinds, broad: none, look: newLook(), count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
 }
 
-interface PRow { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; email_status: string; person_name: string; note: string }
-const P = 'id, ref, name, email, phone, website, address, category, query, email_status, person_name, note';
+interface PRow { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; email_status: string; person_name: string; person_role: string; note: string }
+const P = 'id, ref, name, email, phone, website, address, category, query, email_status, person_name, person_role, note';
 const leadOf = (r: PRow): Lead & { id: string } => ({ id: r.id, ref: r.ref, name: r.name, email: r.email, phone: r.phone, website: r.website, address: r.address, category: r.category, country: '', group: '', about: parse<{ about?: string }>(r.note, {}).about ?? '', why: '', emailStatus: r.email_status, query: r.query });
-const waitingOnUs = (x: Ctx, n: number) => x.env.DB.prepare(`SELECT ${P} FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = 'checking' ORDER BY id LIMIT ?`).bind(x.row.account_id, x.row.id, n).all<PRow>().then(r => r.results ?? []);
+const waitingOnUs = (x: Ctx, n: number, stage = 'checking') => x.env.DB.prepare(`SELECT ${P} FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = ? ORDER BY id LIMIT ?`).bind(x.row.account_id, x.row.id, stage, n).all<PRow>().then(r => r.results ?? []);
 
 /** The rules got stricter: those waiting are looked at again. */
 async function recheck(x: Ctx): Promise<Done> {
@@ -340,11 +351,75 @@ async function recheck(x: Ctx): Promise<Done> {
   const only = "AND account_id = ? AND stage = 'checking' AND EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)";
   if (rows.length) {
     await env.DB.batch([
-      ...out.filter(j => j.keep).map(j => env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'waiting', note = json_patch(note, ?) WHERE id = ? ${only}`).bind(JSON.stringify({ why: j.why, about: j.lead.about }), byRef.get(j.lead.ref), row.account_id, row.id, row.run)),
+      ...out.filter(j => j.keep).map(j => env.DB.prepare(`UPDATE crm_project_prospects SET stage = CASE WHEN json_type(note, '$.who') IS NULL THEN 'finding' ELSE 'waiting' END, note = json_patch(note, ?) WHERE id = ? ${only}`).bind(JSON.stringify({ why: j.why, about: j.lead.about }), byRef.get(j.lead.ref), row.account_id, row.id, row.run)),
       ...gone.map(j => env.DB.prepare(`DELETE FROM crm_project_prospects WHERE id = ? ${only}`).bind(byRef.get(j.lead.ref), row.account_id, row.id, row.run)),
     ]);
   }
   return { work: { ...work, tally: more(work, { notfit: gone.length }), away: [...gone.map(j => ({ name: j.lead.name, why: j.why })), ...(work.away ?? [])].slice(0, 20) } };
+}
+
+/** Companies one `who` job looks into: five pages each, and a wait for the supplier. */
+const PER_WHO = 5;
+
+/** Which of these addresses somebody in this business workspace already has: another prospect, or one of its Contacts. */
+async function taken(env: Env, row: CampaignRow, rows: PRow[], emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const [had, contacts] = await Promise.all([
+    env.DB.prepare(`SELECT id, email FROM crm_project_prospects WHERE account_id = ? AND project_id = ? AND email IN (${emails.map(() => '?').join(',')})`).bind(row.account_id, row.project_id, ...emails).all<{ id: string; email: string }>(),
+    dataGet(env.DB, row.account_id, 'crm_contacts'),
+  ]);
+  const own = new Map(rows.map(r => [r.id, r.email])), people = parse<{ email?: string }[]>(contacts ?? '[]', []);
+  return new Set([...(had.results ?? []).filter(h => !own.has(h.id)).map(h => h.email), ...(Array.isArray(people) ? people : []).map(p => String(p.email ?? '').toLowerCase())]);
+}
+
+/**
+ * Who to write to at each one that fits, and then it is shown. Somebody who
+ * asked to be left alone, or is a contact already, is not replaced by their
+ * company's shared address: that would be writing to them by another door.
+ */
+async function who(x: Ctx): Promise<Done> {
+  const { env, row, brief, work } = x;
+  if (!brief.roles.length) return { work, brief: cleanBrief({ ...brief, roles: await jobsFor(env, askAs(row), { ...brief, name: row.name }) }) };
+  const rows = await waitingOnUs(x, PER_WHO, 'finding');
+  if (!rows.length) return { work };
+  type Note = { at?: string; pend?: Pending };
+  const notes = new Map(rows.map(r => [r.id, parse<Note>(r.note, {})]));
+  const shared = (r: PRow) => notes.get(r.id)?.at ?? r.email;
+  const ccOf = (r: PRow) => { const at = r.query.slice(r.query.indexOf('|') + 1); return brief.places.find(p => p.name.toLowerCase() === at)?.cc ?? (brief.places.length === 1 ? brief.places[0].cc : ''); };
+  const { found, note } = await findWho(env, askAs(row), rows.map(r => ({ id: r.id, name: r.name, website: r.website, email: shared(r), cc: ccOf(r), pend: notes.get(r.id)?.pend })), brief.roles);
+
+  const emails = [...new Set([...found.values()].map(f => f.email).filter(Boolean))];
+  const [no, had, alive, listed] = await Promise.all([
+    suppressedSet(env, row.account_id), taken(env, row, rows, emails),
+    canBeMailed(env, emails.map(email => ({ email, emailStatus: '' }))),
+    removedOf(env, emails),
+  ]);
+  if (!listed) throw new Said('The list of people who must not be emailed could not be read just now.');
+  const on = new Map(alive.map(a => [a.email, a.emailStatus]));
+  const only = "AND account_id = ? AND stage = 'finding' AND EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)";
+  const q: D1PreparedStatement[] = [], t = { own: 0, named: 0, shared: 0, nobody: 0, stopped: 0, same: 0 };
+  const drop = (r: PRow) => q.push(env.DB.prepare(`DELETE FROM crm_project_prospects WHERE id = ? ${only}`).bind(r.id, row.account_id, row.id, row.run));
+  const changed = new Set<string>(), twice = new Set<string>();
+  for (const r of rows) {
+    const f = found.get(r.id);
+    if (f?.pend) { q.push(env.DB.prepare(`UPDATE crm_project_prospects SET note = json_set(note, '$.pend', json(?)) WHERE id = ? ${only}`).bind(JSON.stringify(f.pend), r.id, row.account_id, row.id, row.run)); continue; }
+    const mail = f?.email ?? '';
+    if (mail && (no.has(mail) || listed.has(mail))) { t.stopped++; drop(r); continue; }
+    if (mail && (had.has(mail) || twice.has(mail))) { t.same++; drop(r); continue; }
+    const own = !!mail && on.has(mail), email = own ? mail : shared(r);
+    if (!email || (brief.reach === 'person' && !own)) { t.nobody++; drop(r); continue; }
+    twice.add(email);
+    t[own ? 'own' : f?.name ? 'named' : 'shared']++;
+    const kind: Who = { how: f?.how ?? '', own, via: f?.via, page: f?.page, profile: f?.profile };
+    changed.add(r.ref);
+    q.push(env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'waiting', email = ?, email_status = ?, person_name = ?, person_role = ?, note = json_set(json_remove(CASE WHEN note = '' THEN '{}' ELSE note END, '$.pend'), '$.who', json(?), '$.at', ?) WHERE id = ? ${only}`)
+      .bind(email, own ? on.get(mail)! : r.email_status, f?.name ?? '', f?.role ?? '', JSON.stringify(kind), shared(r), r.id, row.account_id, row.id, row.run));
+  }
+  if (q.length) await env.DB.batch(q);
+  const w: Work = { ...work, whoNote: note || undefined, tally: more(work, t) };
+  /* The example was written to "the team", or to somebody else. */
+  if (w.email && changed.has(w.email.ref) && found.size) { const r = rows.find(p => p.ref === w.email!.ref), f = r && found.get(r.id); if (f?.name) { w.writeFor = w.email.ref; w.email = undefined; } }
+  return { work: w };
 }
 
 /** The customer's own list: is there a mail server for each, and has any of them asked to be left alone? */
@@ -371,13 +446,13 @@ async function write({ env, row, brief, work }: Ctx): Promise<Done> {
   const me = await sellerOf(env, row.account_id, row.project_id);
   if (!to || !me) return { work: { ...work, email: null }, next: '' };
   const email = await writeLetter(env, askAs(row), {
-    from: await signer(env, row.user_email, me.name), business: me.name, what: me.what, selling: brief.offer || me.services, to: { ...leadOf(to), person: to.person_name }, need: brief.problem,
+    from: await signer(env, row.user_email, me.name), business: me.name, what: me.what, selling: brief.offer || me.services, to: { ...leadOf(to), person: to.person_name, role: to.person_role }, need: brief.problem,
     change: work.emailNote, last: work.email?.ref === to.ref ? work.email.body : '',
   });
   return { work: { ...work, writeFor: undefined, emailNote: undefined, emailFailed: undefined, email: { ...email, key: emailKey(brief) } } };
 }
 
-const JOBS: Record<Exclude<Job, ''>, (x: Ctx) => Promise<Done>> = { draft, count, find, check, reword, recheck, mail, write };
+const JOBS: Record<Exclude<Job, ''>, (x: Ctx) => Promise<Done>> = { draft, count, find, check, who, reword, recheck, mail, write };
 
 /** One job of one campaign, by whoever holds the lease. One started before a change writes nothing. */
 export async function stepCampaign(env: Env, id: string, accountId: string): Promise<boolean> {
@@ -429,8 +504,8 @@ export async function runClientCampaigns(env: Env, budgetMs = 40_000): Promise<n
 
 /** "People are waiting for your yes", or that there is nobody, once for each time they were asked for. */
 async function tell(env: Env, id: string, accountId: string): Promise<void> {
-  const { waiting, approved, checking } = await countOne(env, accountId, id);
-  if (checking) return;
+  const { waiting, approved, checking, finding } = await countOne(env, accountId, id);
+  if (checking || finding) return;
   const row = await env.DB.prepare(`UPDATE crm_client_campaigns SET told_at = ? WHERE id = ? AND account_id = ? AND job = '' AND failed = '' AND status = 'on' AND told_at = '' AND seen_at < ? RETURNING *`)
     .bind(nowIso(), id, accountId, later(-AWAY)).first<CampaignRow>();
   if (!row) return;

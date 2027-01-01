@@ -231,7 +231,7 @@ function FoundRow({ c }: { c: CampaignView }) {
   return (
     <tr>
       <th scope="row"><Link to={`/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</Link><StatePill c={c} /></th>
-      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">{n(c.mails.wrote)}</td><td data-label="Replied">{n(c.mails.replied)}</td><td data-label="Interested">{n(c.mails.hot)}</td>
+      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking + c.counts.finding)}</td><td data-label="Emailed">{n(c.mails.wrote)}</td><td data-label="Replied">{n(c.mails.replied)}</td><td data-label="Interested">{n(c.mails.hot)}</td>
     </tr>
   );
 }

@@ -427,7 +427,7 @@ export function contactLinks(html: string, base: string): string[] {
   return out;
 }
 
-export function harvest(text: string, host: string): string[] {
+export function harvest(text: string, host: string, most = 5): string[] {
   const found = new Set<string>();
   for (const raw of text.match(EMAIL_RE) ?? []) {
     const e = raw.toLowerCase().replace(/[.,;:)]+$/, '');
@@ -438,7 +438,7 @@ export function harvest(text: string, host: string): string[] {
     const bare = host.replace(/^www\./, '');
     if (domain !== bare && !domain.endsWith(`.${bare}`)) continue;
     found.add(e);
-    if (found.size >= 5) break;
+    if (found.size >= most) break;
   }
   return [...found];
 }

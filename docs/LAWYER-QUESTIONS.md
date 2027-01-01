@@ -62,10 +62,20 @@ our other customers from writing to that person, since we send for all of them?
 correct the draft below. In particular: may bought credit run out, must unused
 credit be refunded, and do gift-card or stored-value rules apply?
 
-**11. Buying details of people.** Not done today; we are considering it. A supplier would
-give us a person's name, job title, employer, LinkedIn link and work email, and our
-customers would see them and write to that person. May we, for which countries, and
-what must the supplier promise us in writing about where the details come from?
+**11. Names and work addresses of people.** Built on 2 January 2027, and not yet released.
+For each company the software looks for the person who decides:
+- On the company's own website, for a name, a job and a printed address.
+- With a supplier, Icypeas (a French company; **off until we save a key**). It gives a name,
+  job, employer, LinkedIn link and work email. Our customers see these and write to that person.
+- When a website shows how the company writes its addresses, we may work out one person's
+  address the same way, and use it only if a check says the mailbox exists.
+
+Icypeas' [terms](https://www.icypeas.com/legal/terms-of-service) (sections 7 and 8) allow
+this inside our product, and ask for: business use only; the first email names Icypeas as
+the source and offers a way to object (our software adds both); and our customers bound in
+writing to rules as strict. May we do each of these, and for which countries? Please write
+the clause our terms need. Is naming the source enough under GDPR article 14, or must the
+email link to a notice? We have not read Icypeas' data processing agreement.
 
 ## Draft words about credit, for you to correct
 

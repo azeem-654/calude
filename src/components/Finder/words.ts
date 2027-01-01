@@ -1,5 +1,6 @@
 /** How the client finder says numbers and states, the same on every screen. */
 import type { CampaignView } from '../../services/clientCampaign';
+import type { Who } from '../../../worker/src/lib/peoplePlan';
 import type { Sort } from '../../services/clientReplies';
 
 export const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
@@ -39,7 +40,7 @@ export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
   /* Ours to say before anything else: it stays like this until they do something. */
   if (c.pausedWhy && c.state !== 'stopped') return ['We paused it', 'warn'];
   switch (c.state) {
-    case 'working': return [c.job === 'mail' ? 'Checking addresses' : c.job === 'draft' ? 'Being prepared' : c.job === 'recheck' ? 'Checking again' : c.job === 'write' ? 'Writing an example' : 'Finding people', 'good'];
+    case 'working': return [c.job === 'mail' ? 'Checking addresses' : c.job === 'draft' ? 'Being prepared' : c.job === 'recheck' ? 'Checking again' : c.job === 'write' ? 'Writing an example' : c.job === 'who' ? 'Finding who to write to' : 'Finding people', 'good'];
     case 'failed': return ['Needs a look', 'warn'];
     case 'stopped': return ['Stopped', 'idle'];
     case 'review': return [`${c.counts.waiting.toLocaleString()} waiting for your yes`, 'warn'];
@@ -50,3 +51,13 @@ export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
 }
 /** Said wherever somebody approves. `on`: this campaign is sending already. */
 export const notSent = (on = false) => (on ? 'This campaign is sending, so an email is written for each one you approve.' : 'Approving sends nothing. You start that yourself, on the campaign’s Sending tab.');
+
+/** Whose address it is and where it came from. Said as it is: a shared address is never called somebody's own. */
+const HOW = { site: 'on their website', supplier: 'from Icypeas', web: 'published on the web', pattern: 'built the way their company writes addresses, and the mailbox exists', '': '' } as const;
+export function whoseAddress(name: string, w: Who | null): string {
+  if (!w) return '';
+  if (w.own) return `Their own address${HOW[w.how] ? `, ${HOW[w.how]}` : ''}`;
+  return name ? 'The company’s shared address. We did not find their own.' : 'The company’s shared address. We found nobody by name.';
+}
+/** How many of them the directory has that we can use. */
+export const inDirectory = (c: CampaignView) => (c.found ? c.found.emails + (c.sites ? c.found.websites : 0) : 0);

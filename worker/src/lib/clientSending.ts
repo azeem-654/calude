@@ -31,6 +31,7 @@ import { manageOf, stopIfDead } from './clientManage';
 import { styleOf } from './clientManagePlan';
 import { cleanBrief, emailKey, type Brief, type CampaignRow } from './clientCampaignPlan';
 import { parse } from './clientSetupPlan';
+import { cleanWho } from './peoplePlan';
 import { nowIso, type Env } from './db';
 import { logDelivery } from './deliveryLog';
 import { isFreeMail } from './emailVerify';
@@ -98,7 +99,7 @@ async function writeFollowUp(env: Env, who: Asker, o: { from: string; business: 
   return body;
 }
 
-interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; person_name: string; note: string }
+interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; person_name: string; person_role: string; note: string }
 
 /** Its own limit a day, or the smaller share automatic management gave it. */
 const dayOf = (c: CampaignRow, s: Sending) => (c.share >= 0 ? Math.min(s.perDay, c.share) : s.perDay);
@@ -140,7 +141,7 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
     const counts = (await mailCounts(env, accountId, { campaign: id })).get(id) ?? NO_MAILS;
     const approved = (await env.DB.prepare("SELECT COUNT(*) AS n FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = 'approved'").bind(accountId, id).first<{ n: number }>())?.n ?? 0;
     const people = n >= most ? [] : (await env.DB.prepare(
-      `SELECT p.id, p.ref, p.name, p.email, p.phone, p.website, p.address, p.category, p.query, p.person_name, p.note FROM crm_project_prospects p LEFT JOIN crm_client_mails m ON m.prospect_id = p.id AND m.step = 0
+      `SELECT p.id, p.ref, p.name, p.email, p.phone, p.website, p.address, p.category, p.query, p.person_name, p.person_role, p.note FROM crm_project_prospects p LEFT JOIN crm_client_mails m ON m.prospect_id = p.id AND m.step = 0
         WHERE p.account_id = ? AND p.campaign_id = ? AND p.stage = 'approved' AND p.email <> '' AND m.id IS NULL ORDER BY p.decided_at, p.found_at, p.id LIMIT ?`,
     ).bind(accountId, id, Math.min(most - n, ahead({ ...s, perDay: dayOf(row, s) }, counts, approved))).all<Person>()).results ?? [];
     const no = people.length ? await suppressedSet(env, accountId) : new Set<string>();
@@ -167,7 +168,7 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
         const style = styleOf(counts.people + i, share);
         const letter = await writeLetter(env, who, {
           from, business: me.name, what: me.what, selling: brief.offer || me.services, need: brief.problem, style, lang: s.lang === 'theirs' && country ? country : '',
-          to: { ref: p.ref, name: p.name, category: p.category, address: p.address, website: p.website, about: parse<{ about?: string }>(p.note, {}).about ?? '', person: p.person_name },
+          to: { ref: p.ref, name: p.name, category: p.category, address: p.address, website: p.website, about: parse<{ about?: string }>(p.note, {}).about ?? '', person: p.person_name, role: p.person_role },
         });
         const mid = `cm-${crypto.randomUUID()}`, now = nowIso();
         const r = await env.DB.prepare(
@@ -202,15 +203,16 @@ async function tellToRead(env: Env, id: string, accountId: string): Promise<void
 /* ── Sending ── */
 
 /** Everybody this must not go to now, and why. '' when it may. */
-async function notNow(env: Env, m: Mail): Promise<string> {
-  const p = await env.DB.prepare('SELECT stage, email FROM crm_project_prospects WHERE id = ? AND account_id = ?').bind(m.prospect_id, m.account_id).first<{ stage: string; email: string }>();
-  if (!p || p.stage !== 'approved') return 'No longer approved';
-  if (p.email !== m.to_email) return 'Their address changed';
+async function notNow(env: Env, m: Mail): Promise<{ why: string; via: string }> {
+  const no = (why: string) => ({ why, via: '' });
+  const p = await env.DB.prepare("SELECT stage, email, json_extract(NULLIF(note, ''), '$.who') AS who FROM crm_project_prospects WHERE id = ? AND account_id = ?").bind(m.prospect_id, m.account_id).first<{ stage: string; email: string; who: string | null }>();
+  if (!p || p.stage !== 'approved') return no('No longer approved');
+  if (p.email !== m.to_email) return no('Their address changed');
   const x = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM crm_client_replies WHERE prospect_id = ?1 AND kind <> 'auto') AS replied, (SELECT COUNT(*) FROM crm_client_mails WHERE to_email = ?2 AND bounced = 1) AS bounced,
     (SELECT COUNT(*) FROM crm_unsubscribes WHERE account_id = ?3 AND email = ?2) AS left`).bind(m.prospect_id, m.to_email, m.account_id).first<{ replied: number; bounced: number; left: number }>();
-  if (x?.replied) return 'They answered';
-  if (x?.left) return 'They asked not to be emailed';
-  return x?.bounced ? 'An email to this address came back' : '';
+  if (x?.replied) return no('They answered');
+  if (x?.left) return no('They asked not to be emailed');
+  return { why: x?.bounced ? 'An email to this address came back' : '', via: cleanWho(parse(p.who ?? '', null))?.via ?? '' };
 }
 const stop = (env: Env, id: string, why: string) => env.DB.prepare("UPDATE crm_client_mails SET status = 'stopped', error = ?, updated_at = ? WHERE id = ? AND status IN ('later', 'read', 'ready')").bind(why, nowIso(), id);
 /** What has not gone to this person yet, and now will not. */
@@ -247,7 +249,7 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
     const open = nextOpen(now, m.zone || 'UTC', s.hours[0], s.hours[1]);
     if (open > now) { await env.DB.prepare("UPDATE crm_client_mails SET due_at = ? WHERE id = ? AND status = 'ready'").bind(new Date(open).toISOString(), m.id).run(); continue; }
     if (!no.has(m.account_id)) no.set(m.account_id, await suppressedSet(env, m.account_id));
-    const why = no.get(m.account_id)!.has(m.to_email) ? 'They asked not to be emailed' : await notNow(env, m);
+    const { why, via } = no.get(m.account_id)!.has(m.to_email) ? { why: 'They asked not to be emailed', via: '' } : await notNow(env, m);
     if (why) { await stop(env, m.id, why).run(); continue; }
     if (!names.has(m.project_id)) names.set(m.project_id, (await sellerOf(env, m.account_id, m.project_id))?.name ?? '');
     const business = names.get(m.project_id)!;
@@ -280,7 +282,7 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
     }
     const url = await unsubscribeUrl(env, m.account_id, m.to_email, m.campaign_id);
     const first = m.step ? await env.DB.prepare('SELECT subject, message_id FROM crm_client_mails WHERE prospect_id = ? AND account_id = ? AND step < ? AND message_id <> \'\' ORDER BY step DESC LIMIT 1').bind(m.prospect_id, m.account_id, m.step).first<{ subject: string; message_id: string }>() : null;
-    const r = await sendFrom(env, out, box, { fromName: s.from, to: m.to_email, subject: m.subject, ...dress(m.body, { business, address: s.address, stop: url }), unsubscribeUrl: url || undefined, messageId, inReplyTo: first?.message_id });
+    const r = await sendFrom(env, out, box, { fromName: s.from, to: m.to_email, subject: m.subject, ...dress(m.body, { business, address: s.address, stop: url, via: m.step ? '' : via }), unsubscribeUrl: url || undefined, messageId, inReplyTo: first?.message_id });
     if (r.ok || r.error.startsWith(NO_ANSWER)) {
       const at = nowIso(), wait = s.follow[m.step];
       await env.DB.batch([

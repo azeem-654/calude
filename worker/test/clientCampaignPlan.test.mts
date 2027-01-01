@@ -39,6 +39,13 @@ ok('it stops when there are enough to ask about, and writes one example', nextJo
 ok('nobody there: other words once, and it does not search for ever', nextJob('find', B, { count: { ...count, emails: 0 } }, C({}), 50) === 'reword' && nextJob('find', B, { reworded: [], count: { ...count, emails: 0 } }, C({}), 50) === '');
 ok('read enough without finding enough: it stops', nextJob('find', B, { count, tired: true, email: null }, C({ waiting: 4 }), 50) === '');
 ok('those to look at again come before new ones', nextJob('find', B, { count }, C({ checking: 3 }), 50) === 'recheck');
+ok('whoever fits: the right person there is looked for, before more are searched', nextJob('find', B, { count }, C({ finding: 3 }), 50) === 'who' && nextJob('find', B, { count }, C({ finding: 3, checking: 1 }), 50) === 'recheck');
+ok('with a supplier of people, a business with only a website is worth a search', nextJob('find', B, { count: { ...count, emails: 0, websites: 9 } }, C({}), 50) === 'reword' && nextJob('find', B, { sites: true, count: { ...count, emails: 0, websites: 9 } }, C({}), 50) === 'find');
+const jobs = effect(B, [{ field: 'roles', add: ['Owner'], out: [] }]), named = effect(B, [{ field: 'reach', to: 'person', was: 'any' }]), open = effect({ ...B, reach: 'person' }, [{ field: 'reach', to: 'any', was: 'person' }]);
+ok('another job: the same businesses, other people', jobs.people && !jobs.search && !jobs.recheck && !jobs.named, jobs);
+ok('only named people: those without go; taken back, they are searched for again', named.named && !named.search && !named.people && open.search && !open.named, [named, open]);
+ok('both are said in words', inWords([{ field: 'roles', add: ['Owner'], out: ['Buyer'] }, { field: 'reach', to: 'person', was: 'any' }]).join(' / ') === 'Write to this job: Owner / Stop writing to this job: Buyer / Who gets it: Only people with a work address of their own', inWords([{ field: 'roles', add: ['Owner'], out: ['Buyer'] }]));
+ok('a brief from before has neither, and reads the same', (b => !b.roles.length && b.reach === 'any')(cleanBrief({ offer: 'x' })) && cleanBrief({ reach: 'person', roles: ['Owner', 'owner'] }).roles.length === 1);
 ok('their own list is checked, never searched for', nextJob('import', NO_BRIEF, {}, C({ checking: 3 }), 50) === 'mail' && nextJob('import', NO_BRIEF, { email: null }, C({ waiting: 3 }), 50) === '');
 ok('an example somebody asked for is next', nextJob('find', B, { count, writeFor: 'r' }, C({ waiting: 1 }), 50) === 'write');
 ok('few passed: reworded, once', shouldReword({ round: { judged: 12, kept: 2 } }) && !shouldReword({ round: { judged: 12, kept: 8 } }) && !shouldReword({ reworded: [], round: { judged: 12, kept: 0 } }));

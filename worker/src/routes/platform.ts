@@ -24,6 +24,7 @@
 import { apnsConfigured, serviceAccount } from '../lib/push';
 import { geoState } from './geoapify';
 import { verifierState } from './emailVerifier';
+import { peopleFinderState } from './peopleFinder';
 import { registerState } from './companiesHouse';
 import { body, fail, json } from '../lib/http';
 import { metaGet, userFromToken, type Env, type SessionUser } from '../lib/db';
@@ -225,6 +226,24 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
           : `${total.toLocaleString('en-US')} people. ${shared ? 'Open: customers\' business workspaces may draw on it (never search it).' : 'Closed: only you use it until you open it to customers\' business workspaces below.'}`,
       checkedAt: null,
       lastError: '',
+      where: { label: 'Below, on this tab' },
+      optional: true,
+    });
+  }
+
+  /* ── People finder: who to write to at a company (the client finder's campaigns) ── */
+  {
+    const k = await peopleFinderState(env);
+    services.push({
+      id: 'people_finder', name: `People finder (${k.name})`,
+      powers: 'Campaigns: the person who decides at a company, and their own work address, when the company’s website does not say',
+      state: !k.set ? 'off' : k.status === 'ok' ? 'ok' : k.status === 'error' ? 'error' : 'unchecked',
+      detail: !k.set ? 'Not set. Campaigns name only the people a company names on its own website, and write to the shared address otherwise.'
+        : k.status === 'ok' ? `Working. This month: ${k.month} address${k.month === 1 ? '' : 'es'} found for all customers.`
+          : k.status === 'error' ? 'It did not work the last time it was used: see the reason below. Campaigns go on with what companies publish themselves.'
+            : 'Saved, not yet proved. Press "Test connection" below.',
+      checkedAt: k.set && k.status !== 'unknown' ? k.updatedAt : null,
+      lastError: k.lastError,
       where: { label: 'Below, on this tab' },
       optional: true,
     });

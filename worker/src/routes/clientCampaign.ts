@@ -23,6 +23,7 @@ import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import { rateLimit } from '../lib/rateLimit';
 import { suppressedSet } from '../lib/suppression';
 import { parse } from '../lib/clientSetupPlan';
+import { cleanWho } from '../lib/peoplePlan';
 import { lookAgain } from '../lib/clientManage';
 import { mailCounts } from '../lib/clientSending';
 import { boxes, roadOf } from '../lib/sendNetwork';
@@ -30,7 +31,7 @@ import { campaignNow } from './clientSending';
 import { Said as SaidError } from '../lib/clientSearch';
 import { addLine, carryOn, changeCampaign, countOne, countsOf, insertCampaign, line, loadCampaign, sellerOf, stepCampaign, understandChat } from '../lib/clientCampaign';
 import {
-  IMPORT_MOST, MOST, ROUND, campaignView, changesTo, cleanBrief, cleanRows, effect, real, undo,
+  IMPORT_MOST, MOST, NO_COUNTS, ROUND, campaignView, changesTo, cleanBrief, cleanRows, effect, real, undo,
   type CampaignRow, type Op, type Said, type Work,
 } from '../lib/clientCampaignPlan';
 
@@ -72,7 +73,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
     const rows = (await env.DB.prepare('SELECT * FROM crm_client_campaigns WHERE account_id = ? AND project_id = ? ORDER BY created_at DESC, id LIMIT 60').bind(accountId, projectId).all<CampaignRow>()).results ?? [];
     if (act === 'list') {
       const [counts, mails, all] = await Promise.all([countsOf(env, accountId, projectId), mailCounts(env, accountId, { project: projectId }), boxes(env)]);
-      return json({ success: true, road: roadOf(all), campaigns: rows.map(r => campaignView(r, counts.get(r.id) ?? { checking: 0, waiting: 0, approved: 0, no: 0 }, mails.get(r.id))) });
+      return json({ success: true, road: roadOf(all), campaigns: rows.map(r => campaignView(r, counts.get(r.id) ?? NO_COUNTS, mails.get(r.id))) });
     }
     const name = s(d.name, 80);
     if (name.length < 3) return fail(act === 'create' ? 'Say who it is for, like "Hotels in Dallas".' : 'Give the list a name.', 200, { field: 'campaign.name' });
@@ -140,11 +141,11 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
       env.DB.prepare(`SELECT id, ref, name, email, phone, website, address, category, person_name AS person, person_role AS role, email_status AS emailStatus, query, found_at AS foundAt, note FROM crm_project_prospects
         WHERE account_id = ? AND campaign_id = ? AND stage = ? ORDER BY COALESCE(json_extract(NULLIF(note, ''), '$.why'), '') = '', found_at, id LIMIT ${PAGE} OFFSET ?`).bind(...at, offset).all<Record<string, string>>(),
       env.DB.prepare('SELECT category AS kind, COUNT(*) AS n FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = ? GROUP BY category ORDER BY n DESC LIMIT 6').bind(...at).all<{ kind: string; n: number }>(),
-      env.DB.prepare("SELECT COUNT(*) AS n, MAX(found_at) AS last, SUM(website = '') AS nosite FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = ?").bind(...at).first<{ n: number; last: string | null; nosite: number | null }>(),
+      env.DB.prepare("SELECT COUNT(*) AS n, MAX(found_at) AS last, SUM(website = '') AS nosite, SUM(COALESCE(json_extract(NULLIF(note, ''), '$.who.own'), 0)) AS own FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage = ?").bind(...at).first<{ n: number; last: string | null; nosite: number | null; own: number | null }>(),
     ]);
     return json({
-      success: true, stage, offset, total: sum?.n ?? 0, last: sum?.last ?? '', noSite: sum?.nosite ?? 0, kinds: (kinds.results ?? []).filter(k => k.kind),
-      people: (people.results ?? []).map(({ note, query, ...p }) => { const n = parse<{ about?: string; why?: string; no?: string }>(note, {}); return { ...p, place: query.split('|')[1] ?? '', why: n.why ?? '', about: n.about ?? '', no: n.no ?? '' }; }),
+      success: true, stage, offset, total: sum?.n ?? 0, last: sum?.last ?? '', noSite: sum?.nosite ?? 0, own: sum?.own ?? 0, kinds: (kinds.results ?? []).filter(k => k.kind),
+      people: (people.results ?? []).map(({ note, query, ...p }) => { const n = parse<{ about?: string; why?: string; no?: string; who?: unknown }>(note, {}); return { ...p, who: cleanWho(n.who), place: query.split('|')[1] ?? '', why: n.why ?? '', about: n.about ?? '', no: n.no ?? '' }; }),
     });
   }
 
@@ -199,7 +200,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
     }
     const ops = changesTo(cleanBrief(parse(row.brief, {})), d.brief && typeof d.brief === 'object' ? d.brief : {});
     /* Words about the offer are typed again and again: only a change to who is looked for is worth a line. */
-    const told = ops.some(o => !('to' in o) || o.field === 'size');
+    const told = ops.some(o => !('to' in o) || o.field === 'size' || o.field === 'reach');
     const r = await changeCampaign(env, row, ops, { confirm: d.confirm === true, ...(told ? { log: line('you', 'Changed on the page.') } : {}) });
     return r.confirm ? one(id, { confirm: r.confirm }) : one(id);
   }
@@ -266,7 +267,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
 
   if (act === 'more') {
     if (row.kind === 'import') return fail('This campaign writes to your own list. Add people to the list instead.');
-    const c = await countOne(env, accountId, id), have = c.waiting + c.approved + c.checking;
+    const c = await countOne(env, accountId, id), have = c.waiting + c.approved + c.checking + c.finding;
     if (have >= MOST) return fail(`One campaign holds ${MOST.toLocaleString('en')} people at most. Start another for the next ones.`);
     const slow = await tooMany('campaign-more', 60, 'That is a lot of searching for one day. Carry on tomorrow.');
     if (slow) return slow;
@@ -318,6 +319,6 @@ async function wouldTurnAway(env: Env, row: CampaignRow, ops: Op[]): Promise<num
   const mine = real(before, ops);
   if (!mine.length) return 0;
   const fx = effect(before, mine);
-  const rows = (await env.DB.prepare("SELECT query FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking')").bind(row.account_id, row.id).all<{ query: string }>()).results ?? [];
-  return rows.filter(p => fx.drops(p.query)).length;
+  const rows = (await env.DB.prepare("SELECT query, stage, COALESCE(json_extract(NULLIF(note, ''), '$.who.own'), 0) AS own FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking', 'finding')").bind(row.account_id, row.id).all<{ query: string; stage: string; own: number }>()).results ?? [];
+  return rows.filter(p => fx.drops(p.query) || (fx.named && p.stage === 'waiting' && !p.own)).length;
 }

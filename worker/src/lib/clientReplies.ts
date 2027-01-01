@@ -33,6 +33,8 @@ import {
   type Fact, type Line, type Rules, type Sort, type TalkOpen, type TalkView,
 } from './clientRepliesPlan';
 import { pagesToRead, parse } from './clientSetupPlan';
+import { SUPPLIER } from './people';
+import { cleanWho, type How } from './peoplePlan';
 import { nowIso, type Env } from './db';
 import { canSend, deliver, fromAddressOf } from './deliver';
 import { logDelivery } from './deliveryLog';
@@ -194,15 +196,22 @@ async function aboutUs(env: Env, t: Talk): Promise<About | null> {
 const tidy = (v: unknown, n: number) => String(v ?? '').replace(/\r/g, '').replace(/\\n/g, '\n').replace(/[^\P{Cc}\n]+/gu, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const meetRule = (link: string) => (link ? `When they want to talk or meet, give them this link to pick a time, exactly as it stands, once: ${link}` : 'When they want to talk or meet, ask which day and time suits them. You have no booking link, so never mention one.');
 
+/** Where an address came from, for somebody who asks. */
+const WHENCE: Record<How, string> = { site: 'it is published on their company\'s own website', supplier: `it came from ${SUPPLIER}, a directory of business contacts`, web: 'it is published on the web', pattern: 'it was worked out from the way their company writes its addresses', '': 'it is the company\'s address in a public business directory' };
+
 interface Drafted { sort: Sort; why: string; used: Fact[]; gap: string; body: string }
 async function think(env: Env, t: Talk, a: About, th: Thread, name: string, note: string): Promise<Drafted> {
   const who: Asker = { id: t.prospect_id, account_id: t.account_id, tries: t.tries, inside: 'reply' };
   const talk = linesOf(th, name).filter(l => l.kind !== 'away' && l.id !== t.last_id && l.status !== 'failed').slice(-8).map(l => `${l.us ? 'US' : 'THEM'}:\n${theirs(l.body, 1_500)}`);
   const files = parse<FileKept[]>(th.last?.files ?? '[]', []).map(f => f.name);
+  const they = await env.DB.prepare('SELECT person_name, person_role, note FROM crm_project_prospects WHERE id = ? AND account_id = ?').bind(t.prospect_id, t.account_id).first<{ person_name: string; person_role: string; note: string }>();
+  const from = WHENCE[cleanWho(parse<{ who?: unknown }>(they?.note || '{}', {}).who)?.how ?? ''];
   const raw = await ask<Record<string, unknown>>(env, who, [
     'Somebody answered an email from a business. Say what kind of answer it is, then draft what the business writes back. One busy, polite person to another.',
     MATERIAL,
     `<<<\nTHE BUSINESS: ${a.me.name}. ${a.me.what}\nWHAT IT OFFERED: ${a.offer}\nITS FACTS:\n${a.ways.facts.map((f, i) => `${i + 1}. ${f.text}`).join('\n') || 'none'}\n\nTHE CONVERSATION SO FAR:\n${talk.join('\n\n') || 'not kept'}\n\nTHEIR NEWEST MESSAGE, from ${theirs(th.last?.from_name || name, 120)}:\n${theirs(th.last?.body ?? '', 4_000)}${files.length ? `\n(with files: ${theirs(files.join(', '), 300)})` : ''}\n>>>`,
+    they?.person_name ? `The email went to ${theirs(they.person_name, 80)}${they.person_role ? `, ${theirs(they.person_role, 80)}` : ''}. Somebody else may be answering.` : '',
+    `Only if they ask where their address is from, say so plainly: ${from}.`,
     a.ways.rules.say ? `How the business wants its answers written. Follow it, except where a rule below forbids it:\n${theirs(a.ways.rules.say, 1_500)}` : '',
     note ? `What the business asks for in this draft: ${theirs(note, 400)}` : '',
     'sort is one of: "hot" (wants to buy, asks a price, wants a call or more about it), "question" (asks something without showing interest yet), "later" (not now, perhaps another time), "person" (says somebody else decides), "no" (not interested), "other".',
@@ -426,14 +435,14 @@ export async function showTalk(env: Env, id: string, accountId: string): Promise
   const r = await env.DB.prepare(`${LISTED} WHERE t.prospect_id = ? AND t.account_id = ?`).bind(id, accountId).first<Listed>();
   if (!r) return null;
   const [th, p, ways, me, out, all, camp] = await Promise.all([
-    threadOf(env, r), env.DB.prepare('SELECT person_name, person_role, phone, website, address, category FROM crm_project_prospects WHERE id = ? AND account_id = ?').bind(id, accountId).first<Record<string, string>>(),
+    threadOf(env, r), env.DB.prepare('SELECT person_name, person_role, phone, website, address, category, note FROM crm_project_prospects WHERE id = ? AND account_id = ?').bind(id, accountId).first<Record<string, string>>(),
     waysOf(env, accountId, r.project_id), sellerOf(env, accountId, r.project_id), outgoing(env), boxes(env, clock(env)), env.DB.prepare('SELECT brief FROM crm_client_campaigns WHERE id = ? AND account_id = ?').bind(r.campaign_id, accountId).first<{ brief: string }>(),
   ]);
   const known = [me?.name, me?.what, me?.services, me?.site, cleanBrief(parse(camp?.brief ?? '{}', {})).offer, ways.rules.say, ways.link, ...ways.facts.map(f => f.text)].join('\n');
   return {
     ...talkView(r), lines: linesOf(th, r.name ?? ''), last: r.last_id, to: th.last?.from_email ?? '', draft: r.draft, used: parse<Fact[]>(r.used, []), gap: r.gap, unbacked: r.draft ? unbacked(r.draft, known) : [], waitWhy: r.wait_why,
     no: r.sort === 'auto' ? 'Only an automatic answer came back. Their campaign goes on.' : await leftAlone(env, r, th.last),
-    person: { name: p?.person_name ?? '', role: p?.person_role ?? '', phone: p?.phone ?? '', website: p?.website ?? '', address: p?.address ?? '', category: p?.category ?? '' },
+    person: { name: p?.person_name ?? '', role: p?.person_role ?? '', phone: p?.phone ?? '', website: p?.website ?? '', address: p?.address ?? '', category: p?.category ?? '', about: parse<{ about?: string }>(p?.note || '{}', {}).about ?? '', who: cleanWho(parse<{ who?: unknown }>(p?.note || '{}', {}).who) },
     link: ways.link, auto: ways.rules.auto, canSend: !!out && all.some(b => b.domainReady && !b.off),
   };
 }

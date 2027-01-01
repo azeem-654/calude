@@ -78,6 +78,7 @@ import { handleGeoapify } from './routes/geoapify';
 import { handleLeadDir } from './routes/leaddir';
 import { handleSources } from './routes/sources';
 import { handleEmailVerifier } from './routes/emailVerifier';
+import { handlePeopleFinder } from './routes/peopleFinder';
 import { handleCompaniesHouse } from './routes/companiesHouse';
 import { handleFinders } from './routes/finders';
 import { handleClientSetup } from './routes/clientSetup';
@@ -198,6 +199,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/leaddir.php': handleLeadDir,
   '/api/sources.php': handleSources,
   '/api/email-verifier.php': handleEmailVerifier,
+  '/api/people-finder.php': handlePeopleFinder,
   '/api/companies-house.php': handleCompaniesHouse,
   /* A project's prospects and its daily prospect finder (prospectFinderTick.ts). */
   '/api/finders.php': handleFinders,

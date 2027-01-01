@@ -27,6 +27,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ── The world outside ── */
 const asked = [];
 let aiDown = '';
+/* The supplier of business people (Icypeas), and the websites of a few firms (f1.test/f1 …). */
+const ICY = 'icy-good-key-1234567890', icyAsked = [], icyReads = {};
+let icyBroke = false;
+const icypeas = (p, key, b) => {
+  icyAsked.push([p, b]);
+  if (key !== ICY) return [401, { success: false }];
+  if (icyBroke) return [200, { success: false, validationErrors: [{ type: 'InsufficientCredits' }] }];
+  if (p === 'find-people/count') return [200, { success: true, total: 1 }];
+  if (p === 'find-people') {
+    const site = b.query.currentCompanyWebsite.include[0], f = site.split('.')[0], lead = (firstname, lastname, lastJobTitle, lastCompanyWebsite = `https://www.${site}`) => ({ firstname, lastname, lastJobTitle, lastCompanyWebsite, profileUrl: `https://www.linkedin.com/in/${firstname.toLowerCase()}` });
+    return [200, { success: true, leads: f === 'f2' ? [lead('Ali', 'Raza', 'Production Manager')] : f === 'f4' ? [lead('Nora', 'Quiet', 'Production Manager')] : f === 'f6' ? [lead('Else', 'Where', 'Production Manager', 'https://another.example.com')] : f === 'f7' ? [lead('Slow', 'Motion', 'Production Manager')] : [] }];
+  }
+  if (p === 'email-search') return [200, { success: true, item: { _id: b.firstname, status: 'NONE' } }];
+  const n = icyReads[b.id] = (icyReads[b.id] ?? 0) + 1, item = (status, email) => [200, { success: true, items: [{ status, results: { emails: email ? [{ email, certainty: 'ultra_sure' }] : [] } }] }];
+  return b.id === 'Ali' ? (n < 2 ? item('IN_PROGRESS') : item('DEBITED', 'ali.raza@f2.example.com')) : b.id === 'Nora' ? item('FOUND', 'nora@f4.example.com') : b.id === 'Slow' ? item('SCHEDULED') : item('DEBITED_NOT_FOUND');
+};
+const SITES = {
+  '/?f1': '<p>We press steel. Meet us below, we are always open to visitors.</p><a href="/f1/team">Our team</a>', '/f1/team': '<h2>Our team</h2><h3>Sara Malik</h3><p>Production Manager</p><p>sara.malik@f1.example.com</p><h3>Tom Gold</h3><p>Owner</p>',
+  '/?f3': '<p>A family firm.</p><h3>Omar Khan</h3><p>Owner</p><p>info@f3.example.com</p>', '/?f6': '<p>Our owner is proud of this firm and its people, and has been for thirty years.</p>',
+};
 const answer = said => {
   const has = t => said.includes(t), line = k => new RegExp(k + ': (.*)').exec(said)?.[1] ?? '';
   if (has('has only given it a name')) {
@@ -41,6 +61,8 @@ const answer = said => {
     if (/how many/i.test(m)) return { reply: `${/Facts: (\d+) people/.exec(said)[1]} are waiting for you.` };
     return { reply: '' };
   }
+  if (has('Say which person at such a company')) return { jobs: ['Production Manager', 'Owner'] };
+  if (has('List the people it names')) return { out: [...said.matchAll(/^COMPANY (\d+): (.*)$/gm)].map(([, i, name]) => ({ i: Number(i), people: name === 'F1 Steel' ? [{ name: 'Sara Malik', job: 'Production Manager' }, { name: 'Tom Gold', job: 'Owner' }] : name === 'F3 Steel' ? [{ name: 'Omar Khan', job: 'Owner' }] : [{ name: 'Made Up', job: 'owner' }] })) };
   if (has('Wanted: Nobody')) return { kinds: ['astronauts'] };
   if (has('brings up the wrong businesses') || has('has nothing under the names')) return { kinds: ['orthodontists'] };
   if (has('Check a list of businesses')) {
@@ -66,13 +88,15 @@ const mock = http.createServer((req, res) => {
       return send({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer(said)) }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5 } });
     }
     if (u.pathname.startsWith('/v1beta/models')) return send({ models: [] });
+    if (u.pathname.startsWith('/api/')) { const [code, o] = icypeas(u.pathname.slice(5), req.headers.authorization, JSON.parse(body || '{}')); return send(o, code); }
+    if (SITES[u.pathname + u.search]) return send(`<html><body>${SITES[u.pathname + u.search]}</body></html>`, 200, 'text/html');
     if (u.pathname === '/') return send('<html><body><p>A dental practice with its own chairs and a friendly team, open every weekday for families.</p></body></html>', 200, 'text/html');
     send('no such page', 404, 'text/plain');
   });
 });
 mock.keepAliveTimeout = 120_000;
 await new Promise(r => mock.listen(MOCK, '127.0.0.1', r));
-const vars = [`APP_ORIGIN:${B}`, `GEMINI_BASE:${M}`, `SITE_TEST_ORIGIN:${M}`, `DOH_BASE:${M}/dns-query`, `AI_API_KEY:AIzaCAMPS${'x'.repeat(30)}`];
+const vars = [`APP_ORIGIN:${B}`, `GEMINI_BASE:${M}`, `SITE_TEST_ORIGIN:${M}`, `DOH_BASE:${M}/dns-query`, `PEOPLE_FINDER_BASE:${M}`, `AI_API_KEY:AIzaCAMPS${'x'.repeat(30)}`];
 
 fs.rmSync(persist, { recursive: true, force: true });
 if (process.env.PC_CLEAN_DB) fs.cpSync(process.env.PC_CLEAN_DB, persist, { recursive: true });
@@ -105,7 +129,7 @@ const add = (table, row) => run(`INSERT INTO ${table} (${Object.keys(row).join('
 const ago = h => new Date(Date.now() - h * 3_600_000).toISOString();
 
 const PW = 'Sup3rSecret!23-camps';
-await api('auth.php', { action: 'bootstrap', email: 'owner@camp.test', password: PW, name: 'Install Owner' });
+const OWNER = (await api('auth.php', { action: 'bootstrap', email: 'owner@camp.test', password: PW, name: 'Install Owner' })).token;
 const signUp = async (email, businessName) => {
   await api('auth.php', { action: 'register', email, password: PW, name: 'Dana Hill', businessName });
   const u = await api('auth.php', { action: 'login', email, password: PW });
@@ -269,6 +293,67 @@ const robo = async () => {
   ok('and nothing was ever sent', !(await read('SELECT COUNT(*) AS n FROM crm_delivery_log WHERE account_id = ?', u.A))[0].n);
 };
 
+/* ── The person who decides ── */
+const people = async () => {
+  const u = await business('who@camp.test', 'Press Brakes'), key = (action, more = {}, token = OWNER) => api('people-finder.php', { token, action, ...more });
+  const id = (await camp(u, 'create', { name: 'Dental practices in Leeds' })).campaign.id;
+  const plain = (await stepAll(u, id)).campaign;
+  ok('who to write to there is worked out from the offer, and shown', plain.brief.roles.join() === 'Production Manager,Owner' && plain.counts.finding === 0 && !plain.sites, [plain.brief.roles, plain.counts]);
+  ok('nobody found there: the shared address, and it says so', plain.tally.shared === plain.counts.waiting && plain.tally.own === 0, plain.tally);
+
+  for (const action of ['status', 'save', 'test', 'remove']) ok(`a customer cannot ${action} the supplier's key`, (await key(action, { apiKey: ICY }, u.T)).code === 'not_owner');
+  ok('nor somebody signed out', (await key('status', {}, 'nobody')).code === 'unauthorised');
+  ok('something that is no key is not kept', (await key('save', { apiKey: 'my key' })).field === 'people.key' && !(await key('status')).set);
+  const refused = await key('save', { apiKey: 'wrong-key-0123456789' });
+  ok('a key the supplier refuses says so', refused.set && refused.tested.ok === false && refused.status === 'error', refused);
+  const saved = await key('save', { apiKey: ICY });
+  ok('a good key works, and never comes back', saved.status === 'ok' && !JSON.stringify([saved, await key('status'), await api('platform.php', { token: OWNER, action: 'status' })]).includes(ICY), saved);
+  ok('it is encrypted where it is kept', !(await read("SELECT credentials FROM crm_install_providers WHERE kind = 'people_finder'"))[0].credentials.includes(ICY));
+
+  const firm = (n, email = `info@${n}.example.com`) => add('crm_project_prospects', { id: `pp-${n}`, account_id: u.A, project_id: u.P, campaign_id: id, stage: 'finding', ref: `t:${n}`, name: `${n.toUpperCase()} Steel`, email, website: n === 'f8' ? 'http://f8.test/branches/leeds' : `http://${n}.test/?${n}`, query: 'dentists|leeds, england, united kingdom', source: 'free', status: 'ready', found_at: ago(1), note: JSON.stringify({ about: 'x', why: 'fits', at: email }) });
+  const f = async n => { const r = (await read('SELECT stage, email, email_status, person_name, person_role, note FROM crm_project_prospects WHERE id = ?', `pp-${n}`))[0]; return r && { ...r, note: JSON.parse(r.note) }; };
+  await add('crm_unsubscribes', { account_id: u.A, email: 'nora@f4.example.com', at: ago(1) });
+  for (const n of ['f1', 'f2', 'f3', 'f4', 'f6', 'f7']) await firm(n);
+  await firm('f5', '');
+  await run("UPDATE crm_client_campaigns SET job = 'who' WHERE id = ?", id);
+  const done = (await stepAll(u, id)).campaign, [f1, f2, f3, f4, f5, f6, f7] = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'].map(f));
+  ok('named on their own website, with their address there', f1.person_name === 'Sara Malik' && f1.person_role === 'Production Manager' && f1.email === 'sara.malik@f1.example.com' && f1.note.who.own && f1.note.who.how === 'site' && /\/f1\/team$/.test(f1.note.who.page) && f1.stage === 'waiting', f1);
+  ok('…and the supplier was not asked about them', !icyAsked.some(([, b]) => JSON.stringify(b).includes('f1.')));
+  ok('not on the website: the supplier knows them, and is named', f2.person_name === 'Ali Raza' && f2.email === 'ali.raza@f2.example.com' && f2.note.who.via === 'Icypeas' && f2.note.who.profile === 'https://www.linkedin.com/in/ali' && f2.note.at === 'info@f2.example.com', f2);
+  ok('a name, and no address of their own: the shared one, called that', f3.person_name === 'Omar Khan' && f3.email === 'info@f3.example.com' && f3.note.who.own === false, f3);
+  ok('somebody who asked to be left alone is not reached by another door', !f4);
+  ok('nobody and no address: left out', !f5);
+  ok('a name the AI made up, and somebody who works elsewhere, are not used', f6.person_name === '' && f6.email === 'info@f6.example.com' && !f6.note.who.own, f6);
+  ok('a search that does not end is given up after a few looks', f7.person_name === 'Slow Motion' && f7.email === 'info@f7.example.com' && !f7.note.pend && icyReads.Slow > 4, [f7, icyReads]);
+  ok('each is counted once', done.tally.own === 2 && done.tally.named === 2 && done.tally.nobody === 1 && done.tally.stopped === 1, done.tally);
+  ok('only what was found is counted against the allowance', (await read("SELECT SUM(n) AS n FROM crm_verifier_usage WHERE kind = 'people' AND account_id = ? AND period LIKE 'd:%'", u.A))[0].n === 2);
+  const shown = (await camp(u, 'people', { id, stage: 'waiting' }));
+  ok('the list says how many have an address of their own', shown.own === 2, shown.own);
+
+  /* An approved one is never changed; the others are looked up again for another job. */
+  await camp(u, 'approve', { id, ids: ['pp-f1'] });
+  await camp(u, 'save', { id, brief: { roles: ['Owner'] } });
+  ok('another job: whoever was found goes, and the shared address is back meanwhile', (await f('f2')).stage === 'finding' && (await f('f2')).email === 'info@f2.example.com' && !(await f('f2')).person_name && (await f('f1')).email === 'sara.malik@f1.example.com' && (await f('f1')).stage === 'approved', await f('f2'));
+  await stepAll(u, id);
+  ok('…and the best there is found again', (await f('f2')).email === 'ali.raza@f2.example.com' && (await f('f3')).person_name === 'Omar Khan', await f('f2'));
+
+  /* Only named people: it asks before it drops the rest. */
+  const q = await camp(u, 'save', { id, brief: { reach: 'person' } });
+  ok('only people with their own address: it asks first', q.confirm > 10 && (await f('f3')).stage === 'waiting', q);
+  const only = await camp(u, 'save', { id, brief: { reach: 'person' }, confirm: true });
+  ok('…then the rest go, and they stay', only.campaign.counts.waiting === 1 && !(await f('f3')) && (await f('f2')).stage === 'waiting' && (await f('f1')).stage === 'approved', only.campaign?.counts);
+
+  /* The supplier has no credits left: said to the owner, and the campaign goes on. */
+  icyBroke = true;
+  await camp(u, 'save', { id, brief: { reach: 'any' } });
+  await firm('f8'); await run("UPDATE crm_client_campaigns SET job = 'who' WHERE id = ?", id);
+  const dry = (await stepAll(u, id)).campaign;
+  ok('no credits left: the owner is told why, and nothing stops', (await key('status')).lastError.includes('no credits') && (await f('f8')).email === 'info@f8.example.com' && !dry.failed, [await key('status'), dry.failed]);
+  icyBroke = false;
+  await key('remove');
+  ok('taken out', !(await key('status')).set);
+};
+
 /* ── In a browser ── */
 const pw = createRequire(path.join(process.env.PC_PW ?? '/opt/node22/lib/node_modules', 'x.js'))('playwright');
 const br = await pw.chromium.launch(process.env.PC_CHROME ? { executablePath: process.env.PC_CHROME } : {});
@@ -309,7 +394,19 @@ const customer = async w => {
   await p.getByText(/waiting for your yes/).waitFor({ timeout: 60_000 });
   ok(`${w}: it found them while I watched, and asks`, Number(/(\d+) waiting for your yes/.exec(await p.locator('.fd-head').innerText())?.[1]) >= 50, await p.locator('.fd-head').innerText());
   await p.getByRole('button', { name: /^Approve all/ }).waitFor(); await fits('people');
-  const names = () => p.locator('.fd-lead-who b').allInnerTexts();
+  const names = () => p.locator('.fd-lead-who > b').allInnerTexts();
+  ok(`${w}: nobody by name there: the address is called the company's shared one`, /shared address. We found nobody by name/.test(await p.locator('.fd-people li').first().innerText()));
+  /* As if two of them had somebody to write to. */
+  const two = await folk((await read('SELECT id FROM crm_client_campaigns WHERE account_id = ?', who.A))[0].id, 'waiting');
+  const named = (i, o) => run("UPDATE crm_project_prospects SET person_name = ?, person_role = ?, note = json_set(note, '$.who', json(?)) WHERE id = ?", o.name, o.role, JSON.stringify(o.who), two[i].id);
+  await named(0, { name: 'Ali Raza', role: 'Production Manager', who: { how: 'supplier', own: true, via: 'Icypeas', profile: 'https://www.linkedin.com/in/ali' } });
+  await named(1, { name: 'Omar Khan', role: 'Owner', who: { how: 'site', own: false, page: 'https://f3.example.com/team' } });
+  await to(new URL(p.url()).pathname + '?tab=people'); await p.getByText('Ali Raza').waitFor(); await fits('named');
+  const seen = await p.locator('.fd-people').innerText();
+  ok(`${w}: the person, their job, and whose address it is`, /Ali Raza, Production Manager · LinkedIn/.test(seen) && /Their own address, from Icypeas/.test(seen) && /Omar Khan, Owner/.test(seen) && /We did not find their own/.test(seen), seen.slice(0, 700));
+  await p.getByRole('button', { name: /^Approve all/ }).click();
+  ok(`${w}: approving all says how many go to a person`, /1 goes to a person at their own work address/.test(await p.getByRole('dialog').innerText()), await p.getByRole('dialog').innerText());
+  await p.getByRole('button', { name: 'Cancel' }).click(); await p.getByRole('dialog').waitFor({ state: 'detached' });
   const first = await names();
   ok(`${w}: each with why it fits and a link`, /its own chairs/.test(await p.locator('.fd-people li').first().innerText()) && await p.locator('.fd-people li a').first().getAttribute('rel') === 'noreferrer noopener');
 
@@ -340,6 +437,13 @@ const customer = async w => {
   await sleep(700);
   await p.getByLabel('Add who to leave out').fill('closed on Fridays'); await p.keyboard.press('Enter');
   await p.locator('.fd-who .fd-chip', { hasText: 'closed on Fridays' }).waitFor(); await fits('who');
+  await p.getByLabel('Add a job title').fill('Practice Manager'); await p.keyboard.press('Enter');
+  await p.locator('.fd-who .fd-chip', { hasText: 'Practice Manager' }).waitFor();
+  ok(`${w}: who should get it there is on the page, and a job can be added`, await p.locator('.fd-who .fd-chip', { hasText: 'Production Manager' }).count() === 1);
+  await p.getByText(/waiting for your yes/).waitFor({ timeout: 60_000 });
+  await p.getByLabel('Only people with their own work address').click(); await p.getByRole('dialog').waitFor(); await pic('person');
+  ok(`${w}: only named people: it says first how many go`, /turns away \d+ businesses/.test(await p.getByRole('dialog').innerText()));
+  await p.getByRole('button', { name: 'Cancel' }).click(); await p.getByRole('dialog').waitFor({ state: 'detached' });
   await p.getByRole('button', { name: 'Remove Leeds, England, United Kingdom' }).click();
   await p.getByRole('dialog').waitFor(); await pic('sure');
   ok(`${w}: taking a place out says how many go`, /turns away \d+ businesses/.test(await p.getByRole('dialog').innerText()));
@@ -399,7 +503,7 @@ const customer = async w => {
 };
 
 const only = process.env.ONLY ?? '';
-await Promise.all([...(only && only !== 'api' ? [] : [robo()]), ...(only && only !== 'ui' ? [] : [customer(390), customer(1280)])]);
+await Promise.all([...(only && only !== 'api' ? [] : [robo(), people()]), ...(only && only !== 'ui' ? [] : [customer(390), customer(1280)])]);
 await br.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 stop(); process.exit(fail ? 1 : 0);

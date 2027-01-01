@@ -76,11 +76,15 @@ const robo = async () => {
   const empty = await inbox(u, 'list', { show: 'all' });
   ok('before anybody answers the Inbox is empty', empty.success && !empty.talks.length && empty.counts.all === 0, empty);
 
+  await sql(`UPDATE crm_project_prospects SET person_name = 'Pat Quill', person_role = 'Practice Manager', note = json_set(COALESCE(NULLIF(note, ''), '{}'), '$.about', 'Three chairs', '$.who', json('{"how":"supplier","own":true,"via":"Icypeas","profile":"https://www.linkedin.com/in/pat"}')) WHERE id = ?`, await person(pat));
   await writes(pat, 'Hello Dana, how much is a service for one machine?\n\nPat');
   const first = await inbox(u, 'list');
   ok('a message is there at once, before it is read', first.talks.length === 1 && first.talks[0].reading && first.talks[0].unread && first.counts.open === 1, first);
   await read();
   const P = await person(pat);
+  ok('the answer knows who it went to, and can say where the address is from', asked.some(a => a.startsWith('Somebody answered') && a.includes('Pat Quill, Practice Manager') && a.includes('it came from Icypeas')));
+  const about = (await inbox(u, 'open', { id: P })).talk.person;
+  ok('and beside it: who they are, and whose address it is', about.role === 'Practice Manager' && about.about === 'Three chairs' && about.who.own && /linkedin/.test(about.who.profile), about);
   let t = (await inbox(u, 'open', { id: P })).talk;
   ok('it is sorted, with the reason', t.sort === 'hot' && t.why === 'They ask the price' && t.open && !t.reading, t);
   ok('an answer is drafted from a fact, and the fact comes with its page', /£240/.test(t.draft) && t.used.length === 1 && /\/prices$/.test(t.used[0].url) && !t.gap, [t.draft, t.used]);

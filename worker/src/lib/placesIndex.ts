@@ -684,19 +684,22 @@ export async function placeFor(env: Env, typed: string): Promise<PlaceFound> {
  * worse than a page without emails.
  */
 async function withoutRemoved(env: Env, list: Prospect[]): Promise<Prospect[]> {
-  const emails = [...new Set(list.map(p => p.email).filter(Boolean))];
-  if (!env.LEADS || !emails.length) return list;
-  const gone = new Set<string>();
+  const gone = await removedOf(env, list.map(p => p.email));
+  return gone ? list.filter(p => !gone.has(p.email)) : list.map(p => ({ ...p, email: '' }));
+}
+/** Which of these asked to be taken out everywhere. Null: it could not be read, and then nobody may be assumed not to be there. */
+export async function removedOf(env: Env, all: string[]): Promise<Set<string> | null> {
+  const emails = [...new Set(all.filter(Boolean))], gone = new Set<string>();
+  if (!env.LEADS || !emails.length) return gone;
   try {
     for (let i = 0; i < emails.length; i += 90) {
       const some = emails.slice(i, i + 90);
       const r = await env.LEADS.prepare(`SELECT dedupe FROM ld_removed WHERE dedupe IN (${some.map(() => '?').join(',')})`).bind(...some).all<{ dedupe: string }>();
       for (const x of r.results) gone.add(x.dedupe);
     }
+    return gone;
   } catch (e) {
     /* No table yet means nobody has ever been removed. */
-    if (/no such table/i.test(String(e))) return list;
-    return list.map(p => ({ ...p, email: '' }));
+    return /no such table/i.test(String(e)) ? gone : null;
   }
-  return list.filter(p => !gone.has(p.email));
 }

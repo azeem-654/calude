@@ -23,6 +23,7 @@
     "test:campaignplan": "npx --yes tsx worker/test/clientCampaignPlan.test.mts",
     "test:replyplan": "npx --yes tsx worker/test/clientRepliesPlan.test.mts",
     "test:manageplan": "npx --yes tsx worker/test/clientManagePlan.test.mts",
+    "test:peopleplan": "npx --yes tsx worker/test/peoplePlan.test.mts",
     "test:sendplan": "npx --yes tsx worker/test/sendNetworkPlan.test.mts",
     "test:finder": "npx --yes tsx worker/test/finderPlan.test.mts",
     "staging:setup": "node scripts/staging-setup.mjs",
