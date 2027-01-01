@@ -9,7 +9,7 @@
  * as text about a business, and everything that comes back is clipped to a
  * shape.
  */
-import { aiBudget, aiRefund, askGemini, loadAiKey } from './ai';
+import { aiBudget, aiRefund, askGemini, loadAiKey, type Inside } from './ai';
 import type { Env } from './db';
 import { basicVerdict, mailDns, type MailDns } from './emailVerify';
 import { searchPlaces } from './placesIndex';
@@ -34,7 +34,7 @@ export async function pageWithin(url: string, ms: number) {
 }
 
 /** Who is asking: whose allowance it is, what for, and how often it has failed. */
-export interface Asker { id: string; account_id: string; tries: number }
+export interface Asker { id: string; account_id: string; tries: number; /** Part of something already priced, like an email (lib/ai.ts). */ inside?: Inside }
 
 /**
  * Somebody is watching, so each job names the kind of model it needs
@@ -46,7 +46,7 @@ export interface Asker { id: string; account_id: string; tries: number }
  * since a limit just under that only throws the wait away.
  */
 export async function ask<T>(env: Env, who: Asker, prompt: string, temperature: number, task: 'extract' | 'write'): Promise<T> {
-  const [no, key] = await Promise.all([aiBudget(env, who.account_id, { job: who.id }), loadAiKey(env, who.account_id)]);
+  const [no, key] = await Promise.all([aiBudget(env, who.account_id, { job: who.id, inside: who.inside }), loadAiKey(env, who.account_id)]);
   if (no) throw new Said(no, true);
   if (!key) { await aiRefund(env, who.account_id); throw new Said('Our AI is not available right now. This is on our side, and nothing you typed is lost.', true); }
   /* Tried once and unreadable: the same model at the same low temperature would say it again. */
@@ -189,6 +189,10 @@ export interface Letter {
   to: Pick<Lead, 'ref' | 'name' | 'category' | 'address' | 'about' | 'website'> & { person?: string };
   /** Why this kind of business needs it. */
   need: string;
+  /** a | b: two ways to open, so that what people answer can be compared. */
+  style?: string;
+  /** Write in the language of business there. */
+  lang?: string;
   /** The change asked for, and the email it is about. */
   change?: string; last?: string;
 }
@@ -204,9 +208,12 @@ export async function writeLetter(env: Env, who: Asker, l: Letter): Promise<Emai
     `<<<\nFROM: ${l.from}, ${l.business}. ${l.what}\nSelling first: ${l.selling}\nTO: ${l.to.name}. Listed as: ${l.to.category}. Address: ${l.to.address}. Its website says: ${l.to.about}\n${words}\nWhy they may need it: ${l.need}\n>>>`,
     l.change ? `The owner asked for this change to the last version: <<<${l.change}>>>\nThe last version:\n<<<${l.last ?? ''}>>>` : '',
     'Rules: 50 to 100 words in the body. Plain words, short sentences, no exclamation marks, no flattery, no "I hope this finds you well".',
-    'Open with one true, specific thing about THEM from the material. If nothing specific is there, open with why you are writing. Then what you do and why it matters to a business like theirs. End with one easy question.',
+    l.style === 'b'
+      ? 'Open with the problem, as one short question a business like theirs would recognise. Then one true, specific thing about THEM from the material that made you think of it, if there is one. Then what you do. End with one easy question.'
+      : 'Open with one true, specific thing about THEM from the material. If nothing specific is there, open with why you are writing. Then what you do and why it matters to a business like theirs. End with one easy question.',
     'Never state a price, a discount, a result, a client, an award or a number that the material does not state. Never say you met, called, visited or are a customer.',
     `Greet them with "${hello}"${l.to.person ? '' : ", as no person's name is known"}. Sign off with "${l.from}" and "${l.business}" on two lines. No links, no placeholders, no brackets.`,
+    l.lang ? `Write the subject and the body in the main language of business in ${l.lang}, greeting included. If that is English, write English. Write "known" in English.` : '',
     'Return JSON only: {"subject":"","body":"","known":""}. subject: under 7 words, no capitals for show. body: with \\n between lines. known: under 20 words, which fact about them you used and where it came from; empty if none.',
   ].filter(Boolean).join('\n'), 0.5, 'write');
   const body = String(raw.body ?? '').replace(/\r/g, '').replace(/\\n/g, '\n').replace(/[^\P{Cc}\n]+/gu, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1_600);

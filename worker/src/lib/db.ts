@@ -119,6 +119,8 @@ export interface Env {
   HOSTED_MAIL_WORKER?: string;
   /** Tests only: stand-ins for Cloudflare, Resend and Brevo in lib/hostedMail.ts. */
   HOSTED_CF_BASE?: string;
+  /** Tests only, and only beside a stand-in on this machine: what time the sending network believes it is. */
+  SEND_NOW?: string;
   HOSTED_RESEND_BASE?: string;
   HOSTED_BREVO_BASE?: string;
   CF_ACCOUNT_ID?: string;

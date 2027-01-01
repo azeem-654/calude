@@ -18,6 +18,14 @@ export interface MessageInput {
    *  mail since 2024; without it a campaign is filtered before anybody gets
    *  to decide whether they wanted it. */
   unsubscribeUrl?: string;
+  /** The same words without markup. Somebody writing to one person sends both; HTML alone is how bulk mail looks. */
+  text?: string;
+  /** Known to the sender before it goes, so the answer can be matched to it. */
+  messageId?: string;
+  /** The Message-ID this follows, so it lands in the same conversation. */
+  inReplyTo?: string;
+  /** Our own signature for the From domain (lib/dkim.ts), put on by lib/deliver.ts when it sends over SMTP. */
+  dkim?: { domain: string; key: string };
   /** Files sent with the message (a problem report's screenshots). Only
    *  routes/supportReport.ts uses them; bulk mail never carries any. */
   attachments?: MailAttachment[];
@@ -62,7 +70,7 @@ export function buildMime(msg: MessageInput, helloHost: string): string {
     `To: <${msg.to}>\r\n` +
     `Subject: ${subject}\r\n` +
     `Date: ${new Date().toUTCString()}\r\n` +
-    `Message-ID: <${msgId}>\r\n` +
+    `Message-ID: <${msg.messageId || msgId}>\r\n` +
     `Reply-To: <${reply}>\r\n`;
 
   if (msg.unsubscribeUrl) {
@@ -70,10 +78,17 @@ export function buildMime(msg: MessageInput, helloHost: string): string {
     head += 'List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n';
   }
 
+  if (msg.inReplyTo) head += `In-Reply-To: <${msg.inReplyTo}>\r\nReferences: <${msg.inReplyTo}>\r\n`;
+
   head += 'MIME-Version: 1.0\r\n';
   const files = msg.attachments ?? [];
   let body: string;
-  if (!files.length) {
+  if (!files.length && msg.text) {
+    const boundary = `pc_${crypto.randomUUID().replace(/-/g, '')}`;
+    head += `Content-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n`;
+    const part = (type: string, s: string) => `--${boundary}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${chunk(b64(s))}\r\n`;
+    body = `${part('text/plain', msg.text)}${part('text/html', msg.html)}--${boundary}--`;
+  } else if (!files.length) {
     head +=
       'Content-Type: text/html; charset=UTF-8\r\n' +
       'Content-Transfer-Encoding: base64\r\n' +

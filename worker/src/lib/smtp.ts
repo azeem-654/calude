@@ -122,6 +122,8 @@ class Wire {
   }
 }
 
+/** It may have gone. Nobody may send it again on the strength of this. */
+export const NO_ANSWER = 'The server took the message and did not say whether it will deliver it';
 const code = (reply: string) => Number(reply.slice(0, 3)) || 0;
 
 function b64(s: string): string {
@@ -165,6 +167,7 @@ async function attempt(
   envelope: { from: string; to: string; mime: string } | null,
 ): Promise<AttemptOutcome> {
   let socket: ReturnType<typeof connect> | null = null;
+  let handed = false;
   try {
     socket = connect(
       { hostname: creds.host, port },
@@ -258,6 +261,7 @@ async function attempt(
       return { ok: false, retry: false, error: `The server refused to accept message data (DATA): ${dt.trim()}` };
     }
 
+    handed = true;
     await wire.sendRaw(envelope.mime + '\r\n.\r\n');
     const sent = await wire.reply(30_000);
     await wire.send('QUIT').catch(() => {});
@@ -266,6 +270,9 @@ async function attempt(
     return { ok: false, retry: false, error: `The server rejected the message body: ${sent.trim()}` };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    /* The whole message was handed over and only the answer is missing. The next
+       port would send the same person a second copy. */
+    if (handed) return { ok: false, retry: false, error: `${NO_ANSWER} (${msg})` };
     /* A connection that never opened says nothing about the credentials, so
        the next port is worth trying. */
     return { ok: false, retry: true, error: `Cannot reach ${creds.host}:${port} (${msg})` };

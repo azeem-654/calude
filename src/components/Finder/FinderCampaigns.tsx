@@ -11,7 +11,6 @@ import { fetchWorkflows, type ProjectWorkflow } from '../../services/autopilot';
 import { refreshCampaigns, useCampaigns, type CampaignView } from '../../services/clientCampaign';
 import { NoBusiness, StatePill } from './parts';
 import { useBusiness } from './useBusiness';
-import { about, NOT_SENT } from './words';
 import './finder.css';
 
 const FLOW: Record<ProjectWorkflow['status'], [string, string]> = { active: ['Running', 'good'], paused: ['Paused', 'warn'], draft: ['Draft', 'idle'] };
@@ -50,10 +49,9 @@ export default function FinderCampaigns() {
       {!!list.rows.length && (
         <section className="fd-card" aria-label="Your campaigns">
           <table className="fd-table fd-camps">
-            <thead><tr><th scope="col">Campaign</th><th scope="col">To check</th><th scope="col">Approved</th><th scope="col">To choose from</th></tr></thead>
+            <thead><tr><th scope="col">Campaign</th><th scope="col">To check</th><th scope="col">Approved</th><th scope="col">Emails sent</th><th scope="col">Answered</th></tr></thead>
             <tbody>{list.rows.map(c => <Row key={c.id} c={c} />)}</tbody>
           </table>
-          <p className="fd-note-line">{NOT_SENT}</p>
         </section>
       )}
       {!!old.length && (
@@ -72,7 +70,8 @@ function Row({ c }: { c: CampaignView }) {
       <th scope="row"><Link to={`/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</Link><StatePill c={c} /></th>
       <td data-label="To check">{c.counts.waiting.toLocaleString()}</td>
       <td data-label="Approved">{c.counts.approved.toLocaleString()}</td>
-      <td data-label="To choose from">{c.kind === 'import' ? 'Your list' : c.found ? about(c.found.emails, c.found.more) : 'Not counted'}</td>
+      <td data-label="Emails sent">{c.mails.sent.toLocaleString()}</td>
+      <td data-label="Answered">{c.mails.replied.toLocaleString()}</td>
     </tr>
   );
 }

@@ -494,7 +494,7 @@ html[data-theme="dark"] .fd-pill:not([data-tone]), html[data-theme="dark"] .fd-p
   /* No room beside the list: the chat is a tab of its own. */
   .fd-camp-cols { grid-template-columns: minmax(0, 1fr); }
   .fd-tabs [data-tab="chat"] { display: inline-flex; order: 1; }
-  .fd-tabs [data-tab="who"] { order: 2; } .fd-tabs [data-tab="email"] { order: 3; } .fd-tabs [data-tab="progress"] { order: 4; }
+  .fd-tabs [data-tab="who"] { order: 2; } .fd-tabs [data-tab="email"] { order: 3; } .fd-tabs [data-tab="sending"] { order: 4; } .fd-tabs [data-tab="progress"] { order: 5; }
   .fd-camp-cols > .fd-chat { display: none; }
   .fd-camp[data-tab="chat"] .fd-chat { display: grid; position: static; order: 2; max-height: none; }
   .fd-camp[data-tab="chat"] .fd-camp-panel { display: none; }
@@ -511,4 +511,50 @@ html[data-theme="dark"] .fd-pill:not([data-tone]), html[data-theme="dark"] .fd-p
   .fd-chat-in .fd-icon { width: 44px; height: 44px; }
   .fd-tabs button { min-height: 46px; }
   .fd-msg-b .fd-text { min-height: 44px; }
+}
+
+/* ── Sending (CampaignSending, FinderSent, SendingNetwork) ──────────────── */
+.fd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fd .fd-send-h { margin: 0; font-size: 18px; }
+.fd-send-note { display: flex; gap: 9px; padding: 12px 14px; border-radius: 10px; background: var(--fd-warn-soft); color: var(--fd-warn); font-size: 14px; line-height: 1.5; }
+.fd-send-note svg { flex: none; margin-top: 3px; }
+.fd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.fd .fd-field input[type="number"] { width: 100%; min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid #c3cecb !important; border-radius: 10px; background: var(--fd-card) !important; color: var(--fd-ink); font: inherit; font-size: 14.5px; }
+.fd .fd-field input:disabled { color: var(--fd-soft); }
+.fd-days { display: flex; gap: 8px; }
+.fd-send-read { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fd-send-read label, .fd-tick { display: flex; gap: 11px; cursor: pointer; font-size: 14px; line-height: 1.45; }
+.fd-send-read label { padding: 13px 15px; border: 1px solid var(--fd-line); border-radius: 12px; }
+.fd-send-read label[data-on="1"] { border-color: var(--fd-accent); background: var(--fd-accent-soft); }
+.fd-send-read :is(b, small) { display: block; }
+.fd-send-read b { font-weight: 600; } .fd-send-read small { margin-top: 2px; font-size: 13px; color: var(--fd-soft); }
+.fd :is(.fd-send-read, .fd-tick) input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: var(--fd-accent); }
+.fd-stack > .fd-more, .fd-stack > .fd-people-top + * { margin-top: 0 !important; }
+.fd-more > .fd-stack { padding-top: 12px; color: var(--fd-ink); }
+
+.fd-mails { margin-top: 16px !important; margin-bottom: 14px !important; }
+.fd-mail-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 18px 0; border-top: 1px solid var(--fd-line); }
+.fd-mail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.fd-mail-top > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.fd-mail-top :is(b, small) { display: block; } .fd-mail-top b { font-size: 15.5px; font-weight: 600; }
+.fd-mail-top small { font-size: 13px; color: var(--fd-soft); }
+.fd-mail-top .fd-pill, .fd-sent-side { flex: none; } .fd-sent-side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 10px; max-width: 46%; }
+.fd-mail-subject { font-size: 15px; font-weight: 600; }
+.fd-mail-item .fd-mail-body { padding: 0; max-width: 68ch; }
+.fd-mail-item summary { cursor: pointer; list-style: none; } .fd-mail-item summary::-webkit-details-marker { display: none; }
+.fd-mail-item details > :not(summary) { margin-top: 10px; }
+.fd-was { flex: 1 1 100%; margin-top: 0; } .fd-was .fd-mail-body { color: var(--fd-soft); }
+.fd-sent-segs { margin: 0; } .fd-sent-segs + .fd-none { margin-top: 16px; }
+
+.fd .fd-adder select { flex: 1; min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid #c3cecb !important; border-radius: 10px; background: var(--fd-card) !important; color: var(--fd-ink); font: inherit; font-size: 14.5px; }
+.fd-dotted { display: grid; gap: 8px; margin-top: 10px !important; padding-left: 18px !important; list-style: disc !important; font-size: 14px; line-height: 1.55; color: var(--fd-soft); }
+.fd-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; font-size: 14px; }
+.fd-checks li { display: flex; gap: 9px; color: var(--fd-warn); overflow-wrap: anywhere; min-width: 0; } .fd-checks li[data-ok] { color: var(--fd-accent); }
+.fd-checks svg { flex: none; margin-top: 3px; } .fd-checks span { color: var(--fd-ink); min-width: 0; } .fd-checks small { display: block; font-size: 13px; color: var(--fd-soft); }
+.fd-boxes th > :is(span:first-child, small) { display: block; overflow-wrap: anywhere; } .fd-boxes th .fd-pill { display: inline-block; margin-top: 4px; }
+.fd-boxes th small { margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--fd-soft); }
+@media (max-width: 640px) {
+  .fd-two, .fd-send-read { grid-template-columns: minmax(0, 1fr); }
+  .fd .fd-field input[type="number"], .fd .fd-adder select { font-size: 16px; }
+  .fd-mail-item .fd-lead-b .fd-btn { flex: 1; } .fd-mail-item .fd-text { min-height: 42px; }
 }

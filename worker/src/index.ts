@@ -84,6 +84,10 @@ import { handleClientSetup } from './routes/clientSetup';
 import { runClientSetups } from './lib/clientSetup';
 import { handleClientCampaign } from './routes/clientCampaign';
 import { runClientCampaigns } from './lib/clientCampaign';
+import { handleClientSending } from './routes/clientSending';
+import { runClientSending, takeReply } from './lib/clientSending';
+import { handleSendNetwork } from './routes/sendNetwork';
+import { receiveHere, recheckDomains, runWarmUp } from './lib/sendNetwork';
 import { handlePush } from './routes/push';
 import { handleSmsOptin } from './routes/smsOptin';
 import { handlePlatform } from './routes/platform';
@@ -195,6 +199,8 @@ const ROUTES: Record<string, Handler> = {
   '/api/finders.php': handleFinders,
   '/api/client-setup.php': handleClientSetup,
   '/api/client-campaign.php': handleClientCampaign,
+  '/api/client-sending.php': handleClientSending,
+  '/api/send-network.php': handleSendNetwork,
   '/api/push.php': handlePush,
   /* A found business saying yes to texts — public, signed per contact (lib/smsConsent.ts). */
   '/api/sms-optin.php': handleSmsOptin,
@@ -669,7 +675,12 @@ export default {
    */
   async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
     await useWrapKey(env);
-    try { await receiveHostedMail(message, env); } catch (e) {
+    try {
+      /* The sending network's own domains first: a customer's can never be one of them (lib/sendNetwork.ts). */
+      const mine = await receiveHere(message, env);
+      if (mine && mine !== 'done') await takeReply(env, mine);
+      if (!mine) await receiveHostedMail(message, env);
+    } catch (e) {
       console.log(`[email] ${String(e)}`);
       message.setReject('This mailbox could not take the message just now — please try again later.');
     }
@@ -703,6 +714,13 @@ export default {
       ctx.waitUntil(runClientCampaigns(env)
         .then(n => { if (n) console.log(`[cron] client campaigns: ${n} job(s)`); })
         .catch(e => console.log(`[cron] client campaigns: ${String(e)}`)));
+      /* Emails to people first, then our own mailboxes' checks: both go through the one outgoing server. */
+      ctx.waitUntil(runClientSending(env)
+        .then(r => { if (r.wrote || r.sent) console.log(`[cron] client sending: ${r.wrote} written, ${r.sent} sent`); })
+        .catch(e => console.log(`[cron] client sending: ${String(e)}`)));
+      ctx.waitUntil(recheckDomains(env).then(() => runWarmUp(env))
+        .then(n => { if (n) console.log(`[cron] warm-up: ${n}`); })
+        .catch(e => console.log(`[cron] warm-up: ${String(e)}`)));
       /* Testing only, once per revision: Talk live tried against the real Google. */
       ctx.waitUntil(runLiveCheck(env, ctx)
         .then(r => { if (r) console.log(`[cron] live voice check: ${r}`); })

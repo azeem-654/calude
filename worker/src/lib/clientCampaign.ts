@@ -7,8 +7,8 @@
  *
  * People it finds are `waiting`. Only a press by the customer makes one
  * `approved` (routes/clientCampaign.ts), and starting a stopped campaign,
- * asking for more people or changing its rules never does. Sending is step 4
- * of the plan; today an approved person waits.
+ * asking for more people or changing its rules never does. Writing to the
+ * approved is lib/clientSending.ts, and starts with a press of its own.
  *
  * ── Small jobs, as in the set-up ──
  *
@@ -157,12 +157,13 @@ export async function understandChat(env: Env, row: CampaignRow, text: string): 
   const b = cleanBrief(parse(row.brief, {}));
   const c = await countOne(env, row.account_id, row.id);
   const w = parse<Work>(row.work, {});
+  const m = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM crm_client_mails WHERE campaign_id = ?1 AND status IN ('sent', 'unsure')) AS sent, (SELECT COUNT(DISTINCT prospect_id) FROM crm_client_replies WHERE campaign_id = ?1 AND kind <> 'auto') AS replied").bind(row.id).first<{ sent: number; replied: number }>() ?? { sent: 0, replied: 0 };
   const before = parse<LogLine[]>(row.log, []).slice(-6).map(l => `${l.by === 'you' ? 'OWNER' : 'YOU'}: ${l.text}${l.ops ? ` [${inWords(l.ops).join('; ')}]` : ''}`);
   const raw = await ask<Record<string, unknown>>(env, row, [
     'You look after one campaign that finds businesses for its owner to write to. The owner just wrote to you. Work out which settings they want changed, and answer in one or two short, plain sentences.',
     MATERIAL,
     `The campaign now:\n${JSON.stringify({ name: row.name, whatIsOffered: b.offer, problemItSolves: b.problem, places: b.places.map(p => p.name), kinds: b.trades, mustBe: b.must, mustNotBe: b.not, neverWriteTo: b.never.slice(0, 20), size: b.size })}`,
-    `Facts: ${c.waiting} people wait for the owner's yes, ${c.approved} are approved, ${c.no} were turned down by the owner. ${w.count ? `The directory has about ${w.count.emails} such businesses with an email address.` : ''} No email has been sent: sending is not part of this yet, and you cannot send, approve or remove anybody.`,
+    `Facts: ${c.waiting} people wait for the owner's yes, ${c.approved} are approved, ${c.no} were turned down by the owner. ${w.count ? `The directory has about ${w.count.emails} such businesses with an email address.` : ''} ${m.sent} emails were sent and ${m.replied} people answered. Sending is ${row.send_on ? 'on' : 'off'}. The owner starts, pauses and sets sending on the Sending tab; you cannot send, approve or remove anybody.`,
     before.length ? `Said before:\n<<<\n${before.join('\n')}\n>>>` : '',
     `The owner's message:\n<<<\n${text}\n>>>`,
     'Return JSON only: {"reply":"","places_add":[],"places_remove":[],"kinds_add":[],"kinds_remove":[],"must_add":[],"must_remove":[],"not_add":[],"not_remove":[],"never_add":[],"size":"","offer":"","problem":""}',

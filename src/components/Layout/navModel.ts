@@ -25,7 +25,7 @@ import {
   BarChart3, Building2, Calendar, CalendarClock, CreditCard,
   Globe, Inbox, LayoutDashboard, LayoutTemplate, Newspaper, Palette, Rocket,
   Send, Settings as SettingsIcon, ShieldAlert, Star, TrendingUp, Users,
-  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat, Briefcase, Store } from 'lucide-react';
+  type LucideIcon, Package, UserPlus, BadgePercent, Crosshair, BookUser, Clapperboard, Receipt, Handshake, Layers, Stethoscope, Calculator, ClipboardCheck, FileSignature, HardHat, Briefcase, Store, MailCheck, Network } from 'lucide-react';
 
 /* The incubator (docs/INCUBATOR.md): AI Video Studio's editing and Shorts are on the testing site only. */
 const VIDEO_STUDIO = featureReady('video-studio');
@@ -237,12 +237,15 @@ function finderGroups(): NavGroup[] {
     { id: 'home', label: 'Dashboard', path: '/', items: pick('/', { desc: 'People found, emails sent, replies and meetings' }) },
     { id: 'autopilot', label: 'Campaigns', path: '/campaigns', items: [
       { path: '/campaigns', label: 'Campaigns', desc: 'Who each campaign looks for, and who it found', icon: Send, aka: ['campaign', 'outreach', 'cold email', 'import', 'csv', 'targeting'] },
-      { path: '/approvals', label: 'Approvals', desc: 'People found, waiting for your yes', icon: ClipboardCheck, aka: ['approve', 'waiting', 'yes'] },
+      { path: '/approvals', label: 'Approvals', desc: 'People and emails waiting for your yes', icon: ClipboardCheck, aka: ['approve', 'waiting', 'yes'] },
+      { path: '/sent', label: 'Sent', desc: 'Every email that went out, and what people answered', icon: MailCheck, aka: ['sent', 'emails', 'answers', 'replies', 'bounced'] },
     ] },
     { id: 'customers', label: 'Replies', items: [...pick('/conversations', { label: 'Inbox' }), ...pick('/contacts'), ...pick('/calendar'), ...pick('/scheduling')] },
     { id: 'workspace', label: 'Account', items: [...pick('/settings'), ...pick('/billing'), ...pick('/agency')] },
     /* The operator's own desk. Customer Support is a hidden module for customers; the owner answers them on it. */
-    { id: 'owner', label: 'Owner', items: [...pick('/engagement', { label: 'Support desk', ownerOnly: true }), ...pick('/signups'), ...pick('/lead-directory'), ...pick('/moderation')] },
+    { id: 'owner', label: 'Owner', items: [
+      { path: '/sending-network', label: 'Sending network', desc: 'The domains and mailboxes that send every customer’s emails, and their warm-up', icon: Network, aka: ['warm-up', 'warmup', 'mailboxes', 'domains', 'smtp', 'deliverability'], ownerOnly: true },
+      ...pick('/engagement', { label: 'Support desk', ownerOnly: true }), ...pick('/signups'), ...pick('/lead-directory'), ...pick('/moderation')] },
   ].filter(g => g.items.length > 0);
 }
 

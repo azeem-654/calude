@@ -163,7 +163,7 @@ export async function projectProgress(env: Env, accountId: string, projectId: st
   const jids = JSON.stringify([...journeyOf.values()].map(j => j.id));
   const SENT = "account_id = ? AND recipient IN (SELECT value FROM json_each(?)) AND channel = 'email' AND status IN ('sent', 'delivered')";
 
-  const [log, old, hosted, drafts, calls, quotes, bookings] = await Promise.all([
+  const [log, old, hosted, drafts, calls, quotes, bookings, answered] = await Promise.all([
     rowsOf<Sent>(DB.prepare(`SELECT recipient, source_id, COUNT(*) AS n, MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM crm_delivery_log WHERE ${SENT} GROUP BY recipient, source_id`).bind(accountId, emails)),
     rowsOf<Sent>(DB.prepare('SELECT recipient, source_id, sent AS n, first_at, last_at FROM crm_email_totals WHERE account_id = ? AND recipient IN (SELECT value FROM json_each(?))').bind(accountId, emails)),
     rowsOf<{ a: string; n: number; last_at: string }>(DB.prepare(
@@ -181,11 +181,14 @@ export async function projectProgress(env: Env, accountId: string, projectId: st
     rowsOf<{ id: string; status: string; email: string | null; starts: string | null; created_at: string }>(DB.prepare(
       `SELECT id, status, lower(json_extract(data, '$.guestEmail')) AS email, json_extract(data, '$.startsAt') AS starts, created_at FROM crm_bookings
         WHERE account_id = ? AND json_valid(data) ORDER BY slot_date DESC LIMIT 1000`).bind(accountId)),
+    /* Answers to the client finder's emails arrive at the sending network, not in a mailbox of this account (lib/clientSending.ts). */
+    rowsOf<{ id: string; n: number; last_at: string }>(DB.prepare("SELECT prospect_id AS id, COUNT(*) AS n, MAX(at) AS last_at FROM crm_client_replies WHERE account_id = ? AND project_id = ? AND kind <> 'auto' GROUP BY prospect_id").bind(accountId, projectId)),
   ]);
 
   const sent = new Map<string, Sent[]>();
   for (const r of [...log, ...old]) sent.set(r.recipient, [...(sent.get(r.recipient) ?? []), r]);
   const hostedOf = new Map(hosted.map(r => [r.a, r])), draftOf = new Map(drafts.map(r => [r.a, r]));
+  const foundReplies = new Map(answered.map(r => [r.id, r]));
   const callsOf = new Map(calls.map(r => [r.journey_id, r]));
   const bookingById = new Map(bookings.map(b => [b.id, b]));
   const finderFlow = new Map(finders.map(f => [f.id, f.workflow_id]));
@@ -202,7 +205,8 @@ export async function projectProgress(env: Env, accountId: string, projectId: st
     const n = mails.reduce((a, m) => a + Number(m.n), 0);
     const h = hostedOf.get(email), dr = draftOf.get(email);
     /* The assistant reads the hosted mailbox too, so one message can be in both: the larger, not the sum. */
-    const replies = Math.max(Number(h?.n ?? 0), Number(dr?.n ?? 0));
+    const fr = foundReplies.get(p.id);
+    const replies = Math.max(Number(h?.n ?? 0), Number(dr?.n ?? 0)) + Number(fr?.n ?? 0);
     const c = j && callsOf.get(j.id);
     /* Every version of a quotation is a row; the newest that was sent is the offer. */
     const q = j && quotes.find(x => x.journey_id === j.id);
@@ -232,7 +236,7 @@ export async function projectProgress(env: Env, accountId: string, projectId: st
       /* Not "unread": nothing ever marks a hosted message as read, so that would never clear. */
       waitingReply: Number(dr?.waiting ?? 0) > 0, replies, calls: Number(c?.n ?? 0), emails: n, email,
     };
-    const lastAt = [p.added_at || p.found_at, c?.last_at ?? '', h?.last_at ?? '', dr?.last_at ?? '', ...mails.map(m => m.last_at)].reduce(later, '');
+    const lastAt = [p.added_at || p.found_at, c?.last_at ?? '', h?.last_at ?? '', dr?.last_at ?? '', fr?.last_at ?? '', ...mails.map(m => m.last_at)].reduce(later, '');
     return {
       id: p.id, name: p.person_name || p.name, business: p.person_name ? p.name : p.person_role || p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, ''),
       email: p.email, journeyId: j?.id ?? '', workflowId, foundBy, emails: n, replies, calls: facts.calls, steps,

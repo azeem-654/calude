@@ -12,10 +12,11 @@ import { API_BASE } from './apiBase';
 import { sessionToken } from './auth';
 import { getActiveAccountId } from './tenancy';
 import type { Brief, CampaignView, ImportRow, Said } from '../../worker/src/lib/clientCampaignPlan';
+import type { Road } from '../../worker/src/lib/sendNetworkPlan';
 
 export type { Brief, CampaignView, Counts, ImportRow, Op, Said } from '../../worker/src/lib/clientCampaignPlan';
 export interface CampaignReply { success?: boolean; error?: string; field?: string; code?: string; offline?: boolean; /** It would turn this many people away. */ confirm?: number }
-export interface Opened extends CampaignReply { campaign: CampaignView; log: Said[] }
+export interface Opened extends CampaignReply { campaign: CampaignView; /** Left out by an answer about its emails only. */ log?: Said[]; /** Whether our mailboxes can send. */ road: Road }
 export interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; person: string; role: string; emailStatus: string; place: string; why: string; about: string; no: string; foundAt: string }
 export type Stage = 'waiting' | 'approved' | 'no';
 export interface People extends CampaignReply { stage: Stage; offset: number; total: number; last: string; noSite: number; kinds: { kind: string; n: number }[]; people: Person[] }
@@ -88,7 +89,7 @@ function put(projectId: string, rows: CampaignView[], state: CampaignList['state
   store.set(projectId, { state, rows, at: Date.now() });
   for (const fn of listeners) fn();
 }
-function noteCampaign(c: CampaignView) {
+export function noteCampaign(c: CampaignView) {
   const now = store.get(c.projectId);
   if (!now || now.state !== 'ready') return;
   put(c.projectId, now.rows.some(x => x.id === c.id) ? now.rows.map(x => (x.id === c.id ? c : x)) : [c, ...now.rows]);
@@ -110,7 +111,7 @@ const FRESH_MS = 20_000, EVERY_MS = 30_000;
 export function useCampaigns(projectId: string | undefined): CampaignList {
   const [, tick] = useState(0);
   const list = (projectId && store.get(projectId)) || NONE;
-  const working = list.rows.some(c => c.state === 'working');
+  const working = list.rows.some(c => c.state === 'working' || c.sendOn);
   useEffect(() => {
     if (!projectId) return;
     const on = () => tick(n => n + 1);
@@ -125,5 +126,5 @@ export function useCampaigns(projectId: string | undefined): CampaignList {
   }, [projectId, working]);
   return list;
 }
-/** How many people wait for the customer's yes. */
-export const waitingOf = (rows: CampaignView[]) => rows.reduce((n, c) => n + c.counts.waiting, 0);
+/** People who wait for the customer's yes, and emails that do. */
+export const waitingOf = (rows: CampaignView[]) => rows.reduce((n, c) => n + c.counts.waiting + c.mails.read, 0);

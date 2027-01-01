@@ -429,11 +429,23 @@ moves only on the owner's word.
    - A trade the directory has no name for finds few or none (flour mills in Punjab:
      none of the first 136 businesses read, 1 January 2027). It says so.
    - AI Autopilot's campaigns are listed beneath, and still worked there.
-4. **Sending.** First our own network of rented mailboxes, so a customer connects
-   nothing; then their own mailbox or own domains as a choice. Mailbox states,
-   rotation, warm-up on the server, address finding and checking, versions,
-   follow-ups, languages, recipient's hours and holidays, daily and total caps,
-   suppress list, Sent page.
+4. **Sending.** Built 1 January 2027, on testing; **no email can go out until the owner
+   connects an outgoing mail server** (below). The owner decided that day: only our
+   own domains on Cloudflare, their mailboxes, and our own warm-up. No rented
+   mailboxes, and none of the customer's. How it works is in
+   `docs/claude/app-ui.md` (*Sending*).
+   - **Cloudflare receives for the domains and holds their records, but does not send
+     these emails.** Its Email Service is "transactional email only"
+     (developers.cloudflare.com/email-service/reference/faq, read 1 January 2027),
+     and it can suspend the account Protected Central runs on. So what goes out needs
+     one SMTP login from a service whose terms allow it (section 8).
+   - A new mailbox writes only to our own for 14 days, then to 5 people a day, rising
+     to 25 in three weeks. A day's emails are therefore 25 times the grown mailboxes:
+     4 mailboxes are 100 a day for all customers together, in five weeks.
+   - Not built: addresses guessed from names, comparing the two styles of first email
+     (each is marked a or b already), a country's public holidays (only 25 December and
+     1 January are known, and the screen says so), and a login for each mailbox (one
+     login carries them all; some services hand out one each).
 5. **Replies.** Hot-lead inbox, reply facts, drafted answers, delay, nudge, copies to
    a colleague, booking link.
 6. **Automatic management.** Moves budget to what works, pauses what does not.
@@ -449,11 +461,16 @@ no send without approval, no send past a cap, suppression, and both screen width
 
 ## 8. What only the owner can decide or supply
 
-1. **Mailboxes.** Cold email needs many warmed addresses. New domains need weeks of
-   warm-up. As a guide, 1,000 emails a day at 25 per mailbox is 40 mailboxes;
-   at Explee's own $29 for 5, about $232 a month; rented directly, perhaps $120
-   plus domains. The provider must allow cold email in its terms. **Needed before
-   step 4, and because of the warm-up it is worth choosing during step 2.**
+1. **The outgoing mail server, and the domains.** Decided 1 January 2027: our own
+   domains on Cloudflare, warmed up by us. Still open: the service that carries what
+   goes out. Cloudflare does not. SMTP2GO's contract terms forbid unsolicited email of
+   any kind, and the ordinary services are mostly the same. Maildoso's terms are made
+   for writing to company addresses, on a client's own domains, at 15 a day for each
+   mailbox after 14 days of warm-up, and not where the law asks for consent first
+   (Germany). Not stated there, so **ask before paying**: may the domain's nameservers
+   stay at Cloudflare, and is there one SMTP login for all mailboxes? Mailreef's terms
+   ask for the recipient's permission. Two or more new domains are needed, never
+   protectedcentral.com; 1,000 emails a day is 40 grown mailboxes, which is 8 domains.
 2. **A paid AI key.** The free Google allowance cannot write thousands of emails a day.
 3. **Automatic sending.** Recommended: the customer approves each campaign's first
    list; automatic approval and replies are off until they switch them on. This
@@ -472,8 +489,9 @@ no send without approval, no send past a cap, suppression, and both screen width
 - "I don't have a website", and what happens after approval.
 - LinkedIn in use: no account was connected, and it was left switched off.
 - The rest of the own-domains order (only the first of 5 screens was opened).
-- Mailbox suppliers' terms, APIs and exact prices, and Google's and Microsoft's
-  current rules for cold email: read them before step 4.
+- Google's and Microsoft's current rules for cold email, and any real email sent by
+  step 4: it was tested against a stand-in mail server only, so nothing is known yet
+  about reaching an inbox.
 - "11× higher reply rate" on LinkedIn is Explee's own claim, with no source.
 - Its inbox with real replies: the account had none yet.
 - Its prompts and exact models are not published; its suppliers are.

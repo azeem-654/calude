@@ -51,7 +51,9 @@ and asked for every other feature to be hidden "for now". While it is on:
   Its server half (`/api/client-setup.php`, the every-minute cron) is not behind the
   switch, but only these screens start one;
 - **campaigns** (`/campaigns`, `/approvals`): find and check businesses, or take a CSV,
-  and wait for the customer's yes. They send nothing either. Without the switch the
+  and wait for the customer's yes, then write to the approved (`/sent`) through the
+  owner's own mailboxes (`/sending-network`). Nothing can go out before the owner
+  connects an outgoing mail server there. Without the switch the
   addresses lead to AI Autopilot, which search still finds while it is on;
 - the wizard offers only what finds and answers customers
   (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);

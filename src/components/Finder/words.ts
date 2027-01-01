@@ -19,6 +19,17 @@ export const ago = (iso: string | null) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : m < 2880 ? 'yesterday' : `${Math.floor(m / 1440)} days ago`;
 };
 
+/** A moment, as short as it can be said: "14:05", "Mon 09:00", "12 Jan". `day`: without the hour. */
+export function when(iso: string, day = false): string {
+  const t = new Date(iso), now = new Date();
+  if (Number.isNaN(t.getTime())) return '';
+  const days = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  const clock = t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const date = t.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(t.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  const name = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : date;
+  return day ? name : `${name} ${clock}`;
+}
+
 /** What a campaign is doing now, for its badge. */
 export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
   switch (c.state) {
@@ -26,10 +37,10 @@ export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
     case 'failed': return ['Needs a look', 'warn'];
     case 'stopped': return ['Stopped', 'idle'];
     case 'review': return [`${c.counts.waiting.toLocaleString()} waiting for your yes`, 'warn'];
-    case 'approved': return ['Approved', 'good'];
+    case 'approved': return c.sendOn ? c.mails.read ? [`${many(c.mails.read, 'email', 'emails')} to read`, 'warn'] : ['Sending', 'good'] : [c.mails.sent ? 'Sending is paused' : 'Ready to send', 'good'];
     case 'needs': return [c.needs === 'places' ? 'Say where to look' : 'Say who to look for', 'warn'];
     default: return ['Nobody found', 'idle'];
   }
 }
-/** Said wherever somebody approves. Sending is step 4 of the plan; until then an approved person waits. */
-export const NOT_SENT = 'Nothing is sent when you approve. Sending is not open yet, and you will be the one to start it.';
+/** Said wherever somebody approves. `on`: this campaign is sending already. */
+export const notSent = (on = false) => (on ? 'This campaign is sending, so an email is written for each one you approve.' : 'Approving sends nothing. You start that yourself, on the campaign’s Sending tab.');

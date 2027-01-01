@@ -295,7 +295,8 @@ const heading = (p, name) => p.getByRole('heading', { name, level: 1 }).waitFor(
 const customer = async w => {
   const who = await business(`c${w}@camp.test`, 'Bright Sterilisers');
   const { ctx, p, errs, pic, fits } = await open(w, who.email);
-  const to = async path => { await p.goto(`${B}${path}`, { waitUntil: 'domcontentloaded' }); };
+  /* Quiet first: wrangler's local proxy quits altogether when a page is left in the middle of a request. */
+  const to = async path => { await p.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {}); await p.goto(`${B}${path}`, { waitUntil: 'domcontentloaded' }); };
   const tab = name => p.getByRole('tab', { name }).click();
   await to('/campaigns'); await p.getByText('No campaigns yet').waitFor(); await fits('none');
   await p.getByRole('link', { name: 'Start the first one' }).click();
@@ -359,7 +360,7 @@ const customer = async w => {
   /* Approvals: the whole batch, after seeing it. */
   await to('/approvals'); await p.getByRole('heading', { name: 'Dental practices' }).waitFor(); await p.locator('.fd-bars li').first().waitFor(); await p.locator('.fd-mail-body').waitFor(); await fits('approvals');
   await p.getByRole('button', { name: /^Approve all/ }).click();
-  ok(`${w}: says before approving that nothing is sent`, /Nothing is sent when you approve/.test(await p.getByRole('dialog').innerText()));
+  ok(`${w}: says before approving that nothing is sent`, /Approving sends nothing/.test(await p.getByRole('dialog').innerText()));
   await p.getByRole('dialog').getByRole('button', { name: /^Approve/ }).click(); await p.getByText(/Dental practices: \d+ businesses approved/).waitFor();
   await p.getByText('Nothing waits for you').waitFor(); await pic('approved');
   const got = await read('SELECT stage, COUNT(*) AS n FROM crm_project_prospects WHERE account_id = ? GROUP BY stage', who.A);
@@ -377,11 +378,11 @@ const customer = async w => {
   await p.getByRole('heading', { name: '2 people were added' }).waitFor();
   ok(`${w}: the one without an address is said`, /1 line has no email address/.test(await p.locator('main').innerText())); await pic('added');
   await p.getByRole('link', { name: 'Open the campaign' }).click(); await p.getByText('2 waiting for your yes').waitFor(); await fits('own');
-  ok(`${w}: a list has no search to steer`, await p.getByRole('tab').count() === 3);
+  ok(`${w}: a list has no search to steer`, await p.getByRole('tab').count() === 4 && !(await p.getByRole('tab', { name: 'Who we look for' }).count()));
 
   await to('/campaigns'); await p.locator('.fd-camps tbody tr').nth(1).waitFor(); await fits('campaigns');
   const t = await p.locator('.fd-camps').innerText();
-  ok(`${w}: both are on the list, with what waits`, /My fair[\s\S]*2 waiting for your yes/.test(t) && /Dental practices\s*Approved/.test(t), t);
+  ok(`${w}: both are on the list, with what waits`, /My fair[\s\S]*2 waiting for your yes/.test(t) && /Dental practices\s*Ready to send/.test(t), t);
   if (w === 1280) ok(`${w}: the menu counts what waits for a yes`, (await p.locator('.fd-link', { hasText: 'Approvals' }).innerText()).replace(/\D/g, '') === '2', await p.locator('.fd-nav').innerText());
   await to('/'); await p.getByTestId('fd-dashboard').waitFor(); await p.locator('.fd-table tbody tr').nth(1).waitFor();
   const home = await p.locator('main').innerText();

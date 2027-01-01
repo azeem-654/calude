@@ -1288,11 +1288,16 @@ $1 a month.
       (was 74,232,920), 32,073,823 with an email (was 31,085,989), 8,540,002 of
       those less sure (was 7,551,979). All of the gain is in the less sure ones.
 - [ ] **The AI client finder** (added 2026-12-31): read `docs/CLIENT-FINDER-PLAN.md`
-      and answer its section 8: mailboxes for cold email, a paid AI key, automatic
-      sending on or off, people data, the $30 free credit, the lawyer. **Steps 1 to 3 are on
-      testing**: set up a business there, open its campaigns, change one by typing a
-      sentence, and say what to change before step 4 (sending) is built. **Choose the mailbox provider now**:
-      step 4 needs mailboxes that have been warming up for weeks. Known and not yet
+      and answer its section 8: a paid AI key, people data, the $30 free credit, the
+      lawyer. **Steps 1 to 4 are on testing.** No email can go out yet. To open sending:
+      (1) choose an outgoing mail service whose terms allow first emails to businesses
+      (Cloudflare's do not; section 8 names one to ask); (2) have two or more new domains
+      on the Cloudflare account the app runs on (azeem654), never protectedcentral.com, and
+      only after Cloudflare has answered the startup application, which was sent with
+      no other domain on that account; (3) save the
+      Cloudflare token under Platform services, Email on customers' domains; (4) on
+      **Sending network** in the Owner menu, type the server's details, add the domains
+      and their mailboxes. The first emails can go two weeks after that. Known and not yet
       fixed: the first page after signing in takes about 7 seconds. Your account menu has
       **Open the old layout** for everything that is hidden.
 - [ ] Choose which free government registers to add next. Looked at on 2026-12-27;

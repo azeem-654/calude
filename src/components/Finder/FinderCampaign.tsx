@@ -27,13 +27,14 @@ import {
 import CampaignEmail from './CampaignEmail';
 import CampaignPeople from './CampaignPeople';
 import CampaignProgress from './CampaignProgress';
+import CampaignSending from './CampaignSending';
 import CampaignWho from './CampaignWho';
 import { Refusal, StatePill, Sure, type Question, type Wrong } from './parts';
 import { businesses } from './words';
 import './finder.css';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-const TABS = [['people', 'People'], ['who', 'Who we look for'], ['email', 'Email'], ['progress', 'Progress'], ['chat', 'Ask for a change']] as const;
+const TABS = [['people', 'People'], ['who', 'Who we look for'], ['email', 'Email'], ['sending', 'Sending'], ['progress', 'Progress'], ['chat', 'Ask for a change']] as const;
 type Tab = typeof TABS[number][0];
 const turnsAway = (n: number) => `This turns away ${businesses(n)} that ${n === 1 ? 'is' : 'are'} waiting for your yes, because ${n === 1 ? 'it was' : 'they were'} found by what you are taking out. Everybody you approved stays.`;
 
@@ -47,6 +48,7 @@ function Open({ id }: { id: string }) {
   const [params, setParams] = useSearchParams();
   const [c, setC] = useState<CampaignView | null>(null);
   const [log, setLog] = useState<Said[]>([]);
+  const [road, setRoad] = useState<Opened['road']>({ state: 'open', from: '', cap: 0 });
   const [gone, setGone] = useState<'' | 'gone' | 'error'>('');
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<Wrong | null>(null);
@@ -56,7 +58,7 @@ function Open({ id }: { id: string }) {
   const [naming, setNaming] = useState<string | null>(null);
 
   const take = useCallback((r: Opened): boolean => {
-    if (r.success && r.campaign) { setC(r.campaign); setLog(r.log); setOffline(false); return true; }
+    if (r.success && r.campaign) { setC(r.campaign); if (r.log) setLog(r.log); if (r.road) setRoad(r.road); setOffline(false); return true; }
     if (r.offline) setOffline(true);
     else if (r.code === 'gone') setGone('gone');
     return false;
@@ -122,7 +124,7 @@ function Open({ id }: { id: string }) {
   /* A place or a kind is missing: that is the first thing to see. */
   const tab: Tab = tabs.some(([t]) => t === asked) ? asked! : c.needs ? 'who' : 'people';
   const open = (t: Tab) => { setError(null); setMenu(false); setParams({ tab: t }, { replace: true }); };
-  const common = { c, act, save, busy, error, setError, refuse, take, working, setAsk };
+  const common = { c, road, act, save, busy, error, setError, refuse, take, working, setAsk };
 
   return (
     <div className="fd fd-page fd-camp" data-testid="fd-campaign" data-tab={tab}>
@@ -148,7 +150,7 @@ function Open({ id }: { id: string }) {
                 <button type="button" role="menuitem" className="fd-pop-row" onClick={() => { setMenu(false); setNaming(c.name); }}>Change the name</button>
                 <button type="button" role="menuitem" className="fd-pop-row fd-pop-out" onClick={() => {
                   setMenu(false);
-                  setAsk({ title: `Delete ${c.name}?`, bad: true, yes: 'Delete it', text: <p>{c.counts.waiting + c.counts.approved ? `The ${businesses(c.counts.waiting + c.counts.approved)} in it go too. ` : ''}This cannot be undone. Anybody you turned down stays turned down.</p>,
+                  setAsk({ title: `Delete ${c.name}?`, bad: true, yes: 'Delete it', text: <p>{c.counts.waiting + c.counts.approved ? `The ${businesses(c.counts.waiting + c.counts.approved)} in it go too. ` : ''}{c.mails.sent ? 'What was already sent stays on the Sent page, and nothing more goes out. ' : ''}This cannot be undone. Anybody you turned down stays turned down.</p>,
                     onYes: async () => { const r = await deleteCampaign(id, c.projectId); if (r.success) navigate('/campaigns', { replace: true }); else refuse(r); } });
                 }}>Delete the campaign</button>
               </div>
@@ -165,13 +167,14 @@ function Open({ id }: { id: string }) {
         {c.kind === 'find' && <Chat c={c} log={log} act={act} take={take} error={error} setError={setError} busy={busy} />}
         <div className="fd-camp-main">
           <div className="fd-tabs" role="tablist" aria-label="Campaign">
-            {tabs.map(([t, label]) => <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} data-tab={t} onClick={() => open(t)}>{label}{t === 'people' && c.counts.waiting > 0 && <span className="fd-count">{c.counts.waiting > 99 ? '99+' : c.counts.waiting}</span>}</button>)}
+            {tabs.map(([t, label]) => <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} data-tab={t} onClick={() => open(t)}>{label}{badge(t, c) > 0 && <span className="fd-count">{badge(t, c) > 99 ? '99+' : badge(t, c)}</span>}</button>)}
           </div>
           <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="fd-camp-panel">
             {/* On a wide screen the chat is always beside it, so its tab shows the people. */}
             {(tab === 'people' || tab === 'chat') && <CampaignPeople {...common} onWrite={() => open('email')} onWho={() => open('who')} />}
             {tab === 'who' && <CampaignWho {...common} />}
             {tab === 'email' && <CampaignEmail {...common} />}
+            {tab === 'sending' && <CampaignSending {...common} />}
             {tab === 'progress' && <CampaignProgress {...common} />}
           </div>
         </div>
@@ -181,8 +184,10 @@ function Open({ id }: { id: string }) {
   );
 }
 
+const badge = (t: Tab, c: CampaignView) => (t === 'people' ? c.counts.waiting : t === 'sending' ? c.mails.read : 0);
+
 export interface TabProps {
-  c: CampaignView; busy: string; working: boolean; error: Wrong | null; setError: (e: Wrong | null) => void; setAsk: (q: Question) => void;
+  c: CampaignView; road: Opened['road']; busy: string; working: boolean; error: Wrong | null; setError: (e: Wrong | null) => void; setAsk: (q: Question) => void;
   act: (name: string, go: (confirm: boolean) => Promise<Opened>, onOk?: (r: Opened) => void) => Promise<boolean>;
   save: (b: Partial<Brief>) => Promise<boolean>; take: (r: Opened) => boolean; refuse: (r: CampaignReply) => void;
 }

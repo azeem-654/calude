@@ -11,6 +11,7 @@
  * a field becomes and what it was. So each can be listed in words, turned round,
  * and applied to another campaign that has different lists.
  */
+import { NO_MAILS, cleanSending, type MailCounts } from './sendNetworkPlan';
 import { apartPlaces, coveredBy, placeLabel, type Email, type GroupCount, type Look, type PlaceChoice, type Size } from './clientSetupPlan';
 
 export interface Brief {
@@ -186,6 +187,7 @@ export interface CampaignRow {
   id: string; account_id: string; project_id: string; user_email: string; name: string; kind: 'find' | 'import'; status: 'on' | 'stopped';
   brief: string; work: string; log: string; want: number; job: Job; run: number; tries: number; failed: string;
   lease_until: string; seen_at: string; told_at: string; created_at: string; updated_at: string;
+  sending: string; send_on: number; send_why: string;
 }
 export interface Counts { checking: number; waiting: number; approved: number; no: number }
 export const NO_COUNTS: Counts = { checking: 0, waiting: 0, approved: 0, no: 0 };
@@ -260,7 +262,7 @@ export function cleanRows(raw: unknown): { rows: ImportRow[]; bad: number; twice
 const parse = <T>(s: string, or: T): T => { try { return JSON.parse(s) as T; } catch { return or; } };
 export const NO_TALLY: Tally = { looked: 0, same: 0, dead: 0, notfit: 0, stopped: 0 };
 
-export function campaignView(r: CampaignRow, counts: Counts) {
+export function campaignView(r: CampaignRow, counts: Counts, mails: MailCounts = NO_MAILS) {
   const brief = cleanBrief(parse(r.brief, {}));
   const w = parse<Work>(r.work, {});
   const needs = r.kind === 'import' || r.job ? '' : !brief.places.length ? 'places' : !brief.trades.length ? 'trades' : '';
@@ -270,6 +272,7 @@ export function campaignView(r: CampaignRow, counts: Counts) {
     ...v, state: stateOf(v), brief,
     found: w.count ?? null, lost: w.lost ?? '', tally: { ...NO_TALLY, ...w.tally }, tired: !!w.tired, dry: !!w.look?.dry && !w.look.pool.length, reworded: w.reworded ?? [], away: w.away ?? [],
     emailFailed: w.emailFailed ?? '',
+    sending: cleanSending(parse(r.sending, {})), sendOn: !!r.send_on, sendWhy: r.send_why, mails,
     email: w.email ? { ...w.email, old: w.email.key !== emailKey(brief) } : null,
   };
 }

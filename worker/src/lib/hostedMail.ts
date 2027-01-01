@@ -133,7 +133,7 @@ export async function saveHostedConfig(env: Env, patch: Partial<HostedConfig>): 
 
 /* ── Cloudflare ──────────────────────────────────────────────────────────── */
 
-async function cf<T>(token: string, path: string, init: RequestInit = {}): Promise<{ ok: boolean; result?: T; error: string }> {
+export async function cf<T>(token: string, path: string, init: RequestInit = {}): Promise<{ ok: boolean; result?: T; error: string }> {
   try {
     const r = await fetch(`${CF}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
     const j = await r.json<{ success?: boolean; result?: T; errors?: { message?: string; code?: number }[] }>().catch(() => ({ success: false } as { success?: boolean; result?: T; errors?: { message?: string }[] }));
@@ -152,11 +152,11 @@ export interface DomainRow {
   last_error: string; checked_at: string | null; created_at: string;
 }
 
-const DOMAIN = /^(?=.{4,253}$)(?!-)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+export const DOMAIN = /^(?=.{4,253}$)(?!-)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
 export const cleanDomain = (d: unknown) => String(d ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').replace(/\.$/, '');
 
 /** Domains this platform must never take as a customer's. */
-const RESERVED = /(^|\.)(protectedcentral\.com|gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|yahoo\.com|icloud\.com|aol\.com|proton\.me|protonmail\.com)$/;
+export const RESERVED = /(^|\.)(protectedcentral\.com|gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|yahoo\.com|icloud\.com|aol\.com|proton\.me|protonmail\.com)$/;
 
 export async function listDomains(env: Env, accountId: string): Promise<DomainRow[]> {
   const { results } = await env.DB.prepare('SELECT * FROM crm_hosted_domains WHERE account_id = ? ORDER BY created_at').bind(accountId).all<DomainRow>();
@@ -336,7 +336,7 @@ export async function removeDomain(env: Env, row: DomainRow): Promise<{ ok: bool
 
 export interface AddressRow { id: string; account_id: string; domain_id: string; address: string; mailbox_id: string; created_at: string }
 
-const LOCAL = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/;
+export const LOCAL = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/;
 
 /**
  * A new address on a domain this workspace holds: the address row and a
@@ -506,8 +506,8 @@ export const OWN_PREFIX = 'own:';
 /** Whether a mailbox's incoming mail is in D1 (a hosted address, or the owner's own received here). */
 export const readsHosted = (mb: { hosted?: boolean; imap: { host: string } }): boolean => !!mb.hosted || mb.imap.host === HOSTED_HOST;
 
-const CF_MX = /(^|\.)mx\.cloudflare\.net\.?$/i;
-const CF_SPF = 'include:_spf.mx.cloudflare.net';
+export const CF_MX = /(^|\.)mx\.cloudflare\.net\.?$/i;
+export const CF_SPF = 'include:_spf.mx.cloudflare.net';
 
 interface OwnRow { id: string; account_id: string; from_email: string; imap_host: string; provider: string }
 

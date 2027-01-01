@@ -1,9 +1,9 @@
 /** How far a campaign is, every business counted once, and who was left out and why. */
 import type { TabProps } from './FinderCampaign';
-import { about, businesses, NOT_SENT } from './words';
+import { about, businesses, many } from './words';
 
 export default function CampaignProgress({ c }: TabProps) {
-  const t = c.tally; const n = c.counts;
+  const t = c.tally; const n = c.counts; const m = c.mails;
   const own = c.kind === 'import';
   const rows: [string, string, string][] = [
     ...(own ? [] : [['In the business directory', c.found ? about(c.found.emails, c.found.more) : 'Not counted yet', 'with an email address, in the places you chose'] as [string, string, string],
@@ -12,7 +12,8 @@ export default function CampaignProgress({ c }: TabProps) {
     ...([['Left out, no working email address', t.dead, ''], ['Left out, did not fit your rules', t.notfit, ''], ['Left out, asked not to be emailed', t.stopped, '']] as [string, number, string][]).filter(r => r[1]).map(r => [r[0], r[1].toLocaleString(), r[2]] as [string, string, string]),
     ...(n.checking ? [['Being checked', n.checking.toLocaleString(), '']] as [string, string, string][] : []),
     ['Waiting for your yes', n.waiting.toLocaleString(), ''], ['Approved', n.approved.toLocaleString(), ''], ['Turned down by you', n.no.toLocaleString(), ''],
-    ['Emails sent', '0', NOT_SENT],
+    ['Emails sent', m.sent.toLocaleString(), m.sent ? `to ${many(m.wrote, 'business', 'businesses')}, follow-ups included` : 'You start sending on the Sending tab.'],
+    ...(m.sent ? [['Answered', m.replied.toLocaleString(), ''], ['Came back', m.bounced.toLocaleString(), 'the address takes no mail']] as [string, string, string][] : []),
   ];
   return (
     <section className="fd-card" aria-label="Progress">

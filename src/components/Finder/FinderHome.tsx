@@ -111,6 +111,7 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   const board = `/autopilot?project=${encodeURIComponent(project.id)}`;
   const mine = useCampaigns(project.id);
   const asks = mine.rows.filter(c => c.counts.waiting > 0);
+  const toRead = mine.rows.filter(c => c.mails.read > 0);
   /* Set up here, a business has nothing to learn first: what is true is whether anything of its own is running. */
   const plain = project.status === 'learning' && Array.isArray(project.brief?.plannerChannels) && !project.brief.plannerChannels.length;
   const [word, tone] = plain ? (data?.flows.some(f => f.status === 'active') || mine.rows.some(c => c.state === 'working') ? STATE.running : ['Set up', 'good']) : STATE[project.status] ?? STATE.off;
@@ -166,7 +167,7 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
             <h2 id="fd-replies">Latest replies</h2>
             {replied.length === 0
               ? <p className="fd-none">{p ? 'No replies yet. They appear here as they arrive.' : data ? 'The replies could not be read.' : 'Reading…'}</p>
-              : <ul className="fd-list">{replied.map(r => <li key={r.id}><Link to="/conversations"><span className="fd-dot" aria-hidden>{r.name.trim()[0]?.toUpperCase() ?? '?'}</span><span><b>{r.name}</b><small>{[r.business, ago(r.lastAt)].filter(Boolean).join(', ')}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}</ul>}
+              : <ul className="fd-list">{replied.map(r => <li key={r.id}><Link to={mine.rows.some(c => c.mails.replied) ? '/sent?show=replies' : '/conversations'}><span className="fd-dot" aria-hidden>{r.name.trim()[0]?.toUpperCase() ?? '?'}</span><span><b>{r.name}</b><small>{[r.business, ago(r.lastAt)].filter(Boolean).join(', ')}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}</ul>}
           </section>
         </div>
 
@@ -181,11 +182,12 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
           )}
           <section className="fd-card" aria-labelledby="fd-wait">
             <h2 id="fd-wait">Waiting for your yes</h2>
-            {cards.length === 0 && drafts.length === 0 && asks.length === 0
+            {cards.length === 0 && drafts.length === 0 && asks.length === 0 && toRead.length === 0
               ? !p ? <p className="fd-none">{data ? 'Replies waiting for you could not be read.' : 'Reading…'}</p>
               : <p className="fd-none"><Check size={15} aria-hidden /> Nothing is waiting for you.</p>
               : (
                 <ul className="fd-list">
+                  {toRead.slice(0, 5).map(c => <li key={`m-${c.id}`}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=sending`}><PenLine size={15} aria-hidden /><span><b>{c.name}</b><small>{n(c.mails.read)} {c.mails.read === 1 ? 'email' : 'emails'} to read</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {asks.slice(0, 5).map(c => <li key={c.id}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=people`}><Check size={15} aria-hidden /><span><b>{c.name}</b><small>{c.kind === 'import' ? `${n(c.counts.waiting)} people to check` : `${businesses(c.counts.waiting)} to check`}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {drafts.slice(0, 5).map(d => <li key={d.id}><Link to={board}><MessageSquareText size={15} aria-hidden /><span><b>Answer {d.name}</b><small>A reply is drafted for you to check</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {cards.slice(0, 5).map(c => <li key={c.id}><Link to={board}><PenLine size={15} aria-hidden /><span><b>{c.summary}</b>{c.because && <small>{c.because}</small>}</span><ArrowRight size={14} aria-hidden /></Link></li>)}
@@ -204,7 +206,7 @@ function FoundRow({ c }: { c: CampaignView }) {
   return (
     <tr>
       <th scope="row"><Link to={`/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</Link><StatePill c={c} /></th>
-      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">0</td><td data-label="Replied">0</td><td data-label="Booked">0</td>
+      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">{n(c.mails.wrote)}</td><td data-label="Replied">{n(c.mails.replied)}</td><td data-label="Booked">0</td>
     </tr>
   );
 }

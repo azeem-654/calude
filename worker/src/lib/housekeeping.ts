@@ -105,6 +105,10 @@ export async function runHousekeeping(env: Env): Promise<HousekeepingReport> {
   await sweep('DELETE FROM crm_extension_pairings WHERE expires_at < ?', daysAgo(1));
   /* A client-finder set-up nobody came back to: it holds businesses found for a customer who never used them. */
   await sweep("DELETE FROM crm_client_setups WHERE status = 'open' AND seen_at < ?", daysAgo(90));
+  /* The sending network's own checks, and answers nobody could place (lib/sendNetwork.ts). */
+  await sweep('DELETE FROM crm_send_warm WHERE sent_at < ?', daysAgo(60));
+  await sweep('DELETE FROM crm_send_days WHERE day < ?', daysAgo(90));
+  await sweep("DELETE FROM crm_client_replies WHERE account_id = '' AND at < ?", daysAgo(60));
   await sweep('DELETE FROM crm_ticks WHERE at < ?', daysAgo(KEEP_DAYS.ticks));
   await sweep('DELETE FROM crm_rate_limits WHERE window_start < ?', daysAgo(KEEP_DAYS.rateLimits));
   await sweep('DELETE FROM crm_audit_events WHERE at < ?', daysAgo(KEEP_DAYS.audit));

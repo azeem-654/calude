@@ -769,6 +769,8 @@ export async function handleProjects(req: Request, env: Env): Promise<Response> 
       env.DB.prepare('DELETE FROM crm_autopilot_actions WHERE project_id = ? AND account_id = ?').bind(id, accountId),
       /* Or the minute cron would go on finding people for nobody (lib/clientCampaign.ts). */
       env.DB.prepare('DELETE FROM crm_client_campaigns WHERE project_id = ? AND account_id = ?').bind(id, accountId),
+      env.DB.prepare('DELETE FROM crm_client_mails WHERE project_id = ? AND account_id = ?').bind(id, accountId),
+      env.DB.prepare('DELETE FROM crm_client_replies WHERE project_id = ? AND account_id = ?').bind(id, accountId),
       env.DB.prepare("DELETE FROM crm_project_prospects WHERE project_id = ? AND account_id = ? AND campaign_id <> ''").bind(id, accountId),
       env.DB.prepare('DELETE FROM crm_projects WHERE id = ? AND account_id = ?').bind(id, accountId),
     ]);

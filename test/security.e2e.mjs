@@ -235,6 +235,18 @@ const ccStill = await api('client-campaign.php', { action: 'get', token: A.token
 check("A's campaign is untouched", ccStill.ok && ccStill.data.campaign?.name === 'A list' && ccStill.data.campaign.status === 'on' && ccStill.data.campaign.counts.approved === 0, JSON.stringify(ccStill.data).slice(0, 160));
 const ccAnon = await api('client-campaign.php', { action: 'list', accountId: A.acct, projectId: pj.data.id });
 check('campaigns need a sign-in', ccAnon.status === 401, ccAnon.status);
+/* Sending (routes/clientSending.ts): B starts, reads and changes none of A's emails, and nobody but the owner sees the network they go by (routes/sendNetwork.ts). */
+for (const act of ['set', 'start', 'pause', 'mails', 'ok', 'edit', 'skip', 'write', 'sent', 'replies']) {
+  const more = { id: ccA.data.campaign?.id, projectId: pj.data.id, ids: ['cm-any'], mail: 'cm-any', all: true, before: '9', expect: 1, subject: 'Stolen', body: 'Stolen, every word of it.', show: 'sent', sending: { from: 'B', address: '1 Some Street, Leeds LS1' } };
+  const viaA = await api('client-sending.php', { action: act, token: B.token, accountId: A.acct, ...more });
+  const viaB = await api('client-sending.php', { action: act, token: B.token, accountId: B.acct, ...more });
+  const nobody = await api('client-sending.php', { action: act, accountId: A.acct, ...more });
+  check(`B cannot ${act} the emails of A's campaign`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.campaign && !viaB.data?.mails && !viaB.data?.replies && nobody.status === 401, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+for (const act of ['get', 'choose', 'server', 'domain', 'check', 'remove', 'boxes', 'switch']) {
+  const r = await api('send-network.php', { action: act, token: B.token, id: 'sd-any', domain: 'x.com', names: 'x', server: { host: 'smtp.example.com' } });
+  check(`B cannot ${act} the sending network`, r.status === 403 && !r.ok && !r.data?.network && !r.data?.zones, JSON.stringify(r.data).slice(0, 120));
+}
 /* Each prospect's progress (lib/prospectProgress.ts): names, replies and calls of A's customers. */
 for (const [act, extra] of [['progress', {}], ['progress_live', {}], ['progress_one', { prospectId: 'pp-any' }]]) {
   const viaA = await api('finders.php', { action: act, token: B.token, accountId: A.acct, projectId: pj.data.id, ...extra });

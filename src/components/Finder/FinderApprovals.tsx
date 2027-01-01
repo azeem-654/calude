@@ -1,17 +1,18 @@
 /**
  * Everything of this business workspace that waits for the customer's yes, in
- * one place: businesses found by each campaign, and what AI Autopilot asks.
+ * one place: businesses found by each campaign, emails written for the approved,
+ * and what AI Autopilot asks.
  *
  * Approving here is approving a list that can be read first: how many, what
  * they are, and an example of what one of them would get.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, CircleAlert, Loader, PenLine } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Loader, Mail, PenLine } from 'lucide-react';
 import { approvePeople, readPeople, refreshCampaigns, useCampaigns, type CampaignView, type People } from '../../services/clientCampaign';
 import { Letter, NoBusiness, Sure, type Question } from './parts';
 import { useBusiness } from './useBusiness';
-import { businesses, cap, many, NOT_SENT } from './words';
+import { businesses, cap, many, notSent } from './words';
 import './finder.css';
 
 export default function FinderApprovals() {
@@ -22,20 +23,25 @@ export default function FinderApprovals() {
   if (state === 'loading' || (project && list.state === 'loading')) return <div className="fd fd-wait" role="status"><Loader size={16} className="spin" /> Looking for what waits for you…</div>;
   if (!project && state === 'ready') return <NoBusiness />;
   const waiting = list.rows.filter(c => c.counts.waiting > 0);
+  const mails = list.rows.filter(c => c.mails.read > 0);
   const cards = (project && pulse?.board[project.id] ? pulse.board[project.id] : []).filter(c => c.status === 'awaiting');
   const bad = state === 'unreadable' || list.state === 'unreadable';
   return (
     <div className="fd fd-page fd-mid" data-testid="fd-approvals">
-      <header className="fd-head"><div><h1>Approvals</h1><p>Nobody is written to without your yes. {NOT_SENT}</p></div></header>
+      <header className="fd-head"><div><h1>Approvals</h1><p>Nobody is written to without your yes.</p></div></header>
       {told && <p className="fd-told" role="status"><Check size={15} aria-hidden /> {told}</p>}
       {bad && <div className="fd-card fd-say" role="alert"><CircleAlert size={18} aria-hidden /><div><b>What waits for you could not be read just now.</b></div>{project && <button type="button" className="fd-btn" onClick={() => void refreshCampaigns(project.id)}>Try again</button>}</div>}
+      {!!mails.length && (
+        <section className="fd-card" aria-labelledby="fd-read"><h2 id="fd-read">Emails to read before they go</h2>
+          <ul className="fd-list">{mails.map(c => <li key={c.id}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=sending`}><Mail size={15} aria-hidden /><span><b>{c.name}</b><small>{many(c.mails.read, 'email', 'emails')}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}</ul></section>
+      )}
       {waiting.map(c => <Batch key={c.id} c={c} setAsk={setAsk} onDone={setTold} />)}
       {!!cards.length && project && (
         <section className="fd-card" aria-labelledby="fd-auto"><h2 id="fd-auto">From AI Autopilot</h2>
           <ul className="fd-list">{cards.slice(0, 10).map(c => <li key={c.id}><Link to={`/autopilot?project=${encodeURIComponent(project.id)}`}><PenLine size={15} aria-hidden /><span><b>{c.summary}</b>{c.because && <small>{c.because}</small>}</span><ArrowRight size={14} aria-hidden /></Link></li>)}
             {cards.length > 10 && <li className="fd-note-line">And {cards.length - 10} more there.</li>}</ul></section>
       )}
-      {!bad && !waiting.length && !cards.length && (
+      {!bad && !waiting.length && !mails.length && !cards.length && (
         <section className="fd-card fd-empty"><h2><Check size={18} aria-hidden /> Nothing waits for you</h2>
           <p>{list.rows.some(c => c.state === 'working') ? 'We are still finding people. They appear here to check.' : list.rows.length ? 'You have answered everything. Ask a campaign for more people when you want them.' : 'When a campaign finds people, they come here first.'}</p>
           <Link to="/campaigns" className="fd-btn">Open campaigns <ArrowRight size={16} aria-hidden /></Link></section>
@@ -60,7 +66,7 @@ function Batch({ c, setAsk, onDone }: { c: CampaignView; setAsk: (q: Question) =
   const go = () => {
     if (!p) return;
     setAsk({
-      title: `Approve ${noun(p.total)}?`, yes: `Approve ${p.total.toLocaleString()}`, text: <p>{NOT_SENT}</p>,
+      title: `Approve ${noun(p.total)}?`, yes: `Approve ${p.total.toLocaleString()}`, text: <p>{notSent(c.sendOn)}</p>,
       onYes: async () => {
         const r = await approvePeople(c.id, { all: true, before: p.last, expect: p.total });
         if (!r.success) { setError(r.error || 'That did not work. Try again.'); setTurn(x => x + 1); return; }

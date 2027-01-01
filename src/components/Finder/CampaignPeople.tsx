@@ -4,7 +4,7 @@ import { Check, CircleAlert, Loader, ThumbsDown } from 'lucide-react';
 import { approvePeople, moreCampaign, movePeople, readPeople, writeCampaign, type People, type Person, type Stage } from '../../services/clientCampaign';
 import type { TabProps } from './FinderCampaign';
 import { Refusal } from './parts';
-import { about, businesses, cap, many, NOT_SENT, siteName } from './words';
+import { about, businesses, cap, many, notSent, siteName } from './words';
 
 const STAGES: [Stage, string][] = [['waiting', 'To check'], ['approved', 'Approved'], ['no', 'Turned down']];
 const PAGE = 50;
@@ -44,7 +44,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
     const { total, last, kinds, noSite } = list;
     setAsk({
       title: `Approve ${noun(total)}?`, yes: `Approve ${total.toLocaleString()}`,
-      text: <><p>{NOT_SENT}</p>
+      text: <><p>{notSent(c.sendOn)}</p>
         {!!kinds.length && <p>They are listed as: {kinds.map(k => `${k.kind} (${k.n.toLocaleString()})`).join(', ')}.</p>}
         {noSite > 0 && c.kind === 'find' && <p>{many(noSite, 'has', 'have')} no website we could read, so {noSite === 1 ? 'it was' : 'they were'} judged by {noSite === 1 ? 'its' : 'their'} directory entry alone.</p>}</>,
       onYes: async () => {
@@ -126,7 +126,7 @@ const doing = (c: TabProps['c']) => c.job === 'draft' ? 'Working out who to look
   : `Searching and checking. ${businesses(c.tally.looked)} looked at. You can close this page: it goes on.`;
 
 function Nobody({ c, stage, working, onWho }: { c: TabProps['c']; stage: Stage; working: boolean; onWho: () => void }) {
-  if (stage === 'approved') return <p className="fd-none">Nobody is approved yet. {NOT_SENT}</p>;
+  if (stage === 'approved') return <p className="fd-none">Nobody is approved yet. {notSent()}</p>;
   if (stage === 'no') return <p className="fd-none">You have not turned anybody down.</p>;
   if (working) return null;
   if (c.counts.checking) return <p className="fd-none">{c.counts.checking.toLocaleString()} still to be checked.</p>;

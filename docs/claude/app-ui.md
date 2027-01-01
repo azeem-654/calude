@@ -137,8 +137,8 @@ workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
 
 - **Only the `approve` action makes anybody approved**, and "all" carries how many were
   on the screen and the time of the newest: a list that moved since is refused
-  (`changed`). Starting, asking for more and changing rules never approve. Step 4 must
-  send to `stage = 'approved'` only.
+  (`changed`). Starting, asking for more and changing rules never approve. Sending goes
+  to `stage = 'approved'` only.
 - These people have no `finder_id`, which is what keeps the daily finders
   (`prospectFinderTick.ts`) from putting them in Contacts or a running campaign. Never
   give them one.
@@ -159,6 +159,37 @@ workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
 - An imported list is checked for a mail server and opt-outs, and never searched for.
 - `npm run test:campaignplan` (the rules) and `npm run test:campaigns` (the server and
   the screens; `ONLY=api` or `ONLY=ui` runs half, for a small computer).
+
+### Sending (`CampaignSending.tsx`, `FinderSent.tsx`, `SendingNetwork.tsx`, 2027-01-01)
+
+Two halves. The **network** is the operator's (`lib/sendNetwork.ts`,
+`/api/send-network.php`, install owner only, `/sending-network`): domains on the
+Cloudflare account, up to five mailboxes on each, one outgoing SMTP server. A
+**campaign** sends through it (`lib/clientSending.ts`, `/api/client-sending.php`). The
+rules of both are `lib/sendNetworkPlan.ts` (pure, and the only file of these the browser
+may import from). One row an email: `crm_client_mails`.
+
+- **Cloudflare hosts are refused as the outgoing server**: its rules allow sign-in codes
+  and receipts only, and the account carries this app. Our Worker signs DKIM itself
+  (`lib/dkim.ts`, selector `pc1`), so the server can be changed without touching the domains.
+- A domain that gets or sends ordinary mail (an MX elsewhere, forwarding, a mailbox of
+  ours, a customer's, the app's own) cannot join, and nothing in it is changed.
+- **Warm-up**: 14 days among our own, then 5 to 25 people a day over 21. It needs three
+  arrivals and no failed sender check. Over 1 in 20 coming back rests the domain 7 days.
+  Never claim that the emails between our own mailboxes teach Gmail anything.
+- **An email goes only when** the person is `approved`, `send_on` is set by the
+  customer's press, and the email is `ready` (by default they read each one first). All of
+  it, with opt-outs, bounces, answers, the day's limit and the total, is asked again in
+  the statement that claims it. Claimed and never heard of again is `unsure`, and is
+  never sent twice.
+- Money: `ai_emails` when one is written, `emailFare` when it goes.
+- What arrives goes to `receiveHere` before customers' own domains. Any real answer ends
+  the follow-ups; "remove me" goes on the do-not-email list; one that answers nothing we
+  can find is the owner's to read, and no customer's.
+- A customer never sees which mailbox or domain carried an email.
+- `npm run test:sendplan` (the rules) and `npm run test:sending` (server and screens, with
+  a stand-in mail server on port 1025). `SEND_NOW` sets its clock, and only beside a
+  local stand-in: otherwise it would fail at weekends.
 
 ## The top bar
 

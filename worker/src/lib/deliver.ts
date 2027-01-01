@@ -14,6 +14,7 @@
  * sender calls these, never `smtpSend` directly — a second door is how the
  * first one drifted.
  */
+import { dkimSign } from './dkim';
 import { buildMime, type MessageInput } from './mime';
 import { smtpSend } from './smtp';
 import { providerLabel, sendViaProvider } from './providerApi';
@@ -78,7 +79,8 @@ export async function deliver(mb: Mailbox, msg: MessageInput): Promise<Delivered
     if (r.ok && mb.hosted && mb.quota) await mb.quota.count().catch(() => undefined);
     return { ok: r.ok, error: r.error, via: 'api', id: r.id };
   }
-  const mime = buildMime(msg, mb.smtp.host);
+  const plain = buildMime(msg, mb.smtp.host);
+  const mime = msg.dkim ? await dkimSign(plain, msg.dkim.domain, msg.dkim.key) : plain;
   const r = await smtpSend(mb.smtp, { from: msg.fromEmail, to: msg.to, mime });
   return { ok: r.ok, error: r.error, via: 'smtp', port: r.port };
 }

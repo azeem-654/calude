@@ -23,6 +23,9 @@ import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import { rateLimit } from '../lib/rateLimit';
 import { suppressedSet } from '../lib/suppression';
 import { parse } from '../lib/clientSetupPlan';
+import { mailCounts } from '../lib/clientSending';
+import { boxes, roadOf } from '../lib/sendNetwork';
+import { campaignNow } from './clientSending';
 import { Said as SaidError } from '../lib/clientSearch';
 import { addLine, carryOn, changeCampaign, countOne, countsOf, insertCampaign, line, loadCampaign, sellerOf, stepCampaign, understandChat } from '../lib/clientCampaign';
 import {
@@ -58,7 +61,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
   const one = async (id: string, extra: Record<string, unknown> = {}) => {
     const r = await loadCampaign(env, id, accountId);
     if (!r) return fail('That campaign was removed.', 404, { code: 'gone' });
-    return json({ success: true, campaign: campaignView(r, await countOne(env, accountId, id)), log: logOf(r), ...extra });
+    return json({ success: true, ...await campaignNow(env, r), log: logOf(r), ...extra });
   };
 
   if (act === 'list' || act === 'create' || (act === 'import' && !d.id)) {
@@ -67,8 +70,8 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
     if (!seller) return fail('That business workspace is not one of yours.', 403);
     const rows = (await env.DB.prepare('SELECT * FROM crm_client_campaigns WHERE account_id = ? AND project_id = ? ORDER BY created_at DESC, id LIMIT 60').bind(accountId, projectId).all<CampaignRow>()).results ?? [];
     if (act === 'list') {
-      const counts = await countsOf(env, accountId, projectId);
-      return json({ success: true, campaigns: rows.map(r => campaignView(r, counts.get(r.id) ?? { checking: 0, waiting: 0, approved: 0, no: 0 })) });
+      const [counts, mails, all] = await Promise.all([countsOf(env, accountId, projectId), mailCounts(env, accountId, { project: projectId }), boxes(env)]);
+      return json({ success: true, road: roadOf(all), campaigns: rows.map(r => campaignView(r, counts.get(r.id) ?? { checking: 0, waiting: 0, approved: 0, no: 0 }, mails.get(r.id))) });
     }
     const name = s(d.name, 80);
     if (name.length < 3) return fail(act === 'create' ? 'Say who it is for, like "Hotels in Dallas".' : 'Give the list a name.', 200, { field: 'campaign.name' });
@@ -181,6 +184,8 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
     const why = act === 'remove' ? s(d.why, 200) : '';
     await env.DB.prepare(`UPDATE crm_project_prospects SET stage = ?, status = ?, decided_at = ?, decided_by = ?, note = json_set(CASE WHEN note = '' THEN '{}' ELSE note END, '$.no', ?) WHERE account_id = ? AND campaign_id = ? AND stage IN (${from}) AND id IN (${ids.map(() => '?').join(',')})`)
       .bind(to, status, now, user.email, why, accountId, id, ...ids).run();
+    /* What was written for them and has not gone must not go. Approved again, it is written again. */
+    if (act !== 'restore') await env.DB.prepare(`DELETE FROM crm_client_mails WHERE account_id = ? AND campaign_id = ? AND status IN ('later', 'read', 'ready', 'stopped') AND prospect_id IN (${ids.map(() => '?').join(',')})`).bind(accountId, id, ...ids).run();
     return one(id);
   }
 
@@ -293,7 +298,9 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
   if (act === 'delete') {
     await env.DB.batch([
       /* Somebody turned down stays turned down: the next campaign must not bring them back. */
-      env.DB.prepare("DELETE FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage <> 'no'").bind(accountId, id),
+      env.DB.prepare("DELETE FROM crm_client_mails WHERE account_id = ? AND campaign_id = ? AND status NOT IN ('sending', 'sent', 'unsure')").bind(accountId, id),
+      /* Nor does one who was written to go: what was sent and answered stays on the Sent page, and they must not get another first email. */
+      env.DB.prepare("DELETE FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage <> 'no' AND NOT EXISTS (SELECT 1 FROM crm_client_mails m WHERE m.prospect_id = crm_project_prospects.id)").bind(accountId, id),
       env.DB.prepare("UPDATE crm_project_prospects SET campaign_id = '', stage = '' WHERE account_id = ? AND campaign_id = ?").bind(accountId, id),
       env.DB.prepare('DELETE FROM crm_client_campaigns WHERE id = ? AND account_id = ?').bind(id, accountId),
     ]);
