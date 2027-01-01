@@ -90,6 +90,7 @@ const SHORT: Record<string, string> = {
   '/features/ai-prospecting': 'AI Prospecting', '/features/ai-autopilot': 'AI Autopilot', '/features/email-campaigns': 'Email campaigns',
   '/features/booking-pages': 'Booking pages', '/features/white-label-crm': 'White-label CRM',
   '/compare/crm-and-lead-generation-tools': 'Explee alternatives',
+  '/guides/uk-company-lists-with-contact-details': 'Free UK company lists',
   '/guides/find-businesses-without-a-website': 'Businesses without a website', '/guides/newly-registered-companies-uk': 'Newly registered UK companies',
   '/guides/cold-email-rules-uk': 'UK cold email rules', '/guides/introduction-email-to-property-managers': 'Emails to property managers',
   '/guides/check-before-ai-sends-email': 'Checking AI-written emails', '/guides/quote-follow-up-emails': 'Quote follow-up emails',
@@ -105,7 +106,7 @@ const short = (p: SeoPage): string => SHORT[p.path] ?? p.h1;
 
 /** How the guides are sorted, on the guides page. `npm run test:seo` fails if one is in no group, or in two. */
 export const GUIDE_GROUPS: { name: string; paths: string[] }[] = [
-  { name: 'Find new customers', paths: ['/guides/find-businesses-without-a-website', '/guides/find-new-businesses-us', '/guides/newly-registered-companies-uk'] },
+  { name: 'Find new customers', paths: ['/guides/find-businesses-without-a-website', '/guides/newly-registered-companies-uk', '/guides/uk-company-lists-with-contact-details', '/guides/find-new-businesses-us'] },
   { name: 'Introduction emails for your trade', paths: [
     '/guides/introduction-email-to-property-managers', '/guides/commercial-cleaning-introduction-email', '/guides/landscaping-introduction-email-to-hoa',
     '/guides/hvac-maintenance-contract-email', '/guides/subcontractor-introduction-email', '/guides/introduction-email-to-real-estate-agents',

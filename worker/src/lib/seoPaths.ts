@@ -19,6 +19,7 @@ export const SEO_PATHS: readonly string[] = [
   '/compare/crm-and-lead-generation-tools',
   '/guides/find-businesses-without-a-website',
   '/guides/newly-registered-companies-uk',
+  '/guides/uk-company-lists-with-contact-details',
   '/guides/cold-email-rules-uk',
   '/guides/introduction-email-to-property-managers',
   '/guides/check-before-ai-sends-email',
