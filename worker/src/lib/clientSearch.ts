@@ -9,13 +9,13 @@
  * as text about a business, and everything that comes back is clipped to a
  * shape.
  */
-import { aiBudget, aiRefund, askGemini, extractJson, loadAiKey } from './ai';
+import { aiBudget, aiRefund, askGemini, loadAiKey } from './ai';
 import type { Env } from './db';
 import { basicVerdict, mailDns, type MailDns } from './emailVerify';
 import { searchPlaces } from './placesIndex';
 import { aboutOf } from './prospects';
 import { fetchPage, readable } from './readSite';
-import { companyKeys, isRival, ownSite, type Email, type Lead, type Look, type Size } from './clientSetupPlan';
+import { answerOf, companyKeys, isRival, ownSite, type Email, type Lead, type Look, type Size } from './clientSetupPlan';
 
 export const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, n);
 export const list = (v: unknown, each: number, max: number) => [...new Set((Array.isArray(v) ? v : []).map(x => clip(x, each)).filter(Boolean))].slice(0, max);
@@ -52,7 +52,8 @@ export async function ask<T>(env: Env, who: Asker, prompt: string, temperature: 
   /* Tried once and unreadable: the same model at the same low temperature would say it again. */
   const kind = who.tries ? 'write' : task;
   const ai = await askGemini(key, prompt, temperature, { module: 'business-wizard', accountId: who.account_id, task: kind, fast: true, timeoutMs: kind === 'write' ? 35_000 : 12_000 });
-  const out = ai.ok ? extractJson<T>(ai.text) : null;
+  const out = ai.ok ? answerOf<T>(ai.text) : null;
+  if (ai.ok && !out) console.warn('client finder: unreadable answer', who.id, ai.text.length, ai.text.slice(0, 300));
   if (!out) { await aiRefund(env, who.account_id); throw new Said(ai.ok ? 'The AI answered with something that could not be read.' : ai.error); }
   return out;
 }
@@ -159,6 +160,7 @@ export async function judge(env: Env, who: Asker, leads: Lead[], w: Wanted): Pro
     'Check a list of businesses before an owner sees it. Take out any that is not the kind of business asked for, or that plainly has no use for what the owner sells.',
     MATERIAL,
     `<<<\nThe owner sells: ${w.sells} (${w.seller})\n>>>`,
+    'Each one kept must itself BE what it is "wanted as". One that builds, supplies, repairs, installs or advises for such businesses is not one of them, and nor is one that does the same work as the owner: take those out, even if they might buy.',
     w.size === 'small' ? 'The owner wants small, independent businesses: take out chains, franchises and big companies.' : w.size === 'large' ? 'The owner wants larger companies: take out what is clearly one small shop or one person.' : '',
     w.must?.length ? `The owner's rules. Each one kept MUST be (take out one that is shown not to be):\n${w.must.map(x => `- ${x}`).join('\n')}` : '',
     w.not?.length ? `Each one kept must NOT be (take out any that is):\n${w.not.map(x => `- ${x}`).join('\n')}` : '',

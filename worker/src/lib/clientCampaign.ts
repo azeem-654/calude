@@ -37,7 +37,7 @@ import {
 } from './clientCampaignPlan';
 
 const later = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
-const LEASE = 150, TRIES = 2, AWAY = 45, PER_CHECK = 12, POOL = 36;
+const LEASE = 150, TRIES = 2, AWAY = 45, AGAIN = 15 * 60, PER_CHECK = 12, POOL = 36;
 
 /* ── Reading ── */
 
@@ -209,7 +209,7 @@ async function draft({ env, row, brief, work }: Ctx): Promise<Done> {
     'Return JSON only: {"offer":"","problem":"","place":"","kinds":[],"must":[],"not":[],"examples":[],"size":""}',
     'offer: one sentence, which of the things it sells these businesses would want. problem: one sentence, why THEY need it, starting with "They". No made-up numbers.',
     'place: only a town, state or country that the NAME itself says, written "Town, State or County, Country". Empty if the name says none.',
-    'kinds: 1 to 4 plain names a public business directory files such businesses under, plural, without places or adjectives. The commonest first.',
+    'kinds: 1 to 4 plain names a public business directory files such businesses under, plural, without places or adjectives, the closest first. Only the businesses the NAME describes: for "Hotels in Dallas" hotels and motels, never the builders, suppliers, installers or consultants that serve hotels, and never businesses like the owner\'s own. One good kind is better than four loose ones.',
     'must: 1 to 3 short rules each business must meet, from the name and the offer, without the word must: "a practice with its own workshop". not: 1 to 4 kinds that often turn up in such a search and would be wrong: "a training school". Under 12 words each.',
     'examples: leave empty unless the material names some. size: small, large or any; any unless the name says otherwise.',
   ].join('\n'), 0.3, 'extract');
@@ -271,11 +271,14 @@ const judgeAs = async (x: Ctx, leads: Lead[]) => {
   });
 };
 
+/** Fewer after a failure: the same question at the same low temperature would get the same answer. */
+const perCheck = (row: CampaignRow) => row.tries ? PER_CHECK / 3 : PER_CHECK;
+
 async function check(x: Ctx): Promise<Done> {
   const { env, row, brief, work } = x;
   const look = structuredClone(work.look ?? newLook());
   look.pool.sort((a, b) => Number(!a.website) - Number(!b.website));
-  const some = look.pool.splice(0, PER_CHECK).filter(p => !isRival(p, brief.never, { name: '', site: '' }));
+  const some = look.pool.splice(0, perCheck(row)).filter(p => !isRival(p, brief.never, { name: '', site: '' }));
   const no = await suppressedSet(env, row.account_id);
   const asked = some.filter(p => !no.has(p.email));
   const alive = await canBeMailed(env, asked);
@@ -305,7 +308,7 @@ async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
     'A search of a public business directory brings up the wrong businesses. Choose better words to search it with.',
     MATERIAL,
     `<<<\nWanted: ${row.name}. Each must be: ${brief.must.join('; ') || 'not said'}. Must not be: ${brief.not.join('; ') || 'not said'}.\nSearched for: ${brief.trades.join(', ')}\nBrought up, and wrong:\n${(work.away ?? []).slice(0, 15).map(a => `- ${a.name}${a.why ? `: ${a.why}` : ''}`).join('\n')}\n>>>`,
-    'Return JSON only: {"kinds":[]}. kinds: 1 to 4 plain, plural names a business directory files the WANTED businesses under, the best first. Keep one of the old ones only if it still fits.',
+    'Return JSON only: {"kinds":[]}. kinds: 1 to 4 plain, plural names a business directory files the WANTED businesses under, the best first. Never those that build for, supply or advise such businesses. Keep one of the old ones only if it still fits.',
   ].join('\n'), 0.2, 'extract');
   const kinds = list(raw.kinds, 60, 4);
   const c = kinds.length ? await countPlaces(env, kinds, brief.places.map(p => p.name)) : null;
@@ -325,7 +328,7 @@ const waitingOnUs = (x: Ctx, n: number) => x.env.DB.prepare(`SELECT ${P} FROM cr
 /** The rules got stricter: those waiting are looked at again. */
 async function recheck(x: Ctx): Promise<Done> {
   const { env, row, brief, work } = x;
-  const rows = await waitingOnUs(x, PER_CHECK);
+  const rows = await waitingOnUs(x, perCheck(row));
   const leads = rows.map(leadOf);
   const own = leads.filter(l => !isRival(l, brief.never, { name: '', site: '' }));
   const out = await judgeAs(x, own);
@@ -408,6 +411,9 @@ export async function stepCampaign(env: Env, id: string, accountId: string): Pro
 /** Every minute: the ones nobody has open. */
 export async function runClientCampaigns(env: Env, budgetMs = 40_000): Promise<number> {
   const until = Date.now() + budgetMs;
+  /* A failure while nobody is looking is tried again by itself: an AI that was busy must not cost them the night. */
+  await env.DB.prepare("UPDATE crm_client_campaigns SET failed = '', tries = 0, updated_at = ? WHERE failed <> '' AND job <> '' AND status = 'on' AND seen_at < ? AND seen_at > ? AND updated_at < ?")
+    .bind(nowIso(), later(-AWAY), later(-86_400), later(-AGAIN)).run();
   const rows = (await env.DB.prepare(
     `SELECT id, account_id FROM crm_client_campaigns WHERE job <> '' AND failed = '' AND status = 'on' AND seen_at < ? AND seen_at > ? AND lease_until < ? ORDER BY updated_at LIMIT 4`,
   ).bind(later(-AWAY), later(-2 * 86_400), nowIso()).all<{ id: string; account_id: string }>()).results ?? [];

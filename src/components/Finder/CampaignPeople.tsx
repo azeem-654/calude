@@ -119,7 +119,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
 
 const doing = (c: TabProps['c']) => c.job === 'draft' ? 'Working out who to look for…'
   : c.job === 'count' ? 'Counting them in the business directory…'
-  : c.job === 'recheck' ? 'Checking the ones found again, with your new rules…'
+  : c.job === 'recheck' ? `Checking the ${c.counts.checking.toLocaleString()} found again, with your new rules…`
   : c.job === 'reword' ? 'Few of them fit. Looking for better words to search with…'
   : c.job === 'mail' ? `Checking the addresses. ${c.counts.checking.toLocaleString()} to go…`
   : c.job === 'write' ? 'Writing an example email…'
@@ -129,6 +129,7 @@ function Nobody({ c, stage, working, onWho }: { c: TabProps['c']; stage: Stage; 
   if (stage === 'approved') return <p className="fd-none">Nobody is approved yet. {NOT_SENT}</p>;
   if (stage === 'no') return <p className="fd-none">You have not turned anybody down.</p>;
   if (working) return null;
+  if (c.counts.checking) return <p className="fd-none">{c.counts.checking.toLocaleString()} still to be checked.</p>;
   if (c.counts.approved) return <p className="fd-none"><Check size={15} aria-hidden /> Nobody is waiting for you.</p>;
   if (c.kind === 'import') return <p className="fd-none">Nobody on the list can be written to. Progress says why.</p>;
   const why = c.lost ? `We could not find “${c.lost}” on the map.` : c.needs === 'places' ? 'Say where to look, and the search starts.' : c.needs ? 'Say what kind of business to look for, and the search starts.'

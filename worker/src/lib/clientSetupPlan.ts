@@ -78,6 +78,29 @@ const REF = /^[A-Za-z0-9:_/.-]{1,120}$/;
 const LOGO = /^data:image\/png;base64,[A-Za-z0-9+/=]{20,210000}$/;
 
 /** Only the fields that were sent, each clipped to its shape. Unknown ones are dropped. */
+/**
+ * What an AI said, as the shape it was asked for, or null. Asked for
+ * {"out":[…]} about a short list it may send the bare list, and one quote mark
+ * out of place made eleven good verdicts unreadable with the twelfth
+ * (2027-01-01, on testing): so each entry is read by itself as a last resort.
+ */
+export function answerOf<T>(text: string): T | null {
+  const t = text.replace(/```(?:json)?/gi, '').trim();
+  const from = t.search(/[[{]/);
+  if (from < 0) return null;
+  const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  let v: unknown = null;
+  try { v = JSON.parse(t.slice(from, end + 1).replace(/,\s*([}\]])/g, '$1')); } catch { /* read piece by piece below */ }
+  if (v && !Array.isArray(v)) return v as T;
+  if (!v) {
+    v = (t.match(/\{[^{}]*\}/g) ?? []).flatMap(x => { try { return [JSON.parse(x) as unknown]; } catch { return []; } });
+  }
+  const all = v as unknown[];
+  const verdicts = all.filter(x => !!x && typeof x === 'object' && 'i' in x);
+  if (verdicts.length) return { out: verdicts } as T;
+  return all.length === 1 && !!all[0] && typeof all[0] === 'object' ? all[0] as T : null;
+}
+
 export function cleanAnswers(raw: unknown): Answers {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const a: Answers = {};
