@@ -212,7 +212,8 @@ export function nextJob(kind: 'find' | 'import', b: Brief, w: Work, c: Counts, w
   if (c.checking) return 'recheck';
   if (!b.places.length || !b.trades.length) return '';
   if (!w.count) return 'count';
-  if (!w.count.emails) return write;
+  /* None under these names: once, the broader kind they may be filed under ("Flour mills" in Punjab: none, 2027-01-01). */
+  if (!w.count.emails) return w.reworded ? write : 'reword';
   if (have >= want || w.tired) return write;
   if (w.look?.pool.length) return 'check';
   return w.look?.dry ? write : 'find';

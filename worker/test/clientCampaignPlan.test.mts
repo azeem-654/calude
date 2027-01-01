@@ -36,7 +36,7 @@ const count = { emails: 300, websites: 0, more: false, trades: ['hotels'] };
 ok('no place, no search', nextJob('find', { ...B, places: [] }, {}, C({}), 50) === '');
 ok('counted, then searched', nextJob('find', B, {}, C({}), 50) === 'count' && nextJob('find', B, { count }, C({}), 50) === 'find');
 ok('it stops when there are enough to ask about, and writes one example', nextJob('find', B, { count }, C({ waiting: 30, approved: 20 }), 50) === 'write' && nextJob('find', B, { count, email: null }, C({ waiting: 50 }), 50) === '');
-ok('nobody there: it does not search for ever', nextJob('find', B, { count: { ...count, emails: 0 } }, C({}), 50) === '');
+ok('nobody there: other words once, and it does not search for ever', nextJob('find', B, { count: { ...count, emails: 0 } }, C({}), 50) === 'reword' && nextJob('find', B, { reworded: [], count: { ...count, emails: 0 } }, C({}), 50) === '');
 ok('read enough without finding enough: it stops', nextJob('find', B, { count, tired: true, email: null }, C({ waiting: 4 }), 50) === '');
 ok('those to look at again come before new ones', nextJob('find', B, { count }, C({ checking: 3 }), 50) === 'recheck');
 ok('their own list is checked, never searched for', nextJob('import', NO_BRIEF, {}, C({ checking: 3 }), 50) === 'mail' && nextJob('import', NO_BRIEF, { email: null }, C({ waiting: 3 }), 50) === '');

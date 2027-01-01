@@ -54,7 +54,7 @@ export default function CampaignWho({ c, save, busy, error, setError, refuse }: 
         <fieldset key={l.k} className="fd-set"><legend>{l.h}</legend>
           {l.help && <p className="fd-help">{l.help}</p>}
           <div className="fd-chips">{b[l.k].map(x => <Chip key={x} name={x} onRemove={off ? undefined : () => void save({ [l.k]: b[l.k].filter(y => y !== x) })}>{x}</Chip>)}</div>
-          {l.k === 'trades' && !!c.reworded.length && <p className="fd-help">We changed these words ourselves, because the first ones found the wrong businesses.</p>}
+          {l.k === 'trades' && !!c.reworded.length && <p className="fd-help">We changed these words ourselves, because the first ones did not find the right businesses.</p>}
           <Adder field={`campaign.${l.k}`} label={l.label} placeholder={l.hint} off={off} error={error} onAdd={add(l)} />
         </fieldset>
       ))}

@@ -96,7 +96,7 @@ export interface Change { ok: boolean; /** People it would turn away: said first
  * very place or kind they were found by, and then the customer is told how many
  * first. A stricter rule has them looked at again.
  */
-export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o: { confirm?: boolean; log?: LogLine } = {}): Promise<Change> {
+export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o: { confirm?: boolean; log?: LogLine; /** Our own rewording taken back is not done again. */ undo?: boolean } = {}): Promise<Change> {
   const before = cleanBrief(parse(row.brief, {}));
   /* A list the customer brought is theirs: only what is written to them can change. */
   const ops = real(before, asked).filter(x => row.kind === 'find' || 'to' in x && x.field !== 'size');
@@ -117,7 +117,7 @@ export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o:
   if (fx.search || fx.recheck) {
     const work = parse<Work>(row.work, {});
     const where = ops.some(x => x.field === 'places' || x.field === 'trades');
-    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: undefined } : {}) };
+    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: o.undo ? [] : undefined } : {}) };
     const left = mine.filter(p => !gone.includes(p));
     /* Some may still be being looked at for the change before this one. */
     const checking = fx.recheck ? left.length : left.filter(p => p.stage === 'checking').length;
@@ -304,11 +304,12 @@ async function check(x: Ctx): Promise<Done> {
 
 /** Most were turned away. Read what they were, and ask the directory for better kinds: shown to the customer, and theirs to change back. */
 async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
+  const none = !work.count?.emails;
   const raw = await ask<{ kinds?: unknown }>(env, askAs(row), [
-    'A search of a public business directory brings up the wrong businesses. Choose better words to search it with.',
+    none ? 'A public business directory has nothing under the names a search used. Choose the kinds it may file these businesses under instead.' : 'A search of a public business directory brings up the wrong businesses. Choose better words to search it with.',
     MATERIAL,
-    `<<<\nWanted: ${row.name}. Each must be: ${brief.must.join('; ') || 'not said'}. Must not be: ${brief.not.join('; ') || 'not said'}.\nSearched for: ${brief.trades.join(', ')}\nBrought up, and wrong:\n${(work.away ?? []).slice(0, 15).map(a => `- ${a.name}${a.why ? `: ${a.why}` : ''}`).join('\n')}\n>>>`,
-    'Return JSON only: {"kinds":[]}. kinds: 1 to 4 plain, plural names a business directory files the WANTED businesses under, the best first. Never those that build for, supply or advise such businesses. Keep one of the old ones only if it still fits.',
+    `<<<\nWanted: ${row.name}. Each must be: ${brief.must.join('; ') || 'not said'}. Must not be: ${brief.not.join('; ') || 'not said'}.\nSearched for: ${brief.trades.join(', ')}\n${none ? 'Brought up: nothing at all.' : `Brought up, and wrong:\n${(work.away ?? []).slice(0, 15).map(a => `- ${a.name}${a.why ? `: ${a.why}` : ''}`).join('\n')}`}\n>>>`,
+    `Return JSON only: {"kinds":[]}. kinds: 1 to 4 plain, plural names a business directory files the WANTED businesses under, the best first. Never those that build for, supply or advise such businesses.${none ? ' Go one step broader, as a directory would: for "Olive presses" it may be "Food manufacturers". Each one found is checked afterwards, so a broad kind is fine and a different trade is not.' : ''} Keep one of the old ones only if it still fits.`,
   ].join('\n'), 0.2, 'extract');
   const kinds = list(raw.kinds, 60, 4);
   const c = kinds.length ? await countPlaces(env, kinds, brief.places.map(p => p.name)) : null;
@@ -316,7 +317,7 @@ async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
   /* No better words: go on with the old ones, and do not ask again. */
   if (!ops.length || !c) return { work: { ...work, reworded: [] } };
   const after = apply(brief, ops);
-  await addLine(env, row, line('us', 'Most of the first ones did not fit your rules, so I changed what I search for.', { ops })).run();
+  await addLine(env, row, line('us', none ? 'The directory has none under those names, so I changed what I search for and will keep only the ones that fit.' : 'Most of the first ones did not fit your rules, so I changed what I search for.', { ops })).run();
   return { brief: after, work: { ...work, reworded: kinds, look: newLook(), count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
 }
 

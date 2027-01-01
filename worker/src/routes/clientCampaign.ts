@@ -238,7 +238,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
   if (act === 'undo') {
     const e = entryOf(row);
     if (!e?.ops || e.ask || e.undone || e.refused) return fail('That change cannot be undone any more.', 200, { code: 'changed' });
-    const r = await changeCampaign(env, row, undo(e.ops), { confirm: d.confirm === true });
+    const r = await changeCampaign(env, row, undo(e.ops), { confirm: d.confirm === true, undo: true });
     if (r.confirm) return one(id, { confirm: r.confirm });
     await mark(e.id, 'undone', true);
     return one(id);

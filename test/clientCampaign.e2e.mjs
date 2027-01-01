@@ -31,7 +31,7 @@ const answer = said => {
   const has = t => said.includes(t), line = k => new RegExp(k + ': (.*)').exec(said)?.[1] ?? '';
   if (has('has only given it a name')) {
     const name = line("The campaign's name");
-    return { offer: 'A yearly steriliser service', problem: 'They must service a steriliser every year.', place: /Leeds/.test(name) ? 'Leeds, England' : '', kinds: [/nobody/i.test(name) ? 'astronauts' : /roof/i.test(name) ? 'roofers' : 'dentists'], must: ['a practice with its own chairs'], not: ['a dental school'], examples: [], size: 'any' };
+    return { offer: 'A yearly steriliser service', problem: 'They must service a steriliser every year.', place: /Leeds/.test(name) ? 'Leeds, England' : '', kinds: [/nobody|space/i.test(name) ? 'astronauts' : /roof/i.test(name) ? 'roofers' : 'dentists'], must: ['a practice with its own chairs'], not: ['a dental school'], examples: [], size: 'any' };
   }
   if (has('You look after one campaign')) {
     const m = /The owner's message:\n<<<\n([\s\S]*?)\n>>>/.exec(said)[1];
@@ -41,7 +41,8 @@ const answer = said => {
     if (/how many/i.test(m)) return { reply: `${/Facts: (\d+) people/.exec(said)[1]} are waiting for you.` };
     return { reply: '' };
   }
-  if (has('brings up the wrong businesses')) return { kinds: ['orthodontists'] };
+  if (has('Wanted: Nobody')) return { kinds: ['astronauts'] };
+  if (has('brings up the wrong businesses') || has('has nothing under the names')) return { kinds: ['orthodontists'] };
   if (has('Check a list of businesses')) {
     return { out: [...said.matchAll(/^(\d+)\. ([^|]+) \| listed as: [^|]+\| wanted as: ([^|]+)\|/gm)].map(([, i, name, as]) => {
       const no = /Dental \d*7 *$/.test(name) ? 'A dental school, not a practice' : has('- a franchise') && /Dental \d*3 *$/.test(name) ? 'Part of a franchise' : /Brace clinics/.test(as) && !/Braces/.test(name) ? 'A dentist, not a brace clinic' : '';
@@ -229,6 +230,12 @@ const robo = async () => {
   ok('few fit: better words are tried, and it says so', rw.campaign.brief.trades.join() === 'orthodontists' && rw.campaign.reworded.length === 1 && /changed what I search for/.test(rw.log.at(-1).text) && !!rw.log.at(-1).ops, [rw.campaign.brief.trades, rw.log.at(-1)]);
   const none = await stepAll(u, (await camp(u, 'create', { name: 'Nobody in Leeds' })).campaign.id);
   ok('nobody there: it says so and stops', none.campaign.state === 'empty' && none.campaign.found.emails === 0, none.campaign.state);
+  const sp = (await camp(u, 'create', { name: 'Space braces in Leeds' })).campaign.id;
+  const wide = await stepAll(u, sp);
+  ok('none under that name: a broader one is tried, and it says so', wide.campaign.brief.trades.join() === 'orthodontists' && wide.campaign.found.emails > 0 && /none under those names/.test(wide.log.at(-1).text), [wide.campaign.brief.trades, wide.campaign.found, wide.log.at(-1)]);
+  await camp(u, 'undo', { id: sp, entry: wide.log.at(-1).id, confirm: true });
+  const asWas = await stepAll(u, sp);
+  ok('…and taken back, it is left alone', asWas.campaign.brief.trades.join() === 'astronauts' && asWas.campaign.state === 'empty', [asWas.campaign.brief.trades, asWas.campaign.state]);
   const lost = await stepAll(u, (await camp(u, 'create', { name: 'Dentists somewhere', place: 'Zzyzxville' })).campaign.id);
   ok('a place nobody knows: it asks, and does not guess', lost.campaign.state === 'needs' && lost.campaign.lost === 'Zzyzxville' && !lost.campaign.brief.places.length, lost.campaign);
 
