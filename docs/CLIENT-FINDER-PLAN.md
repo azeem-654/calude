@@ -426,6 +426,8 @@ moves only on the owner's word.
    - Undo and "do the same in my other campaigns" are about who is looked for. The
      offer stays each campaign's own.
    - One business is in one campaign at most. The first to find it keeps it.
+   - A trade the directory has no name for finds few or none (flour mills in Punjab:
+     none of the first 136 businesses read, 1 January 2027). It says so.
    - AI Autopilot's campaigns are listed beneath, and still worked there.
 4. **Sending.** First our own network of rented mailboxes, so a customer connects
    nothing; then their own mailbox or own domains as a choice. Mailbox states,

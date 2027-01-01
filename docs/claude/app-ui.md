@@ -149,7 +149,11 @@ workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
 - `nextJob` works out the next job from how things stand, so there is no plan to get
   out of step. It stops at `want` people, after 150 read in one round (`ROUND_READS`),
   or when the directory is dry. Few fit: the kinds are reworded once, and the chat
-  shows it with Undo.
+  shows it with Undo. None at all under those names: once, a broader kind, and then
+  (`broad`, `strict` in `judge`) only those shown to be the right sort are kept. Taken
+  back, it is not done again.
+- A failure nobody is watching is tried again every 15 minutes for a day (`AGAIN`);
+  `answerOf` reads an AI answer that came without its wrapper.
 - The chat reads settings out of a sentence and nothing else; it cannot approve, send or
   delete. A place it names must be found in the index.
 - An imported list is checked for a mail server and opt-outs, and never searched for.

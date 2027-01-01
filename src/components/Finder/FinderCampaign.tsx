@@ -16,6 +16,7 @@
  * line in the chat with Undo on it, whether it was said there or made in a box.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { setCurrentProject } from '../../services/currentProject';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CircleAlert, Loader, MoreHorizontal, Pause, Play, SendHorizontal, Undo2 } from 'lucide-react';
 import { inWords } from '../../../worker/src/lib/clientCampaignPlan';
@@ -62,7 +63,12 @@ function Open({ id }: { id: string }) {
   }, []);
   useEffect(() => {
     let live = true;
-    void readCampaign(id).then(r => { if (live && !take(r) && r.code !== 'gone') setGone('error'); });
+    void readCampaign(id).then(r => {
+      if (!live) return;
+      /* Opened from a notification, it can belong to another of their businesses: the menu follows it. */
+      if (take(r)) setCurrentProject(r.campaign!.projectId);
+      else if (r.code !== 'gone') setGone('error');
+    });
     return () => { live = false; };
   }, [id, take]);
 
