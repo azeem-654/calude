@@ -36,7 +36,7 @@ import './finder.css';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const TABS = [['people', 'People'], ['who', 'Who we look for'], ['email', 'Email'], ['sending', 'Sending'], ['progress', 'Progress'], ['chat', 'Ask for a change']] as const;
 type Tab = typeof TABS[number][0];
-const turnsAway = (n: number) => `This turns away ${businesses(n)} that ${n === 1 ? 'is' : 'are'} waiting for your yes, because ${n === 1 ? 'it was' : 'they were'} found by what you are taking out. Everybody you approved stays.`;
+const turnsAway = (n: number) => `This turns away ${businesses(n)} that ${n === 1 ? 'is' : 'are'} waiting for your yes, because ${n === 1 ? 'it does' : 'they do'} not fit it. Everybody you approved stays.`;
 
 export default function FinderCampaign() {
   const { id = '' } = useParams();
