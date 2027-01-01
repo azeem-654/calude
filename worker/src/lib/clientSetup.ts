@@ -157,8 +157,9 @@ async function understand({ env, row, source, found }: Work): Promise<Done> {
     firstWhy: services.includes(first) ? clip(raw.firstWhy, 220) : '', trade: clip(raw.trade, 80), customers: clip(raw.customers, 300), places: apartPlaces(places), lost,
   };
   if (!about.name && !about.what) throw new Said('The pages we read did not say enough about the business. Describe it in your own words instead.', true);
-  const { text: _text, ...rest } = found;
-  return { found: { ...rest, about }, next: 'near' };
+  const rest = { ...found, about };
+  delete rest.text;
+  return { found: rest, next: 'near' };
 }
 
 /** Businesses like theirs, from the index: offered as "never write to these", and never called rivals as a fact. */
@@ -263,6 +264,8 @@ const PER_CHECK = 12;
 async function check({ env, row, answers, found }: Work): Promise<Done> {
   const look = structuredClone(found.look ?? newLook());
   const b = business(answers, found);
+  /* One with a website first: we can say why it fits, and write to it about itself. */
+  look.pool.sort((x, y) => Number(!x.website) - Number(!y.website));
   const some = look.pool.splice(0, Math.min(PER_CHECK, LIST_SIZE - look.list.length + 4));
   if (some.length) {
     const domains = [...new Set(some.map(p => p.email.split('@')[1]))];
@@ -274,9 +277,14 @@ async function check({ env, row, answers, found }: Work): Promise<Done> {
       look.removed.dead++;
       return false;
     });
+    /* More than the line that is kept: on testing that line was often a slogan ("32 years of commitment"). */
+    const words = new Map<string, string>();
     await Promise.all(alive.map(async p => {
       const page = p.website ? await pageWithin(p.website, 5_000) : null;
-      if (page?.ok) p.about = clip(aboutOf(page.html, readable(page.html).text), 220);
+      if (!page?.ok) return;
+      const text = readable(page.html).text;
+      p.about = clip(aboutOf(page.html, text), 220);
+      words.set(p.ref, clip(`${p.about} ${text}`, 900));
     }));
     const titles = new Map((found.groups ?? []).map(g => [g.id, `${g.title}: ${g.who}`]));
     const told = Object.entries(answers.fit ?? {}).map(([ref, v]) => ({ p: look.list.find(l => l.ref === ref), v, why: answers.why?.[ref] ?? '' }));
@@ -287,7 +295,7 @@ async function check({ env, row, answers, found }: Work): Promise<Done> {
       `<<<\nThe owner sells: ${b.first || b.what} (${b.name})\n>>>`,
       b.size === 'small' ? 'The owner wants small, independent businesses: take out chains, franchises and big companies.' : b.size === 'large' ? 'The owner wants larger companies: take out what is clearly one small shop or one person.' : '',
       notes.length ? `What the owner said about earlier ones (follow it):\n<<<\n${notes.slice(0, 20).join('\n')}\n>>>` : '',
-      '<<<', ...alive.map((p, i) => `${i}. ${p.name} | listed as: ${p.category} | wanted as: ${titles.get(p.group) ?? ''} | its website says: ${p.about || 'nothing we could read'}`), '>>>',
+      '<<<', ...alive.map((p, i) => `${i}. ${p.name} | listed as: ${p.category} | wanted as: ${titles.get(p.group) ?? ''} | its website says: ${words.get(p.ref) || 'nothing we could read'}`), '>>>',
       'Return JSON only: {"out":[{"i":0,"keep":true,"why":""}]} with one entry for every number.',
       'keep false only when the name, the listing or the website shows it. why, under 18 words, from the line above only: for one kept, what it does or has that makes it a likely buyer, and empty when the line shows nothing beyond its listing (the owner sees the listing already); for one taken out, what it is instead. Never invent a fact.',
     ].filter(Boolean).join('\n'), 0.1, 'extract') : { out: [] };

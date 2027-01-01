@@ -7,6 +7,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Globe, Loader, MessageSquareText, Search, Users, X } from 'lucide-react';
 import { discardSetup, startSetup, type OpenSetup } from '../../services/clientSetup';
 
+/** Two of the same business are told apart by how far they got and when. */
+const STEPS = ['Your business', 'Where', 'Who buys', 'First look'];
+const left = (o: OpenSetup) => `${STEPS[o.screen - 3] ?? 'Just started'}, ${new Date(o.updatedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
+
 /** "example.com", "www.example.com/shop" or a full address, as a full address; '' when it is not one. */
 function websiteOf(typed: string): string {
   const t = typed.trim();
@@ -106,7 +110,7 @@ function Unfinished({ open, onChange }: { open: OpenSetup[]; onChange: () => voi
       <ul>
         {open.map(o => (
           <li key={o.id}>
-            <Link to={`/?setup=${encodeURIComponent(o.id)}`}><b>{o.title || 'A business'}</b><span>Carry on <ArrowRight size={14} aria-hidden /></span></Link>
+            <Link to={`/?setup=${encodeURIComponent(o.id)}`}><div><b>{o.title || 'A business'}</b><small>{left(o)}</small></div><span>Carry on <ArrowRight size={14} aria-hidden /></span></Link>
             {asking === o.id ? (
               <span className="fd-open-ask">Remove it?
                 <button type="button" onClick={async () => { const r = await discardSetup(o.id); setAsking(''); if (r.success) onChange(); else setError(r.error || 'It could not be removed.'); }}>Remove</button>

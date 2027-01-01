@@ -313,6 +313,7 @@ const customer = async w => {
     await p.getByText(/almost no words/).waitFor(); await fits('failed');
     await p.goto(`${B}/?new=1`, { waitUntil: 'domcontentloaded' });
     await p.getByRole('heading', { name: 'Not finished yet' }).waitFor(); await pic('unfinished');
+    ok(`${w}: …with how far it got`, /^(Just started|Your business), .*\d/.test(await p.locator('.fd-open small').first().innerText()), await p.locator('.fd-open small').first().innerText());
     await p.getByRole('button', { name: /^Remove brightsmile/ }).click(); await p.getByRole('button', { name: 'Remove', exact: true }).click();
     await p.getByRole('heading', { name: 'Not finished yet' }).waitFor({ state: 'detached' }); ok(`${w}: one left half way is offered again, and can be removed`, true);
   }
