@@ -86,6 +86,22 @@ async function provenMailboxes(env: Env, email: string): Promise<string[]> {
   return (results ?? []).map(r => r.e).filter(e => addressFacts(e).syntax);
 }
 
+/** Addresses many businesses share: a page there names nobody. */
+const SHARED = /(^|\.)(facebook|instagram|linkedin|tiktok|youtube|twitter|x|linktr|google|yelp|etsy|amazon|ebay|wixsite|weebly|blogspot|wordpress|godaddysites|square|myshopify|webflow|carrd|notion|github|netlify|vercel|pages|workers)\.[a-z.]+$/;
+/**
+ * The websites of the businesses set up in this subscriber's own workspaces.
+ * The client finder sends from our domains, so its customers have no mailbox
+ * to prove; what names their business is its website.
+ */
+async function ownSites(env: Env, email: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT DISTINCT json_extract(p.profile, '$.website') AS w FROM crm_portfolios p
+      WHERE json_valid(p.profile) AND p.account_id IN (SELECT account_id FROM crm_workspaces WHERE owner_email = ?) LIMIT 20`,
+  ).bind(email).all<{ w: string | null }>();
+  const names = (results ?? []).map(r => { try { const w = String(r.w ?? '').trim(); return new URL(/^https?:/i.test(w) ? w : `https://${w}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } });
+  return [...new Set(names.filter(h => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) && !/^[\d.]+$/.test(h) && !SHARED.test(h)))];
+}
+
 type FreeStart = { given: boolean; ready: boolean; why: string; need: '' | 'mailbox' | 'plan' };
 
 /** Whether the free start can be had now, or the one thing in the way. */
@@ -94,10 +110,12 @@ async function freeStart(env: Env, email: string, onPayg: boolean): Promise<Free
   const no = (why: string, need: FreeStart['need'] = '', given = false) => ({ given, ready: false, why, need, identities: [] as string[] });
   if (had) return no('', '', true);
   if (!onPayg) return no('Free credit comes with pay as you go.', 'plan');
-  const boxes = await provenMailboxes(env, email);
-  if (!boxes.length) return no('Connect the mailbox you will send from and pass its test. That is how we know there is one real sender behind each free start.', 'mailbox');
+  const [boxes, sites, known] = await Promise.all([provenMailboxes(env, email), ownSites(env, email),
+    env.DB.prepare('SELECT 1 AS x FROM crm_users WHERE email = ? AND email_verified_at IS NOT NULL').bind(email).first()]);
+  if (!boxes.length && !sites.length) return no('Set up your business with its website, or connect the mailbox you send from. That is how we know there is one real business behind each free start.', 'mailbox');
+  if (!boxes.length && !known) return no('Confirm your sign-in address first: sign out, then sign in with a code we email you. Or connect the mailbox you send from.', 'mailbox');
   if ([email, ...boxes].some(e => addressFacts(e).disposable)) return no('Free credit is not given to a temporary email address. Connect your own mailbox, or add credit below.');
-  const identities = identitiesOf([email, ...boxes], isFreeMail);
+  const identities = [...new Set([...identitiesOf([email, ...boxes], isFreeMail), ...sites.map(h => `domain:${h}`)])];
   if (await claimedAlready(env, identities)) return no('This address, mailbox or company has already had its free credit. It is given once to each person or business. You can add credit below.');
   if (await freeStartsToday(env) >= FREE_START.installPerDay) return no('Today’s free starts have all been given. Try again tomorrow, or add credit below and start now.');
   return { given: false, ready: true, why: '', need: '', identities };

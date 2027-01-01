@@ -326,6 +326,16 @@
 }
 .au-mobile-strip { display: none; }
 
+/* ── While the client finder is on: its own colours, as on the page they came from ── */
+.au-finder { --au-ink: #16201f; --au-muted: #5a6664; --au-line: #dbe2e1; --au-field: #f5f7f7; background: #eef3f2; }
+.au-finder .au-bg { display: none; }
+.au-finder .au-card { border-radius: 26px; box-shadow: 0 30px 80px -50px rgba(12, 70, 63, 0.6); }
+.au-finder .au-primary { background: #0c6b62; }
+.au-finder .au-visual { justify-content: center; border-radius: 18px; background: #e2f1ee; color: var(--au-ink); }
+.au-finder-aside { padding: clamp(18px, 3vw, 40px); }
+.au-finder-aside .au-finder-say { margin-bottom: 24px !important; font-size: clamp(20px, 2vw, 26px); font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.au-finder-aside .fs-screen-two { grid-template-columns: minmax(0, 1fr); }
+
 @media (prefers-reduced-motion: no-preference) {
   .au-bg i:nth-child(1) { animation: au-drift-a 18s ease-in-out infinite alternate; }
   .au-bg i:nth-child(2) { animation: au-drift-b 22s ease-in-out infinite alternate; }

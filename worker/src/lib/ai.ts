@@ -840,9 +840,10 @@ export async function trialRefusal(env: Env, accountId: string): Promise<string 
  *   made    a post, an article or a campaign, charged for (or counted) as what it is
  *   email   the line researched for one email, inside the email's price
  *   reply   a reply draft: free, up to CREDIT.freeReplies a month
+ *   find    reading, searching and judging in the client finder: finding people is free
  * On every other plan these are AI credits as they always were.
  */
-export type Inside = 'made' | 'email' | 'reply';
+export type Inside = 'made' | 'email' | 'reply' | 'find';
 
 /** True when this is pay as you go and the request is inside another price: counted, not charged. */
 async function insidePrice(env: Env, accountId: string, inside: Inside): Promise<boolean> {

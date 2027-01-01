@@ -142,7 +142,8 @@ const PostEditor = screen(() => import('./components/SocialCreator/PostEditor'))
 const DesignStudio = screen(() => import('./components/SocialCreator/design/DesignStudio'));
 const AgencyDashboard = screen(() => import('./components/Agency/AgencyDashboard'));
 const ClientBilling = screen(() => import('./components/Billing/ClientBilling'));
-const SiteHome = screen(() => import('./components/Site/SiteHome'));
+/* While the client finder is on, the public home and prices are its own (Site/FinderSite.tsx, FinderPricing.tsx). */
+const SiteHome = screen(() => (clientFinder() ? import('./components/Site/FinderSite') : import('./components/Site/SiteHome')));
 const Autopilot = screen(() => import('./components/Autopilot/Autopilot'));
 const Commerce = screen(() => import('./components/Commerce/Commerce'));
 const ShopPage = screen(() => import('./components/Shop/ShopPage'));
@@ -155,7 +156,7 @@ const ReviewQueue = screen(() => import('./components/Moderation/ReviewQueue'));
 const PolicyPage = screen(() => import('./components/Site/PolicyPage'));
 const TrustCenter = screen(() => import('./components/Site/TrustCenter'));
 const Changelog = screen(() => import('./components/Site/Changelog'));
-const PricingPage = screen(() => import('./components/Site/PricingPage'));
+const PricingPage = screen(() => (clientFinder() ? import('./components/Site/FinderPricing') : import('./components/Site/PricingPage')));
 const AppSumoPage = screen(() => import('./components/AppSumo/AppSumoPage'));
 const IndustryPage = screen(() => import('./components/Site/IndustryPage'));
 const MedicalBillingPage = screen(() => import('./components/Site/MedicalBillingPage'));

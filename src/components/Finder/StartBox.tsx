@@ -6,20 +6,11 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Globe, Loader, MessageSquareText, Search, Users, X } from 'lucide-react';
 import { discardSetup, startSetup, type OpenSetup } from '../../services/clientSetup';
+import { brought, forgetStart, websiteOf } from '../../services/startSite';
 
 /** Two of the same business are told apart by how far they got and when. */
 const STEPS = ['Your business', 'Where', 'Who buys', 'First look'];
 const left = (o: OpenSetup) => `${STEPS[o.screen - 3] ?? 'Just started'}, ${new Date(o.updatedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
-
-/** "example.com", "www.example.com/shop" or a full address, as a full address; '' when it is not one. */
-function websiteOf(typed: string): string {
-  const t = typed.trim();
-  if (!t || /\s/.test(t)) return '';
-  try {
-    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
-    return /^[^.]+(\.[^.]+)+$/.test(u.hostname) && !/\.$/.test(u.hostname) ? u.href.replace(/\/$/, '') : '';
-  } catch { return ''; }
-}
 
 const HOW: { icon: typeof Search; title: string; text: string }[] = [
   { icon: Globe, title: 'We read your website', text: 'What you sell, where, and who buys it. You correct anything we got wrong.' },
@@ -30,8 +21,10 @@ const HOW: { icon: typeof Search; title: string; text: string }[] = [
 export default function StartBox({ another, open, onChange }: { another: boolean; open: OpenSetup[]; onChange: () => void }) {
   const navigate = useNavigate();
   const form = useRef<HTMLFormElement>(null);
-  const [site, setSite] = useState('');
-  const [described, setDescribed] = useState(() => new URLSearchParams(window.location.search).get('describe') === '1');
+  /* What they already said on the public site, filled in. */
+  const [said] = useState(brought);
+  const [site, setSite] = useState(said && 'website' in said ? said.website : '');
+  const [described, setDescribed] = useState(() => new URLSearchParams(window.location.search).get('describe') === '1' || !!(said && 'describe' in said));
   const [own, setOwn] = useState({ name: '', town: '', words: '' });
   const [error, setError] = useState<{ field: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +41,7 @@ export default function StartBox({ another, open, onChange }: { another: boolean
     setBusy(true); setError(null);
     const r = await startSetup(described ? own : { website: url });
     setBusy(false);
-    if (r.success) navigate(`/?setup=${encodeURIComponent(r.setup.id)}`);
+    if (r.success) { forgetStart(); navigate(`/?setup=${encodeURIComponent(r.setup.id)}`); }
     else refuse(r.field ?? '', r.error || 'That did not work. Try again.');
   };
   const bad = (f: string) => ({ 'data-field': f, 'aria-invalid': error?.field === f, 'aria-describedby': error?.field === f ? 'fd-start-error' : undefined });

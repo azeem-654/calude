@@ -34,7 +34,7 @@ export async function pageWithin(url: string, ms: number) {
 }
 
 /** Who is asking: whose allowance it is, what for, and how often it has failed. */
-export interface Asker { id: string; account_id: string; tries: number; /** Part of something already priced, like an email (lib/ai.ts). */ inside?: Inside }
+export interface Asker { id: string; account_id: string; tries: number; /** What its price is inside of (lib/ai.ts). Nothing said: finding people, which is free. */ inside?: Inside }
 
 /**
  * Somebody is watching, so each job names the kind of model it needs
@@ -46,7 +46,7 @@ export interface Asker { id: string; account_id: string; tries: number; /** Part
  * since a limit just under that only throws the wait away.
  */
 export async function ask<T>(env: Env, who: Asker, prompt: string, temperature: number, task: 'extract' | 'write'): Promise<T> {
-  const [no, key] = await Promise.all([aiBudget(env, who.account_id, { job: who.id, inside: who.inside }), loadAiKey(env, who.account_id)]);
+  const [no, key] = await Promise.all([aiBudget(env, who.account_id, { job: who.id, inside: who.inside ?? 'find' }), loadAiKey(env, who.account_id)]);
   if (no) throw new Said(no, true);
   if (!key) { await aiRefund(env, who.account_id); throw new Said('Our AI is not available right now. This is on our side, and nothing you typed is lost.', true); }
   /* Tried once and unreadable: the same model at the same low temperature would say it again. */

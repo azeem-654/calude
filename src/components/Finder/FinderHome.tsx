@@ -13,7 +13,7 @@
  * that one, on whichever device: nothing answered is asked twice.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, CircleAlert, Loader, MessageSquareText, Pause, PenLine, TrendingUp } from 'lucide-react';
 import { readPulse, watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { fetchWorkflows, type ProjectWorkflow, type WatchStats } from '../../services/autopilot';
@@ -23,7 +23,8 @@ import { creditMoney } from '../../../worker/src/lib/allowances';
 import { creditStatus, type CreditStatus } from '../../services/credit';
 import { featureReady } from '../../services/features';
 import { setupSteps } from '../../services/setup';
-import { openSetups, type OpenSetup } from '../../services/clientSetup';
+import { openSetups, startSetup, type OpenSetup } from '../../services/clientSetup';
+import { brought, forgetStart, siteName } from '../../services/startSite';
 import { useCampaigns, type CampaignView } from '../../services/clientCampaign';
 import { useManage } from '../../services/clientManage';
 import { useTalks } from '../../services/clientReplies';
@@ -62,13 +63,29 @@ export default function FinderHome() {
   return <FinderDashboard key={project.id} project={project} pulse={pulse} />;
 }
 
-/** The box, or the set-up that was left half way when there is no business yet. */
+/**
+ * The box, or the set-up that was left half way when there is no business yet.
+ * Somebody who pasted their website on the public site has pressed the button
+ * already: their set-up starts by itself, once.
+ */
 function Start({ business, another }: { business: boolean; another: boolean }) {
   const [open, setOpen] = useState<OpenSetup[] | null>(null);
+  const navigate = useNavigate();
+  const [said] = useState(brought);
+  const site = !business && !another && said && 'website' in said ? said.website : '';
+  const [starting, setStarting] = useState(!!site);
   const read = useCallback(async () => { const r = await openSetups(); setOpen(r.success ? r.setups : []); }, []);
   useEffect(() => { void openSetups().then(r => setOpen(r.success ? r.setups : [])); }, []);
-  if (!open) return <div className="fd fd-wait" role="status"><Loader size={16} className="spin" /> Loading…</div>;
-  if (!business && !another && open.length) return <Navigate to={`/?setup=${encodeURIComponent(open[0].id)}`} replace />;
+  const none = open !== null && !open.length;
+  useEffect(() => {
+    if (!site || !none) return;
+    void startSetup({ website: site }).then(r => {
+      if (!r.success) { setStarting(false); return; }
+      forgetStart(); navigate(`/?setup=${encodeURIComponent(r.setup.id)}`, { replace: true });
+    });
+  }, [site, none, navigate]);
+  if (!open || (starting && none)) return <div className="fd fd-wait" role="status"><Loader size={16} className="spin" /> {starting ? `Opening ${siteName(site)}…` : 'Loading…'}</div>;
+  if (!business && !another && open.length && !said) return <Navigate to={`/?setup=${encodeURIComponent(open[0].id)}`} replace />;
   return <StartBox another={business} open={open} onChange={() => void read()} />;
 }
 

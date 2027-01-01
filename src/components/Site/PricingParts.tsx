@@ -11,7 +11,7 @@
  * the install owner's changes. So nothing here can promise what the server
  * does not enforce, and nothing is written out twice.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Minus } from 'lucide-react';
 import { appHref, isCrossOrigin } from '../../services/hosts';
 import { track } from '../../services/funnel';
@@ -23,18 +23,11 @@ import { featureReady } from '../../services/features';
 import { PaygCard } from './PaygPricing';
 import { PAYG_ON, paygComparison, paygNote, releasedLines, releasedOffer } from './paygTerms';
 import {
-  CARD_PLANS, COMPARE_NOTES, CUSTOM_OFFER, DEFAULT_TABLE, annualSaving, comparison, dollars, featureLines, fetchPlans,
+  CARD_PLANS, COMPARE_NOTES, CUSTOM_OFFER, annualSaving, comparison, dollars, featureLines,
   type Cell, type PlanDef, type PlanTable,
 } from '../../services/allowances';
 
 const cross = (href: string) => (isCrossOrigin(href) ? { rel: 'noopener' as const } : {});
-
-/** The packages, as the server holds them once it has answered. */
-export function usePlanTable(): PlanTable {
-  const [table, setTable] = useState<PlanTable>(DEFAULT_TABLE);
-  useEffect(() => { void fetchPlans().then(t => { if (t) setTable(t); }); }, []);
-  return table;
-}
 
 export function BillingToggle({ yearly, onChange }: { yearly: boolean; onChange: (y: boolean) => void }) {
   return (

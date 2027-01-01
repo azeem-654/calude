@@ -10,6 +10,7 @@ import { installCrashReport } from './services/crashReport'
 import { captureRef } from './services/referral'
 import { captureIndustry } from './services/industrySetup'
 import { capturePlan } from './services/sitePlan'
+import { captureStart } from './services/startSite'
 import { captureVisitor } from './services/funnel'
 import { initTheme } from './services/theme'
 import { isWhiteLabelHost } from './services/hosts'
@@ -53,6 +54,8 @@ captureIndustry();
    address and kept on this origin before anything routes (services/sitePlan.ts,
    services/funnel.ts). */
 capturePlan();
+/* The website pasted on the client finder's home page, the same way (services/startSite.ts). */
+captureStart();
 captureVisitor();
 // Apply the saved light/dark theme before first paint.
 initTheme();

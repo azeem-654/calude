@@ -119,6 +119,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 1 · Roofing leads in Dallas, all the way ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`1: ${e}`));
   await openWizard(page, 'I want 30 roofing leads every day in Dallas.');
@@ -150,6 +151,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 2 · Social images for a dentist, business skipped ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`2: ${e}`));
   await openWizard(page, 'I want daily social media images for my dental clinic.');
@@ -178,6 +180,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 3 · A store for 70 products ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`3: ${e}`));
   await openWizard(page, 'I have 70 products and want an online store.');
@@ -194,6 +197,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 4 + 8 · Old customers, on a phone, all the way ── */
 {
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`4: ${e}`));
   await openWizard(page, 'I want to follow up automatically with old customers.');
@@ -236,6 +240,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 5 · Something unusual ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`5: ${e}`));
   await openWizard(page, 'I want an AI that reminds my yoga students to renew their memberships and sends them a birthday discount.');
@@ -250,6 +255,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── 6 · Leaving and coming back ── */
 {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this funnel is on (services/clientFinder.ts)
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(`6: ${e}`));
   await openWizard(page, 'Book more appointments for my salon and remind people.', 'appointment-booking');
@@ -281,6 +287,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
   const rows = JSON.parse(execSync(`npx wrangler d1 execute crmpro --local --persist-to ${persist} --json --command "SELECT * FROM crm_funnel_events"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))[0].results;
   ok('…and nothing a visitor typed is in it', !JSON.stringify(rows).match(/roof|dental|yoga|Dallas|Pike/i), JSON.stringify(rows).slice(0, 300));
   const page = await (await br.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await page.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } });
   await page.goto(`${B}/login`, { waitUntil: 'networkidle' });
   await page.getByLabel('Email or username').fill(OWNER);
   await page.getByLabel('Password', { exact: true }).fill(OPW);
@@ -302,6 +309,7 @@ const NEVER = /mailbox|send from|who should the emails come from|which contact l
 /* ── The slideshows, centred ── */
 {
   const page = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await page.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } });
   await page.goto(`${B}/`, { waitUntil: 'networkidle' });
   const H = await page.evaluate(() => document.documentElement.scrollHeight);
   for (let y = 0; y < H; y += 450) { await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(40); }

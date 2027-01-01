@@ -54,6 +54,7 @@ for (const sz of sizes) {
   const [w, h] = sz.split('x').map(Number);
   const desk = w >= 1000 && w > h && h >= 420;
   const p = await b.newPage({ viewport: { width: w, height: h } });
+  await p.addInitScript(() => { try { localStorage.setItem('pc_classic_layout', '1'); } catch { /* a sandboxed frame */ } }); // the site this page is on (services/clientFinder.ts)
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   /* 'load', not 'networkidle': the film streams and the module demos load as
      they near the screen, so at a tablet's size the network was never quiet

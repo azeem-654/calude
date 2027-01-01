@@ -50,7 +50,7 @@ export function PaygCard({ table }: { table: PlanTable }) {
           <div>
             <h4>The free {creditMoney(FREE_START.credits)}</h4>
             <dl>
-              <div><dt>Who gets it</dt><dd>Once per person or business, when your mailbox is connected</dd></div>
+              <div><dt>Who gets it</dt><dd>Once per person or business, when your business or mailbox is set up</dd></div>
               <div><dt>How long it lasts</dt><dd>{FREE_START.days} days, up to {creditMoney(FREE_START.perDay)} a day</dd></div>
               <div><dt>Businesses found before you add credit</dt><dd>{n(FREE_START.prospects)}</dd></div>
             </dl>

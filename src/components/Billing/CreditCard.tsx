@@ -62,7 +62,7 @@ export function PaygPlanCard({ onStarted }: { onStarted: (c: CreditStatus) => vo
       <div style={{ fontSize: 26, fontWeight: 800, color: INK }}>{creditMoney(CREDIT.email)}<small style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>/email sent</small></div>
       <div style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.45 }}>No monthly fee. For one business that wants customers.</div>
       <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6, fontSize: 13, color: '#3f4247' }}>
-        {[`${creditMoney(FREE_START.credits)} of free credit once your mailbox is connected`, 'Finding businesses is free, up to 2,000 a month', 'You set the most it may spend in a day'].map(f => (
+        {[`${creditMoney(FREE_START.credits)} of free credit, once for each business`, 'Finding businesses is free, up to 2,000 a month', 'You set the most it may spend in a day'].map(f => (
           <li key={f} style={{ display: 'flex', gap: 7 }}><CheckCircle2 size={14} color="#047857" style={{ flexShrink: 0, marginTop: 2 }} /> {f}</li>
         ))}
       </ul>
@@ -135,7 +135,7 @@ export default function CreditCard({ credit, onChange }: { credit: CreditStatus;
         <div data-free-start style={{ marginTop: 16, border: `1px solid ${LINE}`, borderRadius: 14, padding: 16 }}>
           <div style={{ fontWeight: 800, color: INK, fontSize: 14.5 }}>{creditMoney(FREE_START.credits)} of free credit</div>
           <p style={{ color: MUTED, fontSize: 13, lineHeight: 1.55, margin: '4px 0 12px' }}>
-            {credit.free.ready ? `Your mailbox is connected, so it is yours: about ${(FREE_START.credits / CREDIT.email).toLocaleString('en-US')} emails, for ${FREE_START.days} days.` : credit.free.why}
+            {credit.free.ready ? `It is yours to take: about ${(FREE_START.credits / CREDIT.email).toLocaleString('en-US')} emails, for ${FREE_START.days} days.` : credit.free.why}
           </p>
           {credit.free.ready
             ? <button type="button" disabled={!!busy} onClick={() => void run('free', claimFree, `${creditMoney(FREE_START.credits)} added.`)} style={button(true, !!busy)}>{busy === 'free' ? <Loader size={15} className="spin" /> : `Get ${creditMoney(FREE_START.credits)} free`}</button>

@@ -18,7 +18,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CalendarCheck, Mail } from 'lucide-react';
 import { strategyCallHref, useBookingState } from '../../services/strategyCall';
-import { BillingToggle, PlanCards, usePlanTable } from './PricingParts';
+import { BillingToggle, PlanCards } from './PricingParts';
+import { usePlanTable } from './usePlanTable';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
 import { PAYG_ON } from './paygTerms';
 import { CREDIT, FREE_START, creditMoney } from '../../services/allowances';

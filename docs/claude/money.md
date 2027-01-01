@@ -194,6 +194,11 @@ migration 0130; the screens `Billing/CreditCard.tsx`, `Agency/CreditAdmin.tsx`
 - **The free start is one per person or business**: sign-in address, proven
   mailbox and company domain are claimed together, as hashes, in one
   transaction; two per network address in 30 days; 20 a day for the install.
+  Since 2027-01-01 a mailbox is not needed: a confirmed sign-in address and the
+  website of a business set up in their own workspace do as well (`ownSites`,
+  `routes/credit.ts`; shared addresses such as a Facebook page do not count), and
+  the website's domain is claimed too. Searching and judging in the client finder
+  (`Inside: 'find'`, `lib/ai.ts`) costs pay as you go nothing.
   Until a first purchase: 30 days, $2 a day, 300 businesses in all. **No card
   is checked**: Creem sells a product or nothing, so it cannot.
 - **Buying** is a one-time checkout, reference `credit-order-<id>`, answered in

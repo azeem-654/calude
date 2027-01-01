@@ -105,7 +105,20 @@ ok('with no credit the AI says so in plain words', !none.ok && /Add credit|free 
 ok('and finds no businesses', (await roomFor(env, 'a-ana', 'prospects_found')).left === 0);
 
 console.log('The free $30');
-ok('not before a mailbox has really signed in', (await post('ana@shop.test', 'free', 'a-ana')).code === 'mailbox');
+ok('not before there is a mailbox that signed in, or a business with a website', (await post('ana@shop.test', 'free', 'a-ana')).code === 'mailbox');
+/* The client finder's customers have no mailbox: their business's website names them. */
+const website = (a: string, w: string) => sql.prepare("INSERT INTO crm_portfolios (id, account_id, name, profile, source, created_at, updated_at) VALUES (?, ?, 'x', ?, 'website', ?, ?)").run(`pf-${a}-${w}`, a, JSON.stringify({ website: w }), now, now);
+await customer('fay@gmail.com', 'a-fay'); await post('fay@gmail.com', 'start', 'a-fay'); website('a-fay', 'https://www.facebook.com/fays-flowers');
+ok('a Facebook page names no business', (await post('fay@gmail.com', 'free', 'a-fay')).code === 'mailbox');
+website('a-fay', 'https://www.fays-flowers.test/shop');
+ok('a website alone does not do: the sign-in address must be confirmed', /Confirm your sign-in address/.test((await post('fay@gmail.com', 'free', 'a-fay')).error));
+sql.exec("UPDATE crm_users SET email_verified_at = '2026-01-01' WHERE email IN ('fay@gmail.com', 'fay2@gmail.com')");
+const fay = await post('fay@gmail.com', 'free', 'a-fay');
+ok('both, and it is given without a mailbox', fay.success && fay.credit.wallet.balance === 3_000, fay);
+await customer('fay2@gmail.com', 'a-fay2'); await post('fay2@gmail.com', 'start', 'a-fay2'); website('a-fay2', 'fays-flowers.test');
+sql.exec("UPDATE crm_users SET email_verified_at = '2026-01-01' WHERE email = 'fay2@gmail.com'");
+ok('the same business under another address has had its own', /already had/.test((await post('fay2@gmail.com', 'free', 'a-fay2')).error));
+ok('finding people costs pay as you go nothing', (await aiBudget(env, 'a-fay', { inside: 'find' })) === null && (await walletOf(env, 'fay@gmail.com')).balance === 3_000);
 await mailbox('a-ana', 'ana@shop.test');
 const f1 = await post('ana@shop.test', 'free', 'a-ana');
 ok('then once: 3,000 credits', f1.success && f1.credit.wallet.balance === 3_000 && f1.credit.wallet.state === 'free' && f1.credit.free.given, f1);

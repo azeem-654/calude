@@ -467,6 +467,16 @@ moves only on the owner's word.
 7. **Billing and launch.** Credit on live, public home page and pricing, lawyer's
    answers in, one real campaign for one of the owner's businesses from start to
    finish. Then promote.
+   - **The home page and the prices:** built 1 January 2027, on testing
+     (`docs/claude/site.md`, *The client finder's own pages*). A website pasted there
+     is kept through sign-up and its set-up starts by itself.
+   - **The free $30 without a mailbox:** the same day, on testing. It asked for a
+     connected mailbox, which client finder customers do not need. A confirmed sign-in
+     address and the website of a business they set up now do as well, once for each
+     business. The owner still decides whether that is strict enough (section 8, item 5).
+   - Left, and each needs the owner: credit on live (the list in `docs/PRICING.md`), the
+     lawyer, one real campaign, and the word to promote. What must change with the
+     release is in `docs/INCUBATOR.md`, `client-finder`.
 8. **Later.** Assisted LinkedIn (see "LinkedIn" in section 1), more integrations,
    connecting Claude and ChatGPT.
 
@@ -495,6 +505,8 @@ no send without approval, no send past a cap, suppression, and both screen width
    Leads.cm permission question in the owner checklist is still open.
 5. **The $30 free credit.** Creem cannot check a card without a purchase, and
    Explee asks for one. An account that never pays could cost us about $11 to $17.
+   Since step 7 a website is enough to claim it (with a confirmed sign-in address), and
+   a website is easier to invent than a mailbox. Nothing checks that it is theirs.
 6. **Lawyer.** Cold-email rules by country, data-broker registration, terms. Also: an
    answer to somebody who wrote back carries the business's name and address but no
    "Reply stop" line (first emails, follow-ups and nudges do); whether an answer

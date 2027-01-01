@@ -1,5 +1,28 @@
 <!-- Moved from CLAUDE.md, word for word: read this before working on the public site and its funnel. -->
 
+## The client finder's own pages (since 2027-01-01, testing only)
+
+While `client-finder` is on, `/` and `/pricing` are `Site/FinderSite.tsx` and
+`Site/FinderPricing.tsx` (switched where App.tsx loads them); SiteHome and
+PricingPage are untouched, and a browser with `pc_classic_layout` still gets them.
+Everything below this section is about those older pages.
+
+- **The box carries on in the app.** `services/startSite.ts`: the website goes to
+  sign-up in the address's fragment (never sent to a server), is checked and kept
+  for a week, and the set-up starts with it by itself, once, when there is no
+  business yet. "No website?" opens the form that asks in words.
+- **The example is made up and says so** (`finderExample.tsx`), under every step.
+  No figure about results anywhere: there is none of our own to quote.
+- **Every price and limit comes from `lib/allowances.ts`.** The sum is people ×
+  emails each × `CREDIT.email`, called "at most" because follow-ups stop on an answer.
+- They use the app's own `finder.css`, and must not import `PricingParts`, which
+  brings the old site's styles (`usePlanTable.ts` is on its own for that).
+- **Sign-in and sign-up match them** while the switch is on (`Auth/FinderAside.tsx`,
+  `.au-finder`): the example beside the form, not AI Autopilot and the social networks.
+  A reseller's address keeps the old look.
+- `npm run test:findersite`: both widths, the links, the sum, and the website
+  from the box through sign-in to a started set-up.
+
 ## The public site's funnel — Find my solution, carried through sign-up
 
 `docs/SITE-CONVERSION.md` is the audit and the funnel. The site's hero is

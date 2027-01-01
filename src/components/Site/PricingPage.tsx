@@ -19,7 +19,8 @@ import { appHref, isCrossOrigin, siteOrigin } from '../../services/hosts';
 import { usePageTitle } from '../../services/pageTitle';
 import { headFor } from '../../../worker/src/lib/publicPages';
 import { CARD_PLANS, CREDIT, FREE_START, creditMoney, isUnlimited, sendEnquiry, type EnquiryNeed } from '../../services/allowances';
-import { BillingToggle, ComparisonTable, PlanCards, usePlanTable } from './PricingParts';
+import { BillingToggle, ComparisonTable, PlanCards } from './PricingParts';
+import { usePlanTable } from './usePlanTable';
 import { BILLING_CLAUSE, hasYearly } from './pricingTerms';
 import { PAYG_ON } from './paygTerms';
 import { servicesPublic } from '../../../worker/src/lib/industryPages';
@@ -55,7 +56,7 @@ export default function PricingPage() {
   /* Pay as you go changes three of the answers and adds two; the rest hold for every plan. */
   const paygFaq: { q: string; a: string }[] = [
     { q: 'How does pay as you go work?', a: `You add credit, from ${creditMoney(CREDIT.packs[0])}, and it is spent as you use it. An email the AI writes and sends for you costs ${creditMoney(CREDIT.email)}. Finding businesses and drafting replies are free within the plan’s limits. When the credit or your daily budget is used, emails wait; your card is never charged by itself.` },
-    { q: `Who gets the free ${creditMoney(FREE_START.credits)}?`, a: `Each person or business, once, after connecting the mailbox they will send from. It lasts ${FREE_START.days} days and spends up to ${creditMoney(FREE_START.perDay)} a day, which is about ${FREE_START.perDay / CREDIT.email} emails, a safe pace for a new mailbox. No card is asked for.` },
+    { q: `Who gets the free ${creditMoney(FREE_START.credits)}?`, a: `Each person or business, once, after setting up the business with its website or connecting the mailbox they send from. It lasts ${FREE_START.days} days and spends up to ${creditMoney(FREE_START.perDay)} a day, which is about ${FREE_START.perDay / CREDIT.email} emails, a safe pace for a new mailbox. No card is asked for.` },
     { q: 'How am I billed on Agency and Agency Plus?', a: `${sold.map(p => `${p.name} is $${(p.monthlyCents / 100).toLocaleString('en-US')} a month`).join(' and ')}, or yearly at ten months’ price, in US dollars. The first charge is when you choose the plan, and it renews until you cancel. Taxes, if any apply, are shown at checkout.` },
     { q: 'What happens when I reach an allowance?', a: `That one thing waits, and the app says which allowance it is and how much is used. AI-written emails can carry on at ${creditMoney(CREDIT.email)} each if you have added credit. Nothing is charged unless you add it. Monthly allowances start again on the 1st.` },
     { q: 'Can I change plan?', a: 'Yes. You can move from pay as you go to Agency or Agency Plus in Plan & billing at any time, and your credit stays yours. Once you are on a monthly plan, write to us with the form below and we move you.' },

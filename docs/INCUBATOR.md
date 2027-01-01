@@ -60,7 +60,9 @@ and asked for every other feature to be hidden "for now". While it is on:
 - the wizard offers only what finds and answers customers
   (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);
 - the floating Protron and the sign-up questions are not drawn, and light is the
-  look until dark is chosen.
+  look until dark is chosen;
+- the **public home page and prices** are its own (`Site/FinderSite.tsx`,
+  `Site/FinderPricing.tsx`), and sell nothing that is hidden.
 
 Ask with `clientFinder()` (`services/clientFinder.ts`), not `featureReady`: it
 also knows whether this browser asked for the old layout. The install owner does
@@ -69,7 +71,13 @@ finder** there); a browser test of the old layout or a hidden module sets `pc_cl
 in every context it opens, as the ones in `test/` do.
 
 Before release: the plan's other steps, and the decision about customers who
-already have the hidden features (plan §6).
+already have the hidden features (plan §6). And with the release itself, because
+only protectedcentral.com serves these and they still describe the old product:
+the titles and descriptions in `PUBLIC_HEADS` (`worker/src/lib/publicPages.ts`);
+`homeFirstPaint`, `homeJsonLd` and `pricingFirstPaint` (`worker/src/lib/seo/render.ts`);
+the guides, industry pages, comparison pages and the help assistant's words; and the
+terms, which say nothing about credit yet. `client-finder` must not be released before
+`payg`: its pages quote the price for an email.
 
 ### `payg` — pay as you go and credit (since 2026-12-26)
 

@@ -1,11 +1,13 @@
 import { pendingPlan } from '../../services/sitePlan';
+import { brought, siteName } from '../../services/startSite';
+import { clientFinder } from '../../services/clientFinder';
 import { usePageTitle } from '../../services/pageTitle';
 import { track } from '../../services/funnel';
 import { solutionByKey } from '../../services/projectSolutions';
 import { inNativeApp } from '../../services/nativeApp';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Mail, ArrowRight, ArrowLeft, Loader, AlertTriangle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { login, bootstrap, register, hasAnyUser, authStatus, requestLoginCode, verifyLoginCode, googleStart, lastSignIn, forgetSignIn, SIGNED_OUT_REASON, type LastSignIn } from '../../services/auth';
+import { login, bootstrap, register, authStatus, requestLoginCode, verifyLoginCode, googleStart, lastSignIn, forgetSignIn, SIGNED_OUT_REASON, type LastSignIn } from '../../services/auth';
 import { activeBranding } from '../../services/tenancy';
 import { passwordProblem, passwordStrength } from '../../services/password';
 import { LogoMark } from '../shared/Logo';
@@ -13,6 +15,8 @@ import TwoStepPrompt from './TwoStepPrompt';
 import InviteChoice from './InviteChoice';
 import type { InviteOffer } from '../../services/auth';
 import AutopilotScene from '../shared/AutopilotScene';
+
+const FinderAside = lazy(() => import('./FinderAside'));
 import WorksWith from '../shared/WorksWith';
 import { isWhiteLabelHost } from '../../services/hosts';
 import { pendingAppsumo } from '../AppSumo/pending';
@@ -358,6 +362,8 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
   /* A plan brought from the site's "Find my solution": said here, so the
      visitor knows the answers they gave are not lost behind the form. */
   const plan = sitePlan;
+  /* A website pasted on the client finder's home page waits the same way (services/startSite.ts). */
+  const [pasted] = useState(() => { const b = clientFinder() && !isWhiteLabelHost() ? brought() : null; return b && 'website' in b ? siteName(b.website) : ''; });
   const planName = plan ? (plan.name || solutionByKey(plan.solutionKeys[0])?.label || 'your business workspace') : '';
   const sub = appsumo && mode !== 'setup'
     ? (view === 'code'
@@ -366,8 +372,8 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
     : view === 'code'
     ? 'We email you a six-digit code — no password needed. A new address gets its own workspace and a 7-day free trial.'
     : mode === 'setup' ? 'Set up the agency owner login to get started.'
-      : mode === 'register' ? (plan ? `Create your account and “${planName}” is built for you straight away. 7 days free, no card needed.` : `Your own ${brand.appName} workspace in under a minute. No card needed.`)
-        : plan ? `Sign in and “${planName}” is built for you straight away.` : brand.loginHeadline;
+      : mode === 'register' ? (plan ? `Create your account and “${planName}” is built for you straight away. 7 days free, no card needed.` : pasted ? `Then we read ${pasted} and look for its customers. 7 days free, no card needed.` : `Your own ${brand.appName} workspace in under a minute. No card needed.`)
+        : plan ? `Sign in and “${planName}” is built for you straight away.` : pasted ? `Sign in and we read ${pasted} and look for its customers.` : brand.loginHeadline;
 
   const noticeBox = notice && (noticeOk
     ? <div className="au-notice au-notice-ok" role="status"><CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{notice}</span></div>
@@ -385,8 +391,9 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
     </p>
   );
 
+  const finder = clientFinder() && !isWhiteLabelHost();
   const shell = (children: React.ReactNode) => (
-    <div className="au">
+    <div className={finder ? 'au au-finder' : 'au'}>
       <div className="au-bg" aria-hidden="true"><i /><i /><i /></div>
       <div className="au-card">
         <div className="au-form">
@@ -399,11 +406,11 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
           {/* On a reseller's address: no strip of the platform's partners and no
               shield of ours — "Runs Protected Central on…" in a client's sign-in
               page names the product the reseller is white-labelling. */}
-          {!isWhiteLabelHost() && <div className="au-mobile-strip"><WorksWith title="" compact /></div>}
+          {!isWhiteLabelHost() && !finder && <div className="au-mobile-strip"><WorksWith title="" compact /></div>}
         </div>
         {/* Decoration and a claim about what the software connects to; the
             form is complete without it, so screen readers skip the scene. */}
-        <aside className="au-visual">
+        {finder ? <aside className="au-visual"><Suspense fallback={null}><FinderAside back={mode === 'login'} /></Suspense></aside> : <aside className="au-visual">
           <div className="au-visual-scene" aria-hidden="true"><AutopilotScene /></div>
           <div className="au-visual-brand" aria-hidden="true">{!isWhiteLabelHost() && <LogoMark size={24} tile={false} />} AI Autopilot</div>
           <p className="au-visual-head">
@@ -413,7 +420,7 @@ export default function LoginScreen({ onAuthed, intent = 'signin' }: { onAuthed:
           </p>
           <div className="au-visual-gap" />
           {!isWhiteLabelHost() && <div className="au-visual-foot"><WorksWith compact /></div>}
-        </aside>
+        </aside>}
       </div>
     </div>
   );

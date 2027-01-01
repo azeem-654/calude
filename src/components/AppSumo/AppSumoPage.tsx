@@ -26,7 +26,7 @@ import { appsumoCall as call, type AppsumoStanding as Standing } from '../../ser
 import { APP_ORIGIN, appHref, isMarketingHost } from '../../services/hosts';
 import { usePageTitle } from '../../services/pageTitle';
 import { featureLines } from '../../services/allowances';
-import { usePlanTable } from '../Site/PricingParts';
+import { usePlanTable } from '../Site/usePlanTable';
 import { FOUNDER, SUPPORT_EMAIL } from '../Site/company';
 import { APPSUMO_PARTNERS, reviewerEmail } from './reviewerEmail';
 import { PENDING_CODE_KEY, PENDING_LICENSE_KEY, pendingAppsumoCode, pendingLicense } from './pending';

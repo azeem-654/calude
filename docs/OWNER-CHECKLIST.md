@@ -1289,7 +1289,7 @@ $1 a month.
       those less sure (was 7,551,979). All of the gain is in the less sure ones.
 - [ ] **The AI client finder** (added 2026-12-31): read `docs/CLIENT-FINDER-PLAN.md`
       and answer its section 8: a paid AI key, people data, the $30 free credit, the
-      lawyer. **Steps 1 to 5 are on testing.** No email can go out yet. To open sending:
+      lawyer. **Steps 1 to 6 are on testing, and of step 7 the home page and prices.** No email can go out yet. To open sending:
       (1) choose an outgoing mail service whose terms allow first emails to businesses
       (Cloudflare's do not; section 8 names one to ask); (2) have two or more new domains
       on the Cloudflare account the app runs on (azeem654), never protectedcentral.com, and
