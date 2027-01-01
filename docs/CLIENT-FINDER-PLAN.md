@@ -474,6 +474,12 @@ moves only on the owner's word.
      connected mailbox, which client finder customers do not need. A confirmed sign-in
      address and the website of a business they set up now do as well, once for each
      business. The owner decided to keep it so on 1 January 2027 (section 8, item 5).
+   - **What search engines read, the guides' look and the help assistant** were written
+     for the new product on 2 January 2027, and go live with the release
+     (`FINDER_RELEASED`, `docs/INCUBATOR.md`). Checking the words found two that were not true:
+     the home page said we tell a customer when a country asks for permission first, and
+     that every email says how to stop it. No screen warns about a country, and answers
+     carry no stop line. Both are corrected; the warning waits for the lawyer's list.
    - Left, and each needs the owner: credit on live (the list in `docs/PRICING.md`), the
      lawyer, one real campaign, and the word to promote. What must change with the
      release is in `docs/INCUBATOR.md`, `client-finder`.
@@ -508,7 +514,7 @@ no send without approval, no send past a cap, suppression, and both screen width
    Since step 7 a website is enough to claim it (with a confirmed sign-in address), and
    a website is easier to invent than a mailbox. Nothing checks that it is theirs.
    **Decided 1 January 2027: kept, knowing that.** Still open: whether to ask for a card.
-6. **Lawyer.** Cold-email rules by country, data-broker registration, terms. Also: an
+6. **Lawyer.** The questions are ready to send: `docs/LAWYER-QUESTIONS.md`. Cold-email rules by country, data-broker registration, terms. Also: an
    answer to somebody who wrote back carries the business's name and address but no
    "Reply stop" line (first emails, follow-ups and nudges do); whether an answer
    written and sent by AI must say so; and how long we may keep what people wrote

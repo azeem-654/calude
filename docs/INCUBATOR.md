@@ -71,12 +71,16 @@ finder** there); a browser test of the old layout or a hidden module sets `pc_cl
 in every context it opens, as the ones in `test/` do.
 
 Before release: the plan's other steps, and the decision about customers who
-already have the hidden features (plan §6). And with the release itself, because
-only protectedcentral.com serves these and they still describe the old product:
-the titles and descriptions in `PUBLIC_HEADS` (`worker/src/lib/publicPages.ts`);
-`homeFirstPaint`, `homeJsonLd` and `pricingFirstPaint` (`worker/src/lib/seo/render.ts`);
-the guides, industry pages, comparison pages and the help assistant's words; and the
-terms, which say nothing about credit yet. `client-finder` must not be released before
+already have the hidden features (plan §6). With the release itself, two
+lines change together: `client-finder` leaves `REHEARSING`, and `FINDER_RELEASED`
+(`worker/src/lib/publicPages.ts`) turns on. The second moves what only the Worker writes
+and is written already (2 January 2027): the titles, the words a search engine reads on
+the home page and the prices, the guides' look and menu, and what the help assistant knows.
+Testing shows the last two now. `npm run test:seo` fails when the two lines disagree.
+Still to write or decide: the five `/features` pages and the comparison page, which
+describe the old product (nothing on the new pages lists them, but some guides link to
+them and search engines know them); and the terms, which say nothing about credit or the
+index yet (`docs/LAWYER-QUESTIONS.md`). `client-finder` must not be released before
 `payg`: its pages quote the price for an email.
 
 ### `payg` — pay as you go and credit (since 2026-12-26)

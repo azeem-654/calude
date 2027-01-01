@@ -32,7 +32,7 @@ import {
   browseKnowledge, cleanEmail, guestKey, publicKey, recordEvent, rid, upsertPerson, nextTicketRef,
 } from '../lib/engagement';
 import { think, type AgentConfig, type Turn } from '../lib/agentBrain';
-import { HOUSE_AGENT, HOUSE_STYLE, houseFacts } from '../lib/houseKnowledge';
+import { houseAgent, houseFacts, houseStyle } from '../lib/houseKnowledge';
 import { runTool } from '../lib/agentTools';
 import { enrolOnEvent } from '../lib/automationEngine';
 import {
@@ -294,7 +294,7 @@ export async function handleEngage(req: Request, env: Env): Promise<Response> {
       agent: agent ? { name: agent.name, greeting: agent.greeting, avatarUrl: agent.avatarUrl }
         /* The owner's help button answers with the built-in assistant (houseKnowledge.ts) when no agent is attached. */
         /* …which is Protron, with its own face (public/protron.svg) and greeting. */
-        : isHouse ? { name: HOUSE_AGENT.name, greeting: HOUSE_AGENT.greeting, avatarUrl: `${new URL(req.url).origin}/protron.svg` } : null,
+        : isHouse ? { name: houseAgent(env).name, greeting: houseAgent(env).greeting, avatarUrl: `${new URL(req.url).origin}/protron.svg` } : null,
     }));
   }
 
@@ -481,7 +481,7 @@ export async function handleEngage(req: Request, env: Env): Promise<Response> {
       ? await env.DB.prepare('SELECT * FROM crm_ai_agents WHERE id = ? AND account_id = ?')
           .bind(widget.agentId, accountId).first<AgentConfig>()
       : null;
-    const cfg = own ?? (house ? HOUSE_AGENT : null);
+    const cfg = own ?? (house ? houseAgent(env) : null);
 
     if (!cfg) {
       /* No agent configured. Said plainly rather than left as a chat box that
@@ -505,7 +505,7 @@ export async function handleEngage(req: Request, env: Env): Promise<Response> {
     ).bind(String(conv.id)).all<Turn>();
 
     const out = house
-      ? await think(env, accountId, cfg, history ?? [], await houseFacts(env), { module: 'house-support', temperature: 0.7, style: HOUSE_STYLE })
+      ? await think(env, accountId, cfg, history ?? [], await houseFacts(env), { module: 'house-support', temperature: 0.7, style: houseStyle(env) })
       : await think(env, accountId, cfg, history ?? [], '');
 
     /* What the AI says goes through the same gate as what the visitor said. It

@@ -10,7 +10,8 @@
 import { useState } from 'react';
 import { Check, Loader } from 'lucide-react';
 import HelpLauncher from '../shared/HelpLauncher';
-import { CREDIT, FREE_START, annualSaving, creditMoney, dollars, isUnlimited, sendEnquiry, type PlanDef } from '../../services/allowances';
+import { agencyLines, paygLines, priceFaq } from '../../../worker/src/lib/finderWords';
+import { CREDIT, annualSaving, creditMoney, dollars, sendEnquiry } from '../../services/allowances';
 import { usePageTitle } from '../../services/pageTitle';
 import { usePlanTable } from './usePlanTable';
 import { hasYearly } from './pricingTerms';
@@ -18,34 +19,12 @@ import { Bar, CostSum, Foot, Questions, StartLink } from './finderParts';
 import '../Finder/finder.css';
 import './finderSite.css';
 
-const n = (v: number) => (isUnlimited(v) ? 'Unlimited' : v.toLocaleString('en-US'));
-
-/** What a plan holds of what the client finder offers. */
-const holds = (p: PlanDef): [string, string][] => [
-  ['AI-written emails', `${n(p.limits.ai_emails)} a month, then ${creditMoney(CREDIT.email)} each if you add credit`],
-  ['Businesses found', `${n(p.limits.prospects_found)} a month`],
-  ['Other AI work', `${n(p.limits.ai_requests)} requests a month: searching, drafting answers, changing a campaign`],
-  ['Businesses you run', n(p.limits.autopilot_projects)],
-  ['Clients in an account of their own', n(p.limits.sub_accounts)],
-  ['Your name, logo and sign-in address', `${n(p.limits.login_addresses)} sign-in ${p.limits.login_addresses === 1 ? 'address' : 'addresses'}`],
-  ['Help', p.support],
-];
-
 export default function FinderPricing() {
   usePageTitle('Prices | Protected Central');
   const table = usePlanTable();
   const [yearly, setYearly] = useState(false);
   const year = yearly && hasYearly(table), payg = table.plans.find(p => p.kind === 'usage'), agencies = table.plans.filter(p => p.kind === 'self');
-  const trial = table.trial.limits;
-  const faq = [
-    { q: 'What exactly costs money?', a: `An email the AI wrote, when it is sent: ${creditMoney(CREDIT.email)}. A follow-up is an email too. Finding people, checking their addresses and writing are in that price. Reply drafts are free up to ${CREDIT.freeReplies} a month, then ${creditMoney(CREDIT.price.ai_requests!)} each. If the receiving mail server refuses an email, you get the money back.` },
-    { q: 'Can it spend more than I meant to?', a: `No. You add credit before you use it, from ${creditMoney(CREDIT.packs[0])}, and nothing is taken from your card by itself. You also set the most it may spend in a day. When either runs out, emails wait.` },
-    { q: 'How does the free start work?', a: `The first 7 days are free: up to ${n(trial.prospects_found)} businesses found and ${n(trial.ai_emails)} emails written. Then choose pay as you go and take ${creditMoney(FREE_START.credits)} of free credit, once for each business. It lasts ${FREE_START.days} days, spends up to ${creditMoney(FREE_START.perDay)} a day and finds up to ${n(FREE_START.prospects)} businesses until you first add credit. No card is asked for.` },
-    { q: 'How are the agency plans billed?', a: `${agencies.map(p => `${p.name} is $${dollars(p.monthlyCents)} a month`).join(' and ')}${hasYearly(table) ? ', or ten months’ price for a year' : ''}, in US dollars. The first charge is when you choose the plan, and it renews until you cancel. Taxes, if any apply, are shown at checkout.` },
-    { q: 'Can I cancel?', a: 'Yes, in Plan & billing. Pay as you go has nothing to cancel: stop using it and nothing more is spent. Your records stay yours and you can download them.' },
-    { q: 'I already have an older plan. Does anything change?', a: 'No. You keep your price and what it includes for as long as you stay subscribed.' },
-    { q: 'Who sees my card?', a: 'Nobody here. You pay on the payment provider’s own secure page; we never see or store your card.' },
-  ];
+  const faq = priceFaq(table.trial.limits, agencies, hasYearly(table));
   return (
     <div className="fd fs">
       <HelpLauncher signedIn={false} />
@@ -58,7 +37,7 @@ export default function FinderPricing() {
             <h2 id="fs-payg-h">{payg.name}</h2>
             <p className="fs-big"><b>{creditMoney(CREDIT.email)}</b> an email sent</p>
             <ul className="fs-ticks">
-              {[`The first ${creditMoney(FREE_START.credits)} is free: ${n(Math.floor(FREE_START.credits / CREDIT.email))} emails`, `Finding businesses is free, up to ${n(payg.limits.prospects_found)} a month`, 'Writing, checking addresses and sorting the answers included', 'A limit for the day that you set', 'Booking page, contacts and calendar included'].map(t => <li key={t}><Check size={16} aria-hidden />{t}</li>)}
+              {paygLines(payg).map(t => <li key={t}><Check size={16} aria-hidden />{t}</li>)}
             </ul>
             <StartLink />
             <p className="fd-help">7 days free first. No card.</p>
@@ -76,7 +55,7 @@ export default function FinderPricing() {
                 <h3>{p.name}</h3>
                 <p className="fs-big"><b>${dollars(year ? p.annualCents : p.monthlyCents)}</b> a {year ? 'year' : 'month'}</p>
                 <p className="fd-help">{year ? `Saves $${dollars(annualSaving(p))} a year. ` : ''}7 days free first. Renews until you cancel.</p>
-                <dl>{holds(p).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                <dl>{agencyLines(p).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                 <StartLink />
               </article>
             ))}

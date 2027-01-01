@@ -278,9 +278,9 @@ $10 is the smallest pack.
 
 **Before it goes live**, in order: AppSumo's agreement on a $0 plan beside
 their lifetime deal; the four Creem products (`prepare_plans`) under the new
-names; one real $10 bought and refunded; the server-rendered pricing page and
-guides (`lib/seo/`) and the help assistant's words, which still say Advanced
-and Scale; then `PAYG=on` for live and `payg` out of `REHEARSING`.
+names; one real $10 bought and refunded; the server-rendered pricing
+page, guides and the help assistant's words are written and follow `FINDER_RELEASED`
+(docs/INCUBATOR.md, `client-finder`); then `PAYG=on` for live and `payg` out of `REHEARSING`.
 
 ---
 

@@ -25,10 +25,12 @@
  */
 import type { Env } from './db';
 import type { AgentConfig } from './agentBrain';
-import { AI_CREDITS_GUIDE, effectivePlans, featureLines, type PlanDef } from './allowances';
+import { AI_CREDITS_GUIDE, CREDIT, TRIAL_LIMITS, creditMoney, effectivePlans, featureLines, plansOnSale, type PlanDef } from './allowances';
 import { loadOverrides } from './allowanceStore';
 import { ECOMMERCE_OFFER, MEDICAL_BILLING_OFFER, TRADE_GROWTH_OFFER, dollars, ecommerceLine, growthLine, medicalLine } from './offers';
+import { HERO, HOME_FAQ, PROMISES, STEPS, agencyLines, paygLines, priceFaq } from './finderWords';
 import { servicesPublic } from './industryPages';
+import { finderOn } from './publicPages';
 
 const SITE = 'https://protectedcentral.com';
 const APP = 'https://app.protectedcentral.com';
@@ -70,6 +72,22 @@ export const HOUSE_AGENT: AgentConfig = {
   timezone: 'America/New_York',
 };
 
+/** Does this install show the client finder (publicPages.ts)? Asked of its own address, as the facts below are. */
+const hostOf = (env: Env): string => { try { return new URL(env.APP_ORIGIN ?? APP).hostname; } catch { return 'app.protectedcentral.com'; } };
+export const houseFinder = (env: Env): boolean => finderOn(hostOf(env));
+
+/** Protron where the product is the client finder: it may not offer what those customers do not have. */
+export const FINDER_AGENT: AgentConfig = {
+  ...HOUSE_AGENT,
+  greeting: 'Hi! I\'m Protron, Protected Central\'s AI assistant. I can explain how it finds businesses that could buy from you and writes to them, and what it costs. What do you sell?',
+  business_info: 'Protected Central — finds businesses that could buy from you and writes to them, with your approval. Built and run by its founder, Azeem Sattar.',
+  qualifying: '["What they sell, and to what kind of business","Where those customers are","Whether they have a website to start from"]',
+};
+
+/** The assistant and the way it talks, for this install. */
+export const houseAgent = (env: Env): AgentConfig => (houseFinder(env) ? FINDER_AGENT : HOUSE_AGENT);
+export const houseStyle = (env: Env): string => (houseFinder(env) ? FINDER_STYLE : HOUSE_STYLE);
+
 /**
  * How the owner's help button talks (the owner's request, 2026-11-08: replies
  * that read like a thoughtful person, not a bot; questions that move things
@@ -99,12 +117,60 @@ function planBlock(p: PlanDef, video: boolean): string {
   return [`${p.name} — ${price}. ${p.tagline}`, ...lines.map(l => `  - ${l}`), `  - Support: ${p.support}`].join('\n');
 }
 
+/** The same way of talking, with what the client finder does in place of the old product's list. */
+const OLD_FIT = 'AI Prospecting finds businesses (B2B), lead-capture funnels and forms bring in private customers, email workflows follow up, the CRM keeps it together, and inside the app Protron builds these for them.';
+export const FINDER_STYLE = HOUSE_STYLE.replace(OLD_FIT, 'it reads their website, finds businesses that could buy from them, and writes to the ones they approve. It finds businesses, not private people: if they sell only to private people, say plainly that it is not made for that.');
+
+/** The client finder's facts: the public pages' own words (finderWords.ts), then the plans, the screens and what is not offered. */
+function finderFacts(plans: PlanDef[], deal: PlanDef[]): string {
+  const payg = plans.filter(p => p.kind === 'usage'), agencies = plans.filter(p => p.kind === 'self');
+  const qa = [...HOME_FAQ, ...priceFaq(TRIAL_LIMITS, agencies, agencies.some(p => p.annualCents > 0))];
+  return `WHAT IT IS
+Protected Central finds businesses that could buy from you and writes to them, with your approval. ${HERO.lead} It is our own software, written and run by us, not a rebranded platform. Website: ${SITE}. Sign in: ${APP}.
+
+HOW IT WORKS
+${STEPS.map((s, i) => `${i + 1}. ${s.title}: ${s.text}`).join('\n')}
+
+WHAT IT PROMISES
+${PROMISES.map(([t, d]) => `- ${t}. ${d}`).join('\n')}
+
+PRICES
+Every new account starts with 7 free days, no card. Full list: ${SITE}/pricing. Plans are changed in the app under Plan & billing.
+${payg.map(p => [`${p.name} — ${creditMoney(CREDIT.email)} for each AI-written email sent, no monthly fee.`, ...paygLines(p).map(l => `  - ${l}`)].join('\n')).join('\n')}
+${agencies.map(p => [`${p.name} (for agencies) — ${money(p.monthlyCents)} a month${p.annualCents ? `, or ${money(p.annualCents)} a year` : ''}.`, ...agencyLines(p).map(([k, v]) => `  - ${k}: ${v}`)].join('\n')).join('\n')}
+Custom — more than these, agreed with a person: the form at ${SITE}/pricing#custom.
+
+APPSUMO LIFETIME DEAL
+For people who already bought it: redeemed at ${APP}/appsumo. One code is Tier 1; a second and third on the same account move it up, up to three. Refunds are handled by AppSumo under its policy.
+${deal.map(p => `${p.name} — a one-time purchase on AppSumo. ${p.tagline}`).join('\n')}
+
+QUESTIONS PEOPLE ASK
+${qa.map(f => `Q: ${f.q}\nA: ${f.a}`).join('\n')}
+
+WHERE THINGS ARE IN THE APP (menu name — address; say the name, give the address)
+- Dashboard — ${APP}/ · Campaigns (new campaign, who it looks for, pausing) — ${APP}/campaigns · Approvals (people and emails waiting for your yes) — ${APP}/approvals · Sent — ${APP}/sent
+- Inbox (who answered, with a drafted answer) — ${APP}/replies · My own mailboxes — ${APP}/conversations · Contacts — ${APP}/contacts · Calendar — ${APP}/calendar · Booking pages — ${APP}/scheduling
+- Settings — ${APP}/settings · Plan & billing — ${APP}/billing · Agency & clients (agencies only) — ${APP}/agency
+
+NOT OFFERED
+It finds businesses, not private people, and has no list of employees or job titles: names come only from a file the customer uploads. It does not write on LinkedIn or WhatsApp and does not phone anybody. Social posts, blog articles, websites, funnels, videos and an online shop are not part of it. Somebody who already uses one of those here should send a ticket.
+
+GETTING HELP
+- This chat; on this same help button, "Report a problem" (with a screenshot), "Submit a ticket" (we reply by email) and "Check ticket status"; email ${SUPPORT_EMAIL}.
+- A call with the founder: ${SITE}/book/strategy-call (pick a time there; never state times yourself).
+- Security and privacy: ${SITE}/security. Privacy policy: ${SITE}/privacy. Terms: ${SITE}/terms-of-service. What's new: ${SITE}/changelog.
+
+WHAT YOU DO NOT KNOW
+Anything about a specific person's account, billing history, data or an outage; how many answers a campaign will bring; whether an email is allowed in a given country beyond what is said above (never give legal advice); dates for future features; discounts or custom prices. For those, offer a ticket or a colleague.`;
+}
+
 /** Every fact the house bot may state, as one block of text for the prompt. */
 export async function houseFacts(env: Env): Promise<string> {
   const plans = effectivePlans(await loadOverrides(env).catch(() => ({})));
   const sold = plans.filter(p => p.kind === 'self' || p.kind === 'custom');
   const deal = plans.filter(p => p.kind === 'deal');
-  const host = (() => { try { return new URL(env.APP_ORIGIN ?? APP).hostname; } catch { return 'app.protectedcentral.com'; } })();
+  const host = hostOf(env);
+  if (finderOn(host)) return finderFacts(plansOnSale(plans, true), deal);
   const services = servicesPublic(host);
   /* AI Video Studio's editing and Shorts are in the incubator (src/services/
      features.ts, docs/INCUBATOR.md): on for the testing site and a

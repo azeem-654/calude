@@ -166,7 +166,7 @@ import { handleUserAvatar } from './routes/userAvatar';
 import { handleNetwork } from './routes/network';
 import { GROWTH_TERMS_PATH } from './lib/offers';
 import { PAGE_ALIASES, industryFor, isSiteHost, robotsTxt, servicesPublic, sitemapXml, speaksAsUs } from './lib/industryPages';
-import { NOT_FOUND_HEAD, brandPath, headFor, isAppOnlyPath, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
+import { NOT_FOUND_HEAD, brandPath, finderOn, headFor, isAppOnlyPath, isKnownPublicPath, isPublicSiteHost } from './lib/publicPages';
 import { bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from './lib/seo/render';
 import { isSeoPath, seoPath } from './lib/seoPaths';
 import { markGated, stagingGate } from './lib/stagingGate';
@@ -492,7 +492,7 @@ async function serve(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
     const path = seoPath(url.pathname);
     if (url.hostname.toLowerCase() === 'app.protectedcentral.com') return Response.redirect(`https://protectedcentral.com${path}`, 301);
     if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 301);
-    const html = seoHtml(path);
+    const html = seoHtml(path, finderOn(url.hostname));
     if (html) {
       return new Response(req.method === 'HEAD' ? null : html, {
         headers: {

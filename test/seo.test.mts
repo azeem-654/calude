@@ -1,10 +1,12 @@
 /** The written pages (worker/src/lib/seo) as a crawler reads them. `npm run test:seo` */
 import { existsSync, readFileSync } from 'node:fs';
-import { SOLD_PLANS } from '../worker/src/lib/allowances';
+import { CREDIT, PLAN_DEFS, SOLD_PLANS, creditMoney, plansOnSale } from '../worker/src/lib/allowances';
+import { HERO, HOME_FAQ, PROMISES, STEPS } from '../worker/src/lib/finderWords';
+import { FINDER_STYLE, HOUSE_STYLE, houseFacts } from '../worker/src/lib/houseKnowledge';
 import { SEO_PAGES } from '../worker/src/lib/seo/content';
-import { GUIDE_GROUPS, bookingFirstPaint, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
+import { FINDER_CTA, GUIDE_GROUPS, bookingFirstPaint, esc, homeFirstPaint, homeJsonLd, pricingFirstPaint, seoHtml, seoLastmod } from '../worker/src/lib/seo/render';
 import { SEO_HUBS, SEO_PATHS } from '../worker/src/lib/seoPaths';
-import { brandNameFree, headFor, isAppOnlyPath, isKnownPublicPath } from '../worker/src/lib/publicPages';
+import { FINDER_RELEASED, PUBLIC_HEADS, brandNameFree, headFor, isAppOnlyPath, isKnownPublicPath } from '../worker/src/lib/publicPages';
 import { robotsTxt, sitemapXml } from '../worker/src/lib/industryPages';
 
 let pass = 0, fail = 0;
@@ -47,5 +49,21 @@ ok('what the pricing description names is said for each plan', SOLD_PLANS().leng
 ok('the booking page has its own head and words', !!headFor('/book/strategy-call') && headFor('/book/strategy-call')!.title !== headFor('/')!.title && /<h1>/.test(bookingFirstPaint()) && words(bookingFirstPaint()).split(/\s+/).length > 40);
 ok('a crawler may read what the booking page loads, and nothing else signed in', /Disallow: \/api\/\n/.test(robotsTxt()) && robotsTxt().includes('Allow: /api/strategy-call.php\n') && !/Allow: \/api\/(auth|admin|ai)/.test(robotsTxt()));
 ok('customers’ pages on the app address stay findable; our screens do not', ['/s/a/b', '/book/x', '/shop/tees', '/f/form', '/a.js'].every(p => !isAppOnlyPath(p)) && ['/', '/login', '/contacts', '/appsumo'].every(isAppOnlyPath));
+
+/* The client finder's versions (publicPages.ts FINDER_RELEASED): written ahead, served on testing, and on live only with the release. */
+const fin = (p: string) => seoHtml(p, true) ?? '', home = homeFirstPaint(true), prices = pricingFirstPaint(true);
+ok('the Worker and the app agree on whether the client finder is released', FINDER_RELEASED === !/^\s*'client-finder',/m.test(readFileSync('src/services/features.ts', 'utf8')), FINDER_RELEASED);
+ok('the client finder is not released before pay as you go', !FINDER_RELEASED || !/^\s*'payg',/m.test(readFileSync('src/services/features.ts', 'utf8')));
+ok('its pages have heads of their own that fit a search result', ['/', '/pricing'].every(p => { const h = headFor(p, true)!; return h.title !== PUBLIC_HEADS[p].title && h.title.length >= 30 && h.title.length <= 68 && h.description.length >= 100 && h.description.length <= 170; }), ['/', '/pricing'].map(p => { const h = headFor(p, true)!; return [h.title.length, h.description.length]; }));
+ok('the other pages keep theirs', headFor('/privacy', true) === headFor('/privacy', false) && headFor('/nope', true) === null);
+ok('its home page is readable with no script, in the page’s own words', (home.match(/<h1>/g) ?? []).length === 1 && [HERO.lead, ...STEPS.map(s => s.text), ...PROMISES.map(p => p[1]), ...HOME_FAQ.map(f => f.a)].every(t => home.includes(esc(t))));
+ok('its prices are the plan table’s', prices.includes(`${creditMoney(CREDIT.email)} an email sent`) && plansOnSale(PLAN_DEFS, true).filter(p => p.kind === 'self').every(p => prices.includes(p.name) && prices.includes((p.monthlyCents / 100).toLocaleString('en-US'))) && !/Advanced|Scale/.test(prices), prices.length);
+ok('it offers nothing that is hidden', !/social post|blog|funnel|video|white.label|shop|AI Autopilot|\bworkspace/i.test(words(home.split('<h2>Guides')[0]) + words(prices) + FINDER_CTA), (words(home.split('<h2>Guides')[0]) + words(prices) + FINDER_CTA).match(/social post|blog|funnel|video|white.label|shop|AI Autopilot|\bworkspace/gi));
+ok('its structured data is readable, with the price of an email', (() => { const d = JSON.parse(homeJsonLd(true).replace(/<[^>]+>/g, '')); const o = d['@graph'].find((x: { offers?: unknown }) => x.offers).offers; return o.length === 3 && o[0].price === (CREDIT.email / 100).toFixed(2) && !/aggregateRating|"review"/i.test(homeJsonLd(true)); })());
+ok('the guides take its look and menu, and keep their words', SEO_PATHS.every(p => fin(p).includes('color-scheme:light') && !fin(p).includes('color-scheme:dark') && !/<header[\s\S]*?href="\/features"[\s\S]*?<\/header>/.test(fin(p))) && words(fin('/guides/cold-email-rules-uk').split('<article>')[1].split('</article>')[0]) === words(html('/guides/cold-email-rules-uk').split('<article>')[1].split('</article>')[0]));
+ok('live is as it was', FINDER_RELEASED || (html('/guides').includes('color-scheme:dark') && homeFirstPaint().includes('Describe the outcome')));
+const facts = await houseFacts({ APP_ORIGIN: 'https://testing.protectedcentral.com' } as never), old = await houseFacts({ APP_ORIGIN: 'https://app.protectedcentral.com' } as never);
+ok('the help assistant on testing knows the client finder, and no other product', facts.includes(STEPS[0].text) && facts.includes(creditMoney(CREDIT.email)) && !/AI Prospecting|pipeline board|WordPress|Advanced|Scale —/.test(facts) && FINDER_STYLE !== HOUSE_STYLE && !/funnels/.test(FINDER_STYLE), facts.match(/AI Prospecting|pipeline board|WordPress|Advanced|Scale —/g));
+ok('the help assistant on live knows what live has', FINDER_RELEASED || (old.includes('AI Prospecting') && !/\$0\.04/.test(old)));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

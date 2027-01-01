@@ -20,6 +20,12 @@ Everything below this section is about those older pages.
 - **Sign-in and sign-up match them** while the switch is on (`Auth/FinderAside.tsx`,
   `.au-finder`): the example beside the form, not AI Autopilot and the social networks.
   A reseller's address keeps the old look.
+- **The words are `worker/src/lib/finderWords.ts`**, read by the pages, by what the Worker
+  writes for a reader without scripts (`lib/seo/render.ts`) and by the help assistant
+  (`lib/houseKnowledge.ts`). Change them there only, and only to what the code does: two
+  claims written without looking were wrong (docs/CLIENT-FINDER-PLAN.md, step 7).
+- **`FINDER_RELEASED`** (`lib/publicPages.ts`) moves the Worker's half with the release:
+  titles, first words, the guides' look. `finderOn(host)` is also true on testing.
 - `npm run test:findersite`: both widths, the links, the sum, and the website
   from the box through sign-in to a started set-up.
 

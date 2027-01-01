@@ -7,6 +7,7 @@
  * every page shared the home page's title and description. Pure, so the Worker
  * (status and head) and the app (which screen) read the same list.
  */
+import { CREDIT, FREE_START, creditMoney } from './allowances';
 import { GROWTH_TERMS_PATH } from './offers';
 import { PAGE_ALIASES, SITEMAP_PATHS, industryFor, servicesPublic } from './industryPages';
 import { isSeoPath } from './seoPaths';
@@ -80,6 +81,19 @@ export function brandNameFree(brand: string): boolean {
   return !isKnownPublicPath(`/${brand}`, 'localhost');
 }
 
+/**
+ * Has the client finder been released to live (docs/CLIENT-FINDER-PLAN.md)?
+ *
+ * Turn this on in the same change that takes `client-finder` out of REHEARSING
+ * (src/services/features.ts). That one moves the app; this one moves what only
+ * the Worker writes: titles, the words a search engine reads, the guides' look
+ * and what the help assistant knows. `npm run test:seo` fails when they differ.
+ */
+export const FINDER_RELEASED: boolean = false;
+
+/** Does this host show the client finder? The testing site and a developer's machine always do. */
+export const finderOn = (hostname: string): boolean => FINDER_RELEASED || servicesPublic(hostname);
+
 export interface PageHead { title: string; description: string }
 
 /** Each public page's own title and description, as a crawler or link preview reads them. Plain facts only. */
@@ -104,4 +118,13 @@ export const PUBLIC_HEADS: Record<string, PageHead> = {
 
 export const NOT_FOUND_HEAD: PageHead = { title: 'Page not found — Protected Central', description: 'There is no page at this address on protectedcentral.com.' };
 
-export const headFor = (pathname: string): PageHead | null => PUBLIC_HEADS[(pathname.replace(/\/+$/, '') || '/').toLowerCase()] ?? null;
+/** The pages whose subject changes with the client finder. The rest keep the heads above. */
+export const FINDER_HEADS: Record<string, PageHead> = {
+  '/': { title: 'Find Customers and Email Them, With Your Yes | Protected Central', description: `Paste your website. AI works out who buys from you, finds those businesses and writes to them. Nothing is sent without your yes. ${creditMoney(CREDIT.email)} an email.` },
+  '/pricing': { title: 'Pricing: Pay for the Emails You Send | Protected Central', description: `${creditMoney(CREDIT.email)} for each AI-written email sent, no monthly fee, and the first ${creditMoney(FREE_START.credits)} free. Monthly plans for agencies. 7 days free, no card required.` },
+};
+
+export const headFor = (pathname: string, finder = FINDER_RELEASED): PageHead | null => {
+  const p = (pathname.replace(/\/+$/, '') || '/').toLowerCase();
+  return (finder ? FINDER_HEADS[p] : undefined) ?? PUBLIC_HEADS[p] ?? null;
+};

@@ -205,6 +205,11 @@ jobs:
       - name: Test plan allowances
         run: npm run test:allowances
 
+      # The written pages as a crawler reads them, and that the Worker and the app
+      # agree on whether the client finder is released (publicPages.ts).
+      - name: Test what search engines read
+        run: npm run test:seo
+
       # Every AI caller is listed in lib/aiTools.ts and asks aiBudget() (F-3);
       # the AI health monitor's alerts, dedupe and owner-only route.
       - name: Test AI keys and the AI health monitor
