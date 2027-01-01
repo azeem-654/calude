@@ -25,7 +25,7 @@
  */
 import { check, emailFare, record, type EmailFare } from './allowanceStore';
 import { suppress } from './bounces';
-import { MATERIAL, Said, ask, clip, signer, writeLetter, type Asker } from './clientSearch';
+import { MATERIAL, Said, ask, signer, writeLetter, type Asker } from './clientSearch';
 import { sellerOf } from './clientCampaign';
 import { cleanBrief, emailKey, type Brief, type CampaignRow } from './clientCampaignPlan';
 import { parse } from './clientSetupPlan';
@@ -33,6 +33,7 @@ import { nowIso, type Env } from './db';
 import { logDelivery } from './deliveryLog';
 import { isFreeMail } from './emailVerify';
 import { notify } from './office';
+import { keepFiles, openTalk, ownerOf } from './clientReplies';
 import { boxProblem, boxes, clock, countDay, newMessageId, outgoing, sendFrom, wentBad, type Arrived } from './sendNetwork';
 import {
   NO_MAILS, ahead, asksToStop, cleanSending, dress, forNow, gapMinutes, nextOpen, ourServerFailed, ownWords, refusedAsUnwanted, zoneOf,
@@ -326,6 +327,9 @@ async function answers(env: Env, a: Arrived): Promise<Found | null> {
   for (const ref of a.refs.slice(0, 6)) {
     const m = await env.DB.prepare(`SELECT ${FOUND} FROM crm_client_mails WHERE message_id = ?`).bind(ref).first<Found>();
     if (m) return m;
+    /* Or one of our answers to them (lib/clientReplies.ts): the same person, whoever writes now. */
+    const a2 = await env.DB.prepare(`SELECT ${FOUND} FROM crm_client_mails WHERE prospect_id = (SELECT prospect_id FROM crm_client_answers WHERE message_id = ?) ORDER BY step LIMIT 1`).bind(ref).first<Found>();
+    if (a2) return a2;
   }
   const by = (where: string, v: string) => env.DB.prepare(`SELECT ${FOUND} FROM crm_client_mails WHERE mailbox_id = ? AND status IN ('sent', 'unsure') AND sent_at > ? AND ${where} ORDER BY sent_at DESC LIMIT 1`).bind(a.box.id, later(-120 * DAY), v).first<Found>();
   const domain = a.from.split('@')[1] ?? '';
@@ -335,6 +339,13 @@ async function answers(env: Env, a: Arrived): Promise<Found | null> {
 export async function takeReply(env: Env, a: Arrived): Promise<void> {
   if (a.isBounce) {
     for (const email of a.bounced.slice(0, 5)) {
+      /* An answer of ours to somebody who wrote to us. Their address worked, so it is not written off: the customer is shown that this one did not arrive. */
+      const mine = await env.DB.prepare("UPDATE crm_client_answers SET status = 'failed', error = 'It came back: it did not arrive.', updated_at = ? WHERE id = (SELECT id FROM crm_client_answers WHERE mailbox_id = ? AND to_email = ? AND status IN ('sent', 'unsure') AND sent_at > ? ORDER BY sent_at DESC LIMIT 1) RETURNING prospect_id, body").bind(nowIso(), a.box.id, email, later(-5 * DAY)).first<{ prospect_id: string; body: string }>();
+      if (mine) {
+        await env.DB.prepare("UPDATE crm_client_talks SET open = 1, draft = CASE WHEN draft = '' THEN ? ELSE draft END, draft_kind = CASE WHEN draft_kind = '' THEN 'answer' ELSE draft_kind END, nudge_at = '', error = 'Your answer came back: it did not arrive.', updated_at = ? WHERE prospect_id = ?").bind(mine.body, nowIso(), mine.prospect_id).run();
+        await wentBad(env, a.box.id);
+        continue;
+      }
       const m = await env.DB.prepare(`SELECT ${FOUND} FROM crm_client_mails WHERE mailbox_id = ? AND to_email = ? AND status IN ('sent', 'unsure') AND bounced = 0 ORDER BY sent_at DESC LIMIT 1`).bind(a.box.id, email).first<Found>();
       if (!m) continue;
       await env.DB.batch([env.DB.prepare("UPDATE crm_client_mails SET bounced = 1, error = 'It came back: that address does not take mail.' WHERE id = ?").bind(m.id), stopPerson(env, m.account_id, m.prospect_id, 'The email before came back')]);
@@ -347,14 +358,16 @@ export async function takeReply(env: Env, a: Arrived): Promise<void> {
   const own = ownWords(a.text).slice(0, 8_000), kind = a.automatic ? 'auto' : asksToStop(own) ? 'stop' : 'reply';
   /* The same message twice: a server that did not hear our "received" hands it over again. */
   if (a.messageId && await env.DB.prepare('SELECT 1 FROM crm_client_replies WHERE mailbox_id = ? AND message_id = ?').bind(a.box.id, a.messageId).first()) return;
-  await env.DB.prepare('INSERT INTO crm_client_replies (id, account_id, project_id, campaign_id, prospect_id, mail_id, mailbox_id, kind, from_email, from_name, subject, body, message_id, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(`cr-${crypto.randomUUID()}`, m?.account_id ?? '', m?.project_id ?? '', m?.campaign_id ?? '', m?.prospect_id ?? '', m?.id ?? '', a.box.id, kind, a.from, a.fromName, a.subject, own, a.messageId, nowIso()).run();
-  if (!m || kind === 'auto') return;
+  const id = `cr-${crypto.randomUUID()}`, c = m && await env.DB.prepare('SELECT user_email FROM crm_client_campaigns WHERE id = ? AND account_id = ?').bind(m.campaign_id, m.account_id).first<{ user_email: string }>();
+  const files = m && kind === 'reply' ? await keepFiles(env, m.account_id, m.project_id, id, a.files) : a.files.map(f => ({ name: f.name, mime: f.mime, size: f.bytes.byteLength, key: '' }));
+  const add = env.DB.prepare('INSERT INTO crm_client_replies (id, account_id, project_id, campaign_id, prospect_id, mail_id, mailbox_id, kind, from_email, from_name, subject, body, message_id, at, files) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, m?.account_id ?? '', m?.project_id ?? '', m?.campaign_id ?? '', m?.prospect_id ?? '', m?.id ?? '', a.box.id, kind, a.from, a.fromName, a.subject, own, a.messageId, nowIso(), JSON.stringify(files));
+  if (!m) { await add.run(); return; }
+  /* The message and its place in the Inbox together. Sorting it, drafting an answer and telling the customer is the minute's run (lib/clientReplies.ts). */
+  await env.DB.batch([add, ...openTalk(env, { prospect: m.prospect_id, account: m.account_id, project: m.project_id, campaign: m.campaign_id, tell: c?.user_email || await ownerOf(env, m.account_id), reply: id, kind })]);
+  if (kind === 'auto') return;
   await stopPerson(env, m.account_id, m.prospect_id, kind === 'stop' ? 'They asked not to be emailed' : 'They answered').run();
   if (kind === 'stop') {
     await env.DB.batch([...new Set([a.from, m.to_email])].map(e => env.DB.prepare('INSERT OR IGNORE INTO crm_unsubscribes (account_id, email, campaign_id, at) VALUES (?,?,?,?)').bind(m.account_id, e, m.campaign_id, nowIso())));
-    return;
   }
-  const c = await env.DB.prepare('SELECT name, user_email FROM crm_client_campaigns WHERE id = ? AND account_id = ?').bind(m.campaign_id, m.account_id).first<{ name: string; user_email: string }>();
-  if (c) await notify(env, c.user_email, `${clip(m.to_name, 80) || a.from} answered: ${c.name}`, `"${clip(own, 400)}"\n\nNo more emails go to them from this campaign. Their address is ${a.from}.`, `/sent?show=replies`, 'Read it');
 }

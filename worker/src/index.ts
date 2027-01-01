@@ -86,6 +86,8 @@ import { handleClientCampaign } from './routes/clientCampaign';
 import { runClientCampaigns } from './lib/clientCampaign';
 import { handleClientSending } from './routes/clientSending';
 import { runClientSending, takeReply } from './lib/clientSending';
+import { runClientReplies } from './lib/clientReplies';
+import { handleClientReplies } from './routes/clientReplies';
 import { handleSendNetwork } from './routes/sendNetwork';
 import { receiveHere, recheckDomains, runWarmUp } from './lib/sendNetwork';
 import { handlePush } from './routes/push';
@@ -200,6 +202,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/client-setup.php': handleClientSetup,
   '/api/client-campaign.php': handleClientCampaign,
   '/api/client-sending.php': handleClientSending,
+  '/api/client-replies.php': handleClientReplies,
   '/api/send-network.php': handleSendNetwork,
   '/api/push.php': handlePush,
   /* A found business saying yes to texts — public, signed per contact (lib/smsConsent.ts). */
@@ -718,6 +721,10 @@ export default {
       ctx.waitUntil(runClientSending(env)
         .then(r => { if (r.wrote || r.sent) console.log(`[cron] client sending: ${r.wrote} written, ${r.sent} sent`); })
         .catch(e => console.log(`[cron] client sending: ${String(e)}`)));
+      /* What people answered: sorted, drafted, and sent where the customer switched that on (lib/clientReplies.ts). */
+      ctx.waitUntil(runClientReplies(env)
+        .then(r => { if (r.read || r.sent) console.log(`[cron] client replies: ${r.read} read, ${r.sent} sent`); })
+        .catch(e => console.log(`[cron] client replies: ${String(e)}`)));
       ctx.waitUntil(recheckDomains(env).then(() => runWarmUp(env))
         .then(n => { if (n) console.log(`[cron] warm-up: ${n}`); })
         .catch(e => console.log(`[cron] warm-up: ${String(e)}`)));

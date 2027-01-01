@@ -137,7 +137,7 @@ const customer = async w => {
     ok(`${w}: Menu has the finder screens and none of the hidden ones`, /Campaigns/.test(m) && /Contacts/.test(m) && !HIDDEN.test(m), m);
     ok(`${w}: and no deal tasks, which open a hidden screen`, !/Deal tasks/.test(m), m);
     await sleep(400); await pic('menu'); await p.keyboard.press('Escape');
-    await p.getByTestId('tab-inbox').click(); await p.waitForURL(u => u.pathname === '/conversations');
+    await p.getByTestId('tab-inbox').click(); await p.waitForURL(u => u.pathname === '/replies');
   } else {
     const m = await p.getByTestId('fd-side').innerText();
     ok(`${w}: the left menu has the finder screens and none of the hidden ones`, ['Dashboard', 'Campaigns', 'Approvals', 'Find people', 'Inbox', 'Contacts', 'Calendar', 'Booking pages', 'Settings'].every(x => m.includes(x)) && !HIDDEN.test(m) && !/Support desk|Sign-ups/.test(m), m);
@@ -157,7 +157,7 @@ const customer = async w => {
   await p.goto(`${B}/funnels`, { waitUntil: 'domcontentloaded' });
   await p.locator('main').getByText(/funnel/i).first().waitFor().catch(() => {});
   ok(`${w}: a hidden screen still opens by its address`, new URL(p.url()).pathname === '/funnels' && /funnel/i.test(await p.locator('main').innerText()));
-  for (const at of ['/conversations', '/contacts', '/calendar', '/scheduling', '/prospecting', '/campaigns', '/campaigns/new', '/approvals', `/autopilot?project=${P}`, '/settings', '/billing']) {
+  for (const at of ['/conversations', '/replies', '/replies/settings', '/contacts', '/calendar', '/scheduling', '/prospecting', '/campaigns', '/campaigns/new', '/approvals', `/autopilot?project=${P}`, '/settings', '/billing']) {
     await p.goto(`${B}${at}`, { waitUntil: 'domcontentloaded' }); await sleep(700);
     await p.locator('main').getByText('Loading…', { exact: true }).first().waitFor({ state: 'detached' }).catch(() => {}); await sleep(500);
     ok(`${w}: ${at.split('?')[0]} fits beside the menu`, (await over()) <= 0, await over()); await pic(at.split('?')[0].slice(1));

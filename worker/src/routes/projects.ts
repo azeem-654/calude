@@ -29,6 +29,7 @@ import { rateLimit } from '../lib/rateLimit';
 import { ensureProjectPipeline } from '../lib/projectPipeline';
 import { sanitiseBrief } from '../lib/projectBrief';
 import { cleanYear } from '../lib/marketingYear';
+import { dropFiles } from '../lib/clientReplies';
 import { check as allowance, refusalBody } from '../lib/allowanceStore';
 
 interface Req {
@@ -770,10 +771,11 @@ export async function handleProjects(req: Request, env: Env): Promise<Response> 
       /* Or the minute cron would go on finding people for nobody (lib/clientCampaign.ts). */
       env.DB.prepare('DELETE FROM crm_client_campaigns WHERE project_id = ? AND account_id = ?').bind(id, accountId),
       env.DB.prepare('DELETE FROM crm_client_mails WHERE project_id = ? AND account_id = ?').bind(id, accountId),
-      env.DB.prepare('DELETE FROM crm_client_replies WHERE project_id = ? AND account_id = ?').bind(id, accountId),
+      ...['crm_client_replies', 'crm_client_talks', 'crm_client_answers', 'crm_client_reply_rules'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE project_id = ? AND account_id = ?`).bind(id, accountId)),
       env.DB.prepare("DELETE FROM crm_project_prospects WHERE project_id = ? AND account_id = ? AND campaign_id <> ''").bind(id, accountId),
       env.DB.prepare('DELETE FROM crm_projects WHERE id = ? AND account_id = ?').bind(id, accountId),
     ]);
+    await dropFiles(env, accountId, id).catch(() => undefined);
     return json({ success: true, projects: await listProjects() });
   }
 

@@ -26,6 +26,7 @@ import { watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { isHidden, revealPath, BUSINESS_SETUP_EVENT } from '../../services/businessSetup';
 import { setClassicLayout } from '../../services/clientFinder';
 import { useCampaigns, waitingOf } from '../../services/clientCampaign';
+import { useTalks } from '../../services/clientReplies';
 import { setCurrentProject, useCurrentProject } from '../../services/currentProject';
 import { creditMoney } from '../../../worker/src/lib/allowances';
 import { creditStatus, type CreditStatus } from '../../services/credit';
@@ -61,7 +62,7 @@ export default function FinderNav() {
 
   const projects = pulse?.projects ?? [];
   const project = useCurrentProject(projects);
-  const found = waitingOf(useCampaigns(project?.id).rows);
+  const found = waitingOf(useCampaigns(project?.id).rows), answers = useTalks(project?.id).counts.open;
 
   useEffect(() => { enterApp(); return leaveApp; }, []);
   useEffect(() => watchPulse(setPulse), []);
@@ -247,7 +248,7 @@ export default function FinderNav() {
             {!g.path && <span className="fd-group-h">{g.label}</span>}
             {g.items.map(i => {
               const on = isItemActive(pathname, i);
-              const n = i.path === '/approvals' ? waiting : i.path === '/engagement' && supportNow ? supportNow.n : 0;
+              const n = i.path === '/approvals' ? waiting : i.path === '/replies' ? answers : i.path === '/engagement' && supportNow ? supportNow.n : 0;
               return (
                 <NavLink key={i.path} to={i.path} className="fd-link" aria-current={on ? 'page' : undefined} data-on={on ? '1' : undefined} title={i.desc}>
                   <i.icon size={17} strokeWidth={1.8} aria-hidden />

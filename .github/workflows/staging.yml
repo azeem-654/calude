@@ -109,7 +109,7 @@ jobs:
 
       # The client finder: who a change turns away, what Undo puts back, and when a campaign stops and asks.
       - name: Test the client finder's rules
-        run: npm run test:setupplan && npm run test:campaignplan && npm run test:sendplan
+        run: npm run test:setupplan && npm run test:campaignplan && npm run test:sendplan && npm run test:replyplan
 
       - name: Test the domain search
         run: npm run test:domains

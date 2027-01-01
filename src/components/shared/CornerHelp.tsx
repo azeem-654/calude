@@ -173,8 +173,9 @@ export default function CornerHelp() {
   const name = useMemo(() => screenName(loc.pathname), [loc.pathname]);
   const phone = usePhone();
   /* The stock welcome sends people to "AI Autopilot", a name the client finder does not use; its first screen says where to start.
-     An AI staff member's morning note opens the office, which it hides: the note waits, unread, for the old layout. */
-  const notices = (acct?.notices ?? []).filter(n => !(clientFinder() && (n.body.startsWith('Start in AI Autopilot') || /^(https?:\/\/[^/]+)?\/office\b/.test(n.link))));
+     An AI staff member's morning note opens the office, which it hides: the note waits, unread, for the old layout.
+     Who answered stands on the dashboard and in the Inbox already: there the same news as a card covered the list. */
+  const notices = (acct?.notices ?? []).filter(n => !(clientFinder() && (n.body.startsWith('Start in AI Autopilot') || /^(https?:\/\/[^/]+)?\/office\b/.test(n.link) || (/^\/($|replies\b)/.test(loc.pathname) && /\/replies\?who=/.test(n.link)))));
   /* On a phone a plain message (the welcome, a note from the owner) is a
      toast across the top that goes by itself, shown once: as a card in the
      corner it sat on Create Campaign and the dashboard's tiles at 390px

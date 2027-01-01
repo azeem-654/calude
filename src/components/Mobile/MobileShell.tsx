@@ -45,7 +45,7 @@ const CONTACTS: Tab = { id: 'contacts', label: 'Contacts', to: '/contacts', icon
 const DEALS: Tab = { id: 'deals', label: 'Deals', to: '/pipelines', icon: TrendingUp, match: p => p.startsWith('/pipelines') };
 /* The client finder (services/clientFinder.ts): campaigns and the replies to them. */
 const CAMPAIGNS: Tab = { id: 'campaigns', label: 'Campaigns', to: '/campaigns', icon: Send, match: p => ['/campaigns', '/approvals', '/sent', '/autopilot', '/prospecting'].some(x => p.startsWith(x)) };
-const INBOX: Tab = { id: 'inbox', label: 'Inbox', to: '/conversations', icon: Inbox, match: p => p.startsWith('/conversations') };
+const INBOX: Tab = { id: 'inbox', label: 'Inbox', to: '/replies', icon: Inbox, match: p => ['/replies', '/conversations'].some(x => p.startsWith(x)) };
 const OWNER_TABS = clientFinder() ? [HOME, CAMPAIGNS, SUPPORT] : [HOME, SUPPORT, CONTACTS];
 const CUSTOMER_TABS = clientFinder() ? [HOME, CAMPAIGNS, INBOX] : [HOME, CONTACTS, DEALS];
 

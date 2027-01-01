@@ -12,7 +12,6 @@
  *   skip      not this one
  *   write     write the next ones while the page is open
  *   sent      what went out for a business workspace
- *   replies   what came back to it
  */
 import { body, fail, json } from '../lib/http';
 import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
@@ -49,20 +48,10 @@ export async function handleClientSending(req: Request, env: Env, ctx: Execution
   const act = s(d.action, 20), now = nowIso();
   const offset = Math.max(0, Math.min(20_000, Math.round(Number(d.offset) || 0)));
 
-  /* ── A business workspace: what went out, and what came back ── */
-  if (act === 'sent' || act === 'replies') {
+  /* ── A business workspace: what went out. What came back is routes/clientReplies.ts. ── */
+  if (act === 'sent') {
     const projectId = s(d.projectId, 80);
     if (!projectId || !await sellerOf(env, accountId, projectId)) return fail('That business workspace is not one of yours.', 403);
-    if (act === 'replies') {
-      const at = [accountId, projectId] as const;
-      const [rows, sum] = await Promise.all([
-        env.DB.prepare(`SELECT r.id, r.kind, r.from_email AS email, r.from_name AS fromName, r.subject, r.body, r.at, r.campaign_id AS campaignId, c.name AS campaign, p.name AS business, m.subject AS toSubject, m.body AS toBody
-          FROM crm_client_replies r LEFT JOIN crm_client_campaigns c ON c.id = r.campaign_id AND c.account_id = r.account_id LEFT JOIN crm_project_prospects p ON p.id = r.prospect_id AND p.account_id = r.account_id
-          LEFT JOIN crm_client_mails m ON m.id = r.mail_id AND m.account_id = r.account_id WHERE r.account_id = ? AND r.project_id = ? ORDER BY r.at DESC LIMIT ${PAGE} OFFSET ?`).bind(...at, offset).all<Record<string, string | null>>(),
-        env.DB.prepare('SELECT COUNT(*) AS n FROM crm_client_replies WHERE account_id = ? AND project_id = ?').bind(...at).first<{ n: number }>(),
-      ]);
-      return json({ success: true, total: sum?.n ?? 0, replies: rows.results ?? [] });
-    }
     const where = `m.account_id = ? AND m.project_id = ? AND ${d.show === 'not' ? "(m.status = 'failed' OR m.bounced = 1)" : "m.status IN ('sent', 'unsure')"}`;
     const [rows, sum] = await Promise.all([
       env.DB.prepare(`SELECT ${COLS}, c.name AS campaign, (SELECT COUNT(*) FROM crm_client_replies r WHERE r.prospect_id = m.prospect_id AND r.kind <> 'auto') AS answered

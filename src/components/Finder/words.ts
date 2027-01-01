@@ -1,5 +1,6 @@
 /** How the client finder says numbers and states, the same on every screen. */
 import type { CampaignView } from '../../services/clientCampaign';
+import type { Sort } from '../../services/clientReplies';
 
 export const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 export const businesses = (n: number) => many(n, 'business', 'businesses');
@@ -29,6 +30,9 @@ export function when(iso: string, day = false): string {
   const name = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : date;
   return day ? name : `${name} ${clock}`;
 }
+
+/** How loudly a kind of answer is shown: somebody interested stands out, and nobody else does. */
+export const sortTone = (s: Sort): 'good' | 'warn' | 'idle' => (s === 'hot' ? 'good' : s === 'question' ? 'warn' : 'idle');
 
 /** What a campaign is doing now, for its badge. */
 export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {

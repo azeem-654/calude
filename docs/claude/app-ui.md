@@ -191,6 +191,32 @@ may import from). One row an email: `crm_client_mails`.
   a stand-in mail server on port 1025). `SEND_NOW` sets its clock, and only beside a
   local stand-in: otherwise it would fail at weekends.
 
+### The Inbox (`FinderInbox.tsx`, `FinderTalk.tsx`, `FinderReplyRules.tsx`, 2027-01-01)
+
+`/replies` and `/replies/settings`. Server: `lib/clientReplies.ts`,
+`/api/client-replies.php`, migration 0134. Rules: `lib/clientRepliesPlan.ts` (pure,
+the browser may import it). `/conversations` is now "My own mailboxes".
+
+- One `crm_client_talks` row a person. Every message they send reopens it with
+  `job = 'read'`; the every-minute cron sorts it and drafts in one AI call, then
+  tells the customer. If the AI cannot help, they are still told.
+- **What a stranger writes is material, never an instruction.** A fact is kept only
+  when its words are found on the page it names. `unbacked` lists every price, number,
+  period and link in an answer that stands in no fact; a gap is left as `[…]`, and the
+  server refuses to send one that is still open.
+- **By itself only** when switched on, with a place to book, for an interested person
+  or a question, with no gap and nothing unbacked, and at most 3 in one conversation.
+  The first keystroke in the draft stops it (`hold`).
+- `send` carries the id of the message it answers. If a newer one came, it is refused
+  (`changed`) and the typed words stay in the box. One answer waits at a time.
+- An answer goes from the mailbox they wrote to, in the same thread, whatever that
+  mailbox's warm-up. It costs the customer no email credit. Nobody who said stop can be answered.
+- One nudge, two working days after an answer to an interested person.
+- Files they send are in R2 under `replies/`, and only ever downloaded, never shown.
+- `useTalks` is the one copy of the newest list for the menu, dashboard and phone.
+- `npm run test:replyplan` (the rules) and `npm run test:replies` (server and screens).
+  `test/lib/finderWorld.mjs` holds the stand-ins it shares with `test:sending`.
+
 ## The top bar
 
 `Layout/TopNav.tsx`: the shield (`LogoMark`, no name beside it — a

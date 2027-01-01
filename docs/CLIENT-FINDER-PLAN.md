@@ -446,8 +446,14 @@ moves only on the owner's word.
      (each is marked a or b already), a country's public holidays (only 25 December and
      1 January are known, and the screen says so), and a login for each mailbox (one
      login carries them all; some services hand out one each).
-5. **Replies.** Hot-lead inbox, reply facts, drafted answers, delay, nudge, copies to
-   a colleague, booking link.
+5. **Replies.** Built 1 January 2027, on testing (`/replies`, `docs/claude/app-ui.md`,
+   *The Inbox*). Everybody who writes back is sorted and gets a drafted answer; the
+   customer presses Send. Answers that go by themselves are off until switched on.
+   - Unlike Explee, a price, a period or a link that stands in no fact is pointed out,
+     and such an answer never goes by itself.
+   - Not built: phone calls and LinkedIn in the same conversation (phone calls are
+     still in AI Autopilot, LinkedIn is step 8), and a real meeting made from the
+     Inbox. It offers the booking page or link.
 6. **Automatic management.** Moves budget to what works, pauses what does not.
 7. **Billing and launch.** Credit on live, public home page and pricing, lawyer's
    answers in, one real campaign for one of the owner's businesses from start to
@@ -480,7 +486,11 @@ no send without approval, no send past a cap, suppression, and both screen width
    Leads.cm permission question in the owner checklist is still open.
 5. **The $30 free credit.** Creem cannot check a card without a purchase, and
    Explee asks for one. An account that never pays could cost us about $11 to $17.
-6. **Lawyer.** Cold-email rules by country, data-broker registration, terms.
+6. **Lawyer.** Cold-email rules by country, data-broker registration, terms. Also: an
+   answer to somebody who wrote back carries the business's name and address but no
+   "Reply stop" line (first emails, follow-ups and nudges do); whether an answer
+   written and sent by AI must say so; and how long we may keep what people wrote
+   and the files they sent (today: until the business workspace is deleted).
 
 ## Not checked
 
@@ -492,6 +502,8 @@ no send without approval, no send past a cap, suppression, and both screen width
 - Google's and Microsoft's current rules for cold email, and any real email sent by
   step 4: it was tested against a stand-in mail server only, so nothing is known yet
   about reaching an inbox.
+- The Inbox of step 5 with a real person's answer, and how well the AI sorts and
+  drafts: the tests use made-up people and a stand-in for the AI.
 - "11× higher reply rate" on LinkedIn is Explee's own claim, with no source.
 - Its inbox with real replies: the account had none yet.
 - Its prompts and exact models are not published; its suppliers are.

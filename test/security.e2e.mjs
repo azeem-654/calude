@@ -236,13 +236,23 @@ check("A's campaign is untouched", ccStill.ok && ccStill.data.campaign?.name ===
 const ccAnon = await api('client-campaign.php', { action: 'list', accountId: A.acct, projectId: pj.data.id });
 check('campaigns need a sign-in', ccAnon.status === 401, ccAnon.status);
 /* Sending (routes/clientSending.ts): B starts, reads and changes none of A's emails, and nobody but the owner sees the network they go by (routes/sendNetwork.ts). */
-for (const act of ['set', 'start', 'pause', 'mails', 'ok', 'edit', 'skip', 'write', 'sent', 'replies']) {
+for (const act of ['set', 'start', 'pause', 'mails', 'ok', 'edit', 'skip', 'write', 'sent']) {
   const more = { id: ccA.data.campaign?.id, projectId: pj.data.id, ids: ['cm-any'], mail: 'cm-any', all: true, before: '9', expect: 1, subject: 'Stolen', body: 'Stolen, every word of it.', show: 'sent', sending: { from: 'B', address: '1 Some Street, Leeds LS1' } };
   const viaA = await api('client-sending.php', { action: act, token: B.token, accountId: A.acct, ...more });
   const viaB = await api('client-sending.php', { action: act, token: B.token, accountId: B.acct, ...more });
   const nobody = await api('client-sending.php', { action: act, accountId: A.acct, ...more });
   check(`B cannot ${act} the emails of A's campaign`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.campaign && !viaB.data?.mails && !viaB.data?.replies && nobody.status === 401, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
 }
+/* The Inbox (routes/clientReplies.ts): what people wrote to A, A's facts, and answers in A's name. */
+for (const act of ['list', 'open', 'draft', 'send', 'hold', 'sort', 'done', 'file', 'rules', 'save', 'facts']) {
+  const more = { id: 'pp-any', projectId: pj.data.id, show: 'all', body: 'Stolen, every word.', last: 'cr-any', key: 'x', sort: 'no', reply: 'cr-any', rules: { auto: false, say: 'Stolen' }, facts: [{ text: 'Stolen fact' }] };
+  const viaA = await api('client-replies.php', { action: act, token: B.token, accountId: A.acct, ...more });
+  const viaB = await api('client-replies.php', { action: act, token: B.token, accountId: B.acct, ...more });
+  const nobody = await api('client-replies.php', { action: act, accountId: A.acct, ...more });
+  check(`B cannot ${act} in A's Inbox`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.talks && !viaB.data?.talk && !viaB.data?.facts && nobody.status === 401, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const crStill = await api('client-replies.php', { action: 'rules', token: A.token, accountId: A.acct, projectId: pj.data.id });
+check("A's own answers are untouched", crStill.ok && !crStill.data.facts.length && crStill.data.rules.say === '' && crStill.data.rules.auto === false, JSON.stringify(crStill.data).slice(0, 160));
 for (const act of ['get', 'choose', 'server', 'domain', 'check', 'remove', 'boxes', 'switch']) {
   const r = await api('send-network.php', { action: act, token: B.token, id: 'sd-any', domain: 'x.com', names: 'x', server: { host: 'smtp.example.com' } });
   check(`B cannot ${act} the sending network`, r.status === 403 && !r.ok && !r.data?.network && !r.data?.zones, JSON.stringify(r.data).slice(0, 120));

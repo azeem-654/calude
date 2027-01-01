@@ -238,9 +238,11 @@ function finderGroups(): NavGroup[] {
     { id: 'autopilot', label: 'Campaigns', path: '/campaigns', items: [
       { path: '/campaigns', label: 'Campaigns', desc: 'Who each campaign looks for, and who it found', icon: Send, aka: ['campaign', 'outreach', 'cold email', 'import', 'csv', 'targeting'] },
       { path: '/approvals', label: 'Approvals', desc: 'People and emails waiting for your yes', icon: ClipboardCheck, aka: ['approve', 'waiting', 'yes'] },
-      { path: '/sent', label: 'Sent', desc: 'Every email that went out, and what people answered', icon: MailCheck, aka: ['sent', 'emails', 'answers', 'replies', 'bounced'] },
+      { path: '/sent', label: 'Sent', desc: 'Every email that went out', icon: MailCheck, aka: ['sent', 'emails', 'bounced'] },
     ] },
-    { id: 'customers', label: 'Replies', items: [...pick('/conversations', { label: 'Inbox' }), ...pick('/contacts'), ...pick('/calendar'), ...pick('/scheduling')] },
+    { id: 'customers', label: 'Replies', items: [
+      { path: '/replies', label: 'Inbox', desc: 'Who answered your campaigns, with an answer drafted for each', icon: Inbox, aka: ['replies', 'answers', 'inbox', 'hot leads', 'interested', 'facts', 'auto reply'] },
+      ...pick('/conversations', { icon: MailCheck, label: 'My own mailboxes', desc: 'Mail, texts and chat of the mailboxes you connected yourself' }), ...pick('/contacts'), ...pick('/calendar'), ...pick('/scheduling')] },
     { id: 'workspace', label: 'Account', items: [...pick('/settings'), ...pick('/billing'), ...pick('/agency')] },
     /* The operator's own desk. Customer Support is a hidden module for customers; the owner answers them on it. */
     { id: 'owner', label: 'Owner', items: [

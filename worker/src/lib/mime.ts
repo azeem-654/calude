@@ -26,8 +26,9 @@ export interface MessageInput {
   inReplyTo?: string;
   /** Our own signature for the From domain (lib/dkim.ts), put on by lib/deliver.ts when it sends over SMTP. */
   dkim?: { domain: string; key: string };
-  /** Files sent with the message (a problem report's screenshots). Only
-   *  routes/supportReport.ts uses them; bulk mail never carries any. */
+  /** Files sent with the message: a problem report's screenshots
+   *  (routes/supportReport.ts), what a customer attaches to an answer
+   *  (lib/clientReplies.ts). Bulk mail never carries any. */
   attachments?: MailAttachment[];
 }
 
@@ -95,12 +96,14 @@ export function buildMime(msg: MessageInput, helloHost: string): string {
       '\r\n';
     body = chunk(b64(msg.html));
   } else {
-    /* multipart/mixed: the HTML first, then each file. The boundary is random
+    /* multipart/mixed: the words first (both ways when there are both), then each file. The boundary is random
        so no byte of a base64 body can collide with it. */
     const boundary = `pc_${crypto.randomUUID().replace(/-/g, '')}`;
     head += `Content-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n`;
+    const words = (type: string, s: string) => `Content-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${chunk(b64(s))}`;
+    const inner = `${boundary}_a`;
     const parts = [
-      `--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${chunk(b64(msg.html))}`,
+      `--${boundary}\r\n${msg.text ? `Content-Type: multipart/alternative; boundary="${inner}"\r\n\r\n--${inner}\r\n${words('text/plain', msg.text)}\r\n--${inner}\r\n${words('text/html', msg.html)}\r\n--${inner}--` : words('text/html', msg.html)}`,
       ...files.map(f => {
         const name = attachmentName(f.filename);
         const type = /^[\w.+-]+\/[\w.+-]+$/.test(f.mime) ? f.mime : 'application/octet-stream';

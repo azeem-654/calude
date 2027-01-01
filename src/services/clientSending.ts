@@ -14,8 +14,6 @@ export type { MailView, NetworkView, Sending };
 export type Show = 'read' | 'ready' | 'later' | 'sent' | 'not';
 export interface Mails extends CampaignReply { show: Show; offset: number; total: number; last: string; mails: MailView[] }
 export interface SentPage extends CampaignReply { total: number; mails: (MailView & { answered: boolean })[] }
-export interface ReplyView { id: string; kind: 'reply' | 'stop' | 'auto'; email: string; fromName: string; subject: string; body: string; at: string; campaignId: string; campaign: string | null; business: string | null; toSubject: string | null; toBody: string | null }
-export interface RepliesPage extends CampaignReply { total: number; replies: ReplyView[] }
 
 async function call<T>(path: string, action: string, extra: Record<string, unknown> = {}): Promise<T & CampaignReply> {
   try {
@@ -42,7 +40,6 @@ export const okMails = (id: string, who: { ids: string[] } | { all: true; before
 export const skipMail = (id: string, mail: string) => one('skip', id, { ids: [mail] });
 export const editMail = (id: string, mail: string, subject: string, body: string) => one('edit', id, { mail, subject, body });
 export const sentMails = (projectId: string, show: 'sent' | 'not', offset = 0) => call<SentPage>('client-sending', 'sent', { projectId, show, offset });
-export const replies = (projectId: string, offset = 0) => call<RepliesPage>('client-sending', 'replies', { projectId, offset });
 
 export interface NetworkReply extends CampaignReply { network: NetworkView }
 export const network = (action: 'get' | 'server' | 'domain' | 'check' | 'remove' | 'boxes' | 'switch', extra: Record<string, unknown> = {}) => call<NetworkReply>('send-network', action, extra);

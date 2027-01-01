@@ -375,6 +375,8 @@ export interface Arrived {
   from: string; fromName: string; subject: string; text: string; automatic: boolean;
   /** Addresses that do not take mail, when this is a server saying so. */
   bounced: string[]; isBounce: boolean;
+  /** What they attached, without the pictures of a signature. */
+  files: { name: string; mime: string; bytes: ArrayBuffer }[];
 }
 /** Mail for the network. Null: not one of its domains, somebody else's to take. */
 export async function receiveHere(message: ForwardableEmailMessage, env: Env): Promise<Arrived | 'done' | null> {
@@ -414,6 +416,7 @@ export async function receiveHere(message: ForwardableEmailMessage, env: Env): P
   return {
     box, messageId, refs: dsn.isDsn ? [...refs, ...ids(/^message-id:.*$/gim.exec(parts)?.[0] ?? '')] : refs, from, fromName: String(p.from?.name ?? '').slice(0, 120), subject, text,
     automatic: isAutomatic({ auto: head('auto-submitted').join(' '), precedence: head('precedence').join(' '), subject }), isBounce: dsn.isDsn, bounced: dsn.hard,
+    files: dsn.isDsn ? [] : (p.attachments ?? []).filter(a => a.disposition !== 'inline' && !a.related).slice(0, 10).map(a => ({ name: a.filename || 'file', mime: a.mimeType, bytes: typeof a.content === 'string' ? new TextEncoder().encode(a.content).buffer as ArrayBuffer : a.content as ArrayBuffer })),
   };
 }
 
