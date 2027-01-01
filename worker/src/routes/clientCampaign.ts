@@ -23,6 +23,7 @@ import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import { rateLimit } from '../lib/rateLimit';
 import { suppressedSet } from '../lib/suppression';
 import { parse } from '../lib/clientSetupPlan';
+import { lookAgain } from '../lib/clientManage';
 import { mailCounts } from '../lib/clientSending';
 import { boxes, roadOf } from '../lib/sendNetwork';
 import { campaignNow } from './clientSending';
@@ -287,6 +288,7 @@ export async function handleClientCampaign(req: Request, env: Env, ctx: Executio
   if (act === 'stop' || act === 'start') {
     const on = act === 'start';
     if ((row.status === 'on') !== on) await carryOn(env, row, { status: on ? 'on' : 'stopped', log: line('you', on ? 'Started it again. Starting approves nobody.' : 'Stopped the campaign.') });
+    await lookAgain(env, accountId, row.project_id).run();
     return one(id);
   }
   if (act === 'retry') {

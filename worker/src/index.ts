@@ -88,6 +88,8 @@ import { handleClientSending } from './routes/clientSending';
 import { runClientSending, takeReply } from './lib/clientSending';
 import { runClientReplies } from './lib/clientReplies';
 import { handleClientReplies } from './routes/clientReplies';
+import { runClientManage } from './lib/clientManage';
+import { handleClientManage } from './routes/clientManage';
 import { handleSendNetwork } from './routes/sendNetwork';
 import { receiveHere, recheckDomains, runWarmUp } from './lib/sendNetwork';
 import { handlePush } from './routes/push';
@@ -203,6 +205,7 @@ const ROUTES: Record<string, Handler> = {
   '/api/client-campaign.php': handleClientCampaign,
   '/api/client-sending.php': handleClientSending,
   '/api/client-replies.php': handleClientReplies,
+  '/api/client-manage.php': handleClientManage,
   '/api/send-network.php': handleSendNetwork,
   '/api/push.php': handlePush,
   /* A found business saying yes to texts — public, signed per contact (lib/smsConsent.ts). */
@@ -721,6 +724,10 @@ export default {
       ctx.waitUntil(runClientSending(env)
         .then(r => { if (r.wrote || r.sent) console.log(`[cron] client sending: ${r.wrote} written, ${r.sent} sent`); })
         .catch(e => console.log(`[cron] client sending: ${String(e)}`)));
+      /* The day's emails divided among a customer's campaigns, where they switched that on (lib/clientManage.ts). */
+      ctx.waitUntil(runClientManage(env)
+        .then(n => { if (n) console.log(`[cron] client manage: ${n} looked at`); })
+        .catch(e => console.log(`[cron] client manage: ${String(e)}`)));
       /* What people answered: sorted, drafted, and sent where the customer switched that on (lib/clientReplies.ts). */
       ctx.waitUntil(runClientReplies(env)
         .then(r => { if (r.read || r.sent) console.log(`[cron] client replies: ${r.read} read, ${r.sent} sent`); })

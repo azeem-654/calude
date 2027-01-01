@@ -13,7 +13,7 @@ export default function CampaignProgress({ c }: TabProps) {
     ...(n.checking ? [['Being checked', n.checking.toLocaleString(), '']] as [string, string, string][] : []),
     ['Waiting for your yes', n.waiting.toLocaleString(), ''], ['Approved', n.approved.toLocaleString(), ''], ['Turned down by you', n.no.toLocaleString(), ''],
     ['Emails sent', m.sent.toLocaleString(), m.sent ? `to ${many(m.wrote, 'business', 'businesses')}, follow-ups included` : 'You start sending on the Sending tab.'],
-    ...(m.sent ? [['Answered', m.replied.toLocaleString(), ''], ['Came back', m.bounced.toLocaleString(), 'the address takes no mail']] as [string, string, string][] : []),
+    ...(m.sent ? [['Answered', m.replied.toLocaleString(), ''], ['Interested', m.hot.toLocaleString(), 'of those who answered'], ['Came back', m.bounced.toLocaleString(), 'the address takes no mail']] as [string, string, string][] : []),
   ];
   return (
     <section className="fd-card" aria-label="Progress">

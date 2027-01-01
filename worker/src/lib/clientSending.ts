@@ -27,6 +27,8 @@ import { check, emailFare, record, type EmailFare } from './allowanceStore';
 import { suppress } from './bounces';
 import { MATERIAL, Said, ask, signer, writeLetter, type Asker } from './clientSearch';
 import { sellerOf } from './clientCampaign';
+import { manageOf, stopIfDead } from './clientManage';
+import { styleOf } from './clientManagePlan';
 import { cleanBrief, emailKey, type Brief, type CampaignRow } from './clientCampaignPlan';
 import { parse } from './clientSetupPlan';
 import { nowIso, type Env } from './db';
@@ -59,15 +61,17 @@ export interface Mail {
 /** Each campaign's emails, by where they stand. One campaign, or all of a business workspace. */
 export async function mailCounts(env: Env, accountId: string, where: { project?: string; campaign?: string }): Promise<Map<string, MailCounts>> {
   const [col, id] = where.campaign ? ['campaign_id', where.campaign] : ['project_id', where.project ?? ''];
-  const [mails, replies] = await Promise.all([
+  const [mails, replies, hot] = await Promise.all([
     env.DB.prepare(`SELECT campaign_id AS id, SUM(status = 'read') AS read, SUM(status = 'ready') AS ready, SUM(status = 'later') AS later, SUM(status IN ('sent', 'unsure')) AS sent, SUM(step = 0 AND status <> 'stopped') AS people, SUM(step = 0 AND status IN ('sent', 'unsure')) AS wrote, SUM(step = 0 AND status IN ('read', 'ready')) AS first, SUM(step = 0 AND status = 'stopped') AS out,
       SUM(status = 'failed' AND bounced = 0) AS failed, SUM(bounced) AS bounced, SUM(status = 'stopped') AS stopped, SUM(status IN ('sent', 'unsure') AND substr(sent_at, 1, 10) = ?) AS today FROM crm_client_mails WHERE account_id = ? AND ${col} = ? GROUP BY campaign_id`)
       .bind(nowIso().slice(0, 10), accountId, id).all<MailCounts & { id: string }>(),
     env.DB.prepare(`SELECT campaign_id AS id, COUNT(DISTINCT prospect_id) AS n FROM crm_client_replies WHERE account_id = ? AND ${col} = ? AND kind <> 'auto' GROUP BY campaign_id`).bind(accountId, id).all<{ id: string; n: number }>(),
+    env.DB.prepare(`SELECT campaign_id AS id, COUNT(*) AS n FROM crm_client_talks WHERE account_id = ? AND ${col} = ? AND sort = 'hot' GROUP BY campaign_id`).bind(accountId, id).all<{ id: string; n: number }>(),
   ]);
   const out = new Map<string, MailCounts>();
   for (const { id: c, ...n } of mails.results ?? []) out.set(c, { ...NO_MAILS, ...Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v ?? 0])) });
   for (const r of replies.results ?? []) out.set(r.id, { ...(out.get(r.id) ?? NO_MAILS), replied: r.n });
+  for (const r of hot.results ?? []) out.set(r.id, { ...(out.get(r.id) ?? NO_MAILS), hot: r.n });
   return out;
 }
 
@@ -96,9 +100,12 @@ async function writeFollowUp(env: Env, who: Asker, o: { from: string; business: 
 
 interface Person { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; person_name: string; note: string }
 
+/** Its own limit a day, or the smaller share automatic management gave it. */
+const dayOf = (c: CampaignRow, s: Sending) => (c.share >= 0 ? Math.min(s.perDay, c.share) : s.perDay);
+
 /** What one campaign needs written now: follow-ups that are nearly due, then first emails up to a day's worth ahead. */
 export async function writeSome(env: Env, id: string, accountId: string, most = WRITE): Promise<number> {
-  const row = await env.DB.prepare("UPDATE crm_client_campaigns SET send_lease = ? WHERE id = ? AND account_id = ? AND send_on = 1 AND status = 'on' AND send_lease < ? RETURNING *").bind(later(150), id, accountId, nowIso()).first<CampaignRow>();
+  const row = await env.DB.prepare("UPDATE crm_client_campaigns SET send_lease = ? WHERE id = ? AND account_id = ? AND send_on = 1 AND held = 0 AND status = 'on' AND send_lease < ? RETURNING *").bind(later(150), id, accountId, nowIso()).first<CampaignRow>();
   if (!row) return 0;
   const brief = cleanBrief(parse(row.brief, {})), s = cleanSending(parse(row.sending, {})), key = keyOf(brief, s);
   let n = 0, why = '';
@@ -135,7 +142,7 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
     const people = n >= most ? [] : (await env.DB.prepare(
       `SELECT p.id, p.ref, p.name, p.email, p.phone, p.website, p.address, p.category, p.query, p.person_name, p.note FROM crm_project_prospects p LEFT JOIN crm_client_mails m ON m.prospect_id = p.id AND m.step = 0
         WHERE p.account_id = ? AND p.campaign_id = ? AND p.stage = 'approved' AND p.email <> '' AND m.id IS NULL ORDER BY p.decided_at, p.found_at, p.id LIMIT ?`,
-    ).bind(accountId, id, Math.min(most - n, ahead(s, counts, approved))).all<Person>()).results ?? [];
+    ).bind(accountId, id, Math.min(most - n, ahead({ ...s, perDay: dayOf(row, s) }, counts, approved))).all<Person>()).results ?? [];
     const no = people.length ? await suppressedSet(env, accountId) : new Set<string>();
     /* Each is paid for before the next is asked for, and written side by side: three in a row was a minute and a half. */
     const go = people.filter(p => !no.has(p.email)), asked = people.filter(p => no.has(p.email));
@@ -148,6 +155,8 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
       n += asked.length;
     }
     if (go.length) {
+      /* Evenly, until one way to open has proved better (lib/clientManage.ts). */
+      const m = await manageOf(env, accountId, row.project_id), share = m.auto ? m.style_b : 50;
       const a = await check(env, accountId, 'ai_emails', 1);
       if (!a.ok) throw new Said(a.message, true);
       const some = go.slice(0, a.left < 0 ? go.length : Math.max(1, Math.min(go.length, a.left)));
@@ -155,7 +164,7 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
         const place = p.query.split('|')[1] ?? '';
         const at = brief.places.find(x => x.name.toLowerCase() === place) ?? (brief.places.length === 1 ? brief.places[0] : null);
         const country = at?.cc ? COUNTRY.of(at.cc) ?? '' : countryOf(p.address);
-        const style = (counts.people + i) % 2 ? 'b' : 'a';
+        const style = styleOf(counts.people + i, share);
         const letter = await writeLetter(env, who, {
           from, business: me.name, what: me.what, selling: brief.offer || me.services, need: brief.problem, style, lang: s.lang === 'theirs' && country ? country : '',
           to: { ref: p.ref, name: p.name, category: p.category, address: p.address, website: p.website, about: parse<{ about?: string }>(p.note, {}).about ?? '', person: p.person_name },
@@ -213,15 +222,15 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
   /* Claimed ten minutes ago by a run that never came back. It may have gone. */
   await env.DB.prepare("UPDATE crm_client_mails SET status = 'unsure', sent_at = updated_at, error = ? WHERE status = 'sending' AND updated_at < ?").bind('We did not hear whether it went, so it is not sent again.', later(-600)).run();
   const due = (await env.DB.prepare(
-    `SELECT * FROM (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY m.campaign_id ORDER BY m.step DESC, m.due_at, m.id) AS turn FROM crm_client_mails m JOIN crm_client_campaigns c ON c.id = m.campaign_id AND c.account_id = m.account_id
-      WHERE m.status = 'ready' AND m.due_at <= ? AND c.send_on = 1 AND c.status = 'on') WHERE turn <= 60 ORDER BY turn, due_at LIMIT 300`,
+    `SELECT * FROM (SELECT m.*, c.weight, ROW_NUMBER() OVER (PARTITION BY m.campaign_id ORDER BY m.step DESC, m.due_at, m.id) AS turn FROM crm_client_mails m JOIN crm_client_campaigns c ON c.id = m.campaign_id AND c.account_id = m.account_id
+      WHERE m.status = 'ready' AND m.due_at <= ? AND c.send_on = 1 AND c.held = 0 AND c.status = 'on') WHERE turn <= 60 ORDER BY turn / MAX(0.2, weight), due_at LIMIT 300`,
   ).bind(nowIso()).all<Mail>()).results ?? [];
   if (!due.length) return 0;
   const out = await outgoing(env);
   const pool = out ? (await boxes(env, now)).filter(b => b.cap > b.sentToday && b.nextAt <= nowIso()) : [];
   if (!out || !pool.length) return 0;
 
-  const camps = new Map<string, CampaignRow | null>(), fares = new Map<string, EmailFare | null>(), names = new Map<string, string>(), no = new Map<string, Set<string>>(), held = new Set<string>();
+  const camps = new Map<string, CampaignRow | null>(), fares = new Map<string, EmailFare | null>(), names = new Map<string, string>(), no = new Map<string, Set<string>>(), held = new Set<string>(), caps = new Map<string, number>();
   let n = 0;
   for (const m of due) {
     if (n >= SEND || !pool.length || Date.now() > until) break;
@@ -251,10 +260,14 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
     const free = () => env.DB.prepare('UPDATE crm_send_mailboxes SET next_at = ? WHERE id = ?').bind(box.nextAt, box.id).run();
     const limits = `(SELECT COUNT(*) FROM crm_client_mails x WHERE x.campaign_id = crm_client_mails.campaign_id AND (x.status = 'sending' OR (x.status IN ('sent', 'unsure') AND substr(x.sent_at, 1, 10) = ?))) < ?
       AND (step > 0 OR ? = 0 OR (SELECT COUNT(*) FROM crm_client_mails y WHERE y.campaign_id = crm_client_mails.campaign_id AND y.step = 0 AND y.status IN ('sending', 'sent', 'unsure')) < ?)`;
+    /* All of this business's campaigns together, whoever presses or manages what. */
+    if (!caps.has(m.project_id)) caps.set(m.project_id, (await manageOf(env, m.account_id, m.project_id)).day_cap);
+    const cap = caps.get(m.project_id)!, day = nowIso().slice(0, 10);
+    const together = `(? = 0 OR (SELECT COUNT(*) FROM crm_client_mails z WHERE z.account_id = crm_client_mails.account_id AND z.project_id = crm_client_mails.project_id AND (z.status = 'sending' OR (z.sent_at >= ? AND z.status IN ('sent', 'unsure')))) < ?)`;
     const messageId = newMessageId(box.domain);
     const claim = await env.DB.prepare(`UPDATE crm_client_mails SET status = 'sending', mailbox_id = ?, message_id = ?, updated_at = ? WHERE id = ? AND status = 'ready'
-      AND EXISTS (SELECT 1 FROM crm_client_campaigns c WHERE c.id = crm_client_mails.campaign_id AND c.send_on = 1 AND c.status = 'on') AND ${limits}`)
-      .bind(box.id, messageId, nowIso(), m.id, nowIso().slice(0, 10), s.perDay, s.most, s.most).run();
+      AND EXISTS (SELECT 1 FROM crm_client_campaigns c WHERE c.id = crm_client_mails.campaign_id AND c.send_on = 1 AND c.held = 0 AND c.status = 'on') AND ${limits} AND ${together}`)
+      .bind(box.id, messageId, nowIso(), m.id, day, dayOf(c, s), s.most, s.most, cap, day, cap).run();
     if (!claim.meta.changes) { await free(); pool.push(box); held.add(m.campaign_id); continue; }
     const giveUp = (status: string, error: string, more = '') => env.DB.prepare(`UPDATE crm_client_mails SET status = ?, error = ?, updated_at = ?${more} WHERE id = ? AND status = 'sending'`).bind(status, error.slice(0, 300), nowIso(), m.id);
 
@@ -298,7 +311,7 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
     const unwanted = refusedAsUnwanted(r.error), dead = !unwanted && /RCPT TO/.test(r.error) && !forNow(r.error);
     await giveUp('failed', r.error, dead ? ', bounced = 1' : '').run();
     await logDelivery(env, m.account_id, { source: 'campaign', sourceId: m.campaign_id, sourceName: c.name, stepIndex: m.step, recipient: m.to_email, subject: m.subject, status: 'failed', detail: r.error, sentFrom: box.address });
-    if (dead) await suppress(env, m.account_id, [m.to_email], 'bounced', r.error);
+    if (dead) { await suppress(env, m.account_id, [m.to_email], 'bounced', r.error); await stopIfDead(env, m.campaign_id, m.account_id); }
     if (unwanted || dead) await wentBad(env, box.id);
   }
   return n;
@@ -309,7 +322,7 @@ export async function runClientSending(env: Env, budgetMs = 45_000): Promise<{ w
   const until = Date.now() + budgetMs;
   const sent = await sendSome(env, until);
   const rows = (await env.DB.prepare(
-    `SELECT id, account_id FROM crm_client_campaigns WHERE send_on = 1 AND status = 'on' AND send_lease < ? ORDER BY send_lease, updated_at LIMIT 60`,
+    `SELECT id, account_id FROM crm_client_campaigns WHERE send_on = 1 AND held = 0 AND status = 'on' AND send_lease < ? ORDER BY send_lease, updated_at LIMIT 60`,
   ).bind(nowIso()).all<{ id: string; account_id: string }>()).results ?? [];
   /* Chosen by chance: with more than four at work, the same four must not be first every minute. */
   const some = rows.map(r => [Math.random(), r] as const).sort((a, b) => a[0] - b[0]).slice(0, AT_ONCE).map(x => x[1]);
@@ -351,6 +364,7 @@ export async function takeReply(env: Env, a: Arrived): Promise<void> {
       await env.DB.batch([env.DB.prepare("UPDATE crm_client_mails SET bounced = 1, error = 'It came back: that address does not take mail.' WHERE id = ?").bind(m.id), stopPerson(env, m.account_id, m.prospect_id, 'The email before came back')]);
       await suppress(env, m.account_id, [email], 'bounced');
       await wentBad(env, a.box.id);
+      await stopIfDead(env, m.campaign_id, m.account_id);
     }
     return;
   }

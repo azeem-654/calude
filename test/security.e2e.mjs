@@ -253,6 +253,16 @@ for (const act of ['list', 'open', 'draft', 'send', 'hold', 'sort', 'done', 'fil
 }
 const crStill = await api('client-replies.php', { action: 'rules', token: A.token, accountId: A.acct, projectId: pj.data.id });
 check("A's own answers are untouched", crStill.ok && !crStill.data.facts.length && crStill.data.rules.say === '' && crStill.data.rules.auto === false, JSON.stringify(crStill.data).slice(0, 160));
+/* Automatic management (routes/clientManage.ts): what A's campaigns bring, their limit, and pausing them all. */
+for (const act of ['get', 'set', 'hold']) {
+  const more = { projectId: pj.data.id, auto: true, dayCap: 7, on: true };
+  const viaA = await api('client-manage.php', { action: act, token: B.token, accountId: A.acct, ...more });
+  const viaB = await api('client-manage.php', { action: act, token: B.token, accountId: B.acct, ...more });
+  const nobody = await api('client-manage.php', { action: act, accountId: A.acct, ...more });
+  check(`B cannot ${act} how A's campaigns are managed`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.manage && nobody.status === 401, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+const cmStill = await api('client-manage.php', { action: 'get', token: A.token, accountId: A.acct, projectId: pj.data.id });
+check("A's own management is untouched", cmStill.ok && !cmStill.data.manage.auto && cmStill.data.manage.dayCap === 0 && !cmStill.data.manage.log.length, JSON.stringify(cmStill.data).slice(0, 160));
 for (const act of ['get', 'choose', 'server', 'domain', 'check', 'remove', 'boxes', 'switch']) {
   const r = await api('send-network.php', { action: act, token: B.token, id: 'sd-any', domain: 'x.com', names: 'x', server: { host: 'smtp.example.com' } });
   check(`B cannot ${act} the sending network`, r.status === 403 && !r.ok && !r.data?.network && !r.data?.zones, JSON.stringify(r.data).slice(0, 120));

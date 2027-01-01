@@ -102,7 +102,7 @@ export async function finderWorld(o) {
   await new Promise(r => mta.listen(1025, r));
   /** The last Wednesday that is no holiday, at noon in London. */
   const noon = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() !== 3 || /-(12-25|01-01)$/.test(d.toISOString().slice(0, 10))); return d; })();
-  const vars = [`APP_ORIGIN:${B}`, `GEMINI_BASE:${M}`, `SITE_TEST_ORIGIN:${M}`, `DOH_BASE:${M}/dns-query`, `HOSTED_CF_BASE:${M}/cf`, `SEND_NOW:${noon.toISOString()}`, `AI_API_KEY:AIzaSEND${'x'.repeat(31)}`];
+  const vars = [`APP_ORIGIN:${B}`, `GEMINI_BASE:${M}`, `SITE_TEST_ORIGIN:${M}`, `DOH_BASE:${M}/dns-query`, `HOSTED_CF_BASE:${M}/cf`, `SEND_NOW:${noon.toISOString()}`, `AI_API_KEY:AIzaSEND${'x'.repeat(31)}`, ...(o.vars ?? [])];
   
   fs.rmSync(persist, { recursive: true, force: true });
   if (process.env.PC_CLEAN_DB) fs.cpSync(process.env.PC_CLEAN_DB, persist, { recursive: true });

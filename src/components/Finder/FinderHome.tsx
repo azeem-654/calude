@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, CircleAlert, Loader, MessageSquareText, PenLine } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Loader, MessageSquareText, Pause, PenLine, TrendingUp } from 'lucide-react';
 import { readPulse, watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { fetchWorkflows, type ProjectWorkflow, type WatchStats } from '../../services/autopilot';
 import { workspaceProgress, type ProspectProgress, type WorkspaceProgress } from '../../services/finders';
@@ -25,13 +25,14 @@ import { featureReady } from '../../services/features';
 import { setupSteps } from '../../services/setup';
 import { openSetups, type OpenSetup } from '../../services/clientSetup';
 import { useCampaigns, type CampaignView } from '../../services/clientCampaign';
+import { useManage } from '../../services/clientManage';
 import { useTalks } from '../../services/clientReplies';
 import { SORT_WORD } from '../../../worker/src/lib/clientRepliesPlan';
 import type { Project } from '../../services/projects';
 import FinderSetup from './FinderSetup';
 import StartBox from './StartBox';
 import { StatePill } from './parts';
-import { ago, businesses } from './words';
+import { ago, businesses, many } from './words';
 import './finder.css';
 
 export default function FinderHome() {
@@ -113,7 +114,7 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   const board = `/autopilot?project=${encodeURIComponent(project.id)}`;
   const mine = useCampaigns(project.id), inbox = useTalks(project.id);
   const asks = mine.rows.filter(c => c.counts.waiting > 0);
-  const toRead = mine.rows.filter(c => c.mails.read > 0);
+  const toRead = mine.rows.filter(c => c.mails.read > 0), paused = mine.rows.filter(c => c.pausedWhy), { manage } = useManage(project.id), ideas = manage?.suggestions.length ?? 0;
   /* Set up here, a business has nothing to learn first: what is true is whether anything of its own is running. */
   const plain = project.status === 'learning' && Array.isArray(project.brief?.plannerChannels) && !project.brief.plannerChannels.length;
   const [word, tone] = plain ? (data?.flows.some(f => f.status === 'active') || mine.rows.some(c => c.state === 'working') ? STATE.running : ['Set up', 'good']) : STATE[project.status] ?? STATE.off;
@@ -159,7 +160,7 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
               ) : (
                 <>
                   <table className="fd-table">
-                    <thead><tr><th scope="col">Campaign</th><th scope="col">People</th><th scope="col">Emailed</th><th scope="col">Replied</th><th scope="col">Booked</th></tr></thead>
+                    <thead><tr><th scope="col">Campaign</th><th scope="col">People</th><th scope="col">Emailed</th><th scope="col">Replied</th><th scope="col">Interested</th></tr></thead>
                     <tbody>{mine.rows.slice(0, 8).map(c => <FoundRow key={c.id} c={c} />)}{data.flows.map(f => <CampaignRow key={f.id} flow={f} p={p} to={board} />)}</tbody>
                   </table>
                   {!!p?.more && <p className="fd-note-line">Counted from the newest {n(p.prospects.length)} people. {n(p.more)} more are on the Prospects tab.</p>}
@@ -186,12 +187,14 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
           )}
           <section className="fd-card" aria-labelledby="fd-wait">
             <h2 id="fd-wait">Waiting for your yes</h2>
-            {cards.length === 0 && drafts.length === 0 && asks.length === 0 && toRead.length === 0 && answers.length === 0
+            {cards.length === 0 && drafts.length === 0 && asks.length === 0 && toRead.length === 0 && answers.length === 0 && paused.length === 0 && !ideas
               ? !p ? <p className="fd-none">{data ? 'Replies waiting for you could not be read.' : 'Reading…'}</p>
               : <p className="fd-none"><Check size={15} aria-hidden /> Nothing is waiting for you.</p>
               : (
                 <ul className="fd-list">
                   {answers.slice(0, 5).map(t => <li key={`t-${t.id}`}><Link to={`/replies?who=${encodeURIComponent(t.id)}`}><MessageSquareText size={15} aria-hidden /><span><b>Answer {t.name}</b><small>{t.sort === 'hot' ? 'Interested' : t.said}{t.drafted ? ', an answer is drafted' : ''}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
+                  {paused.slice(0, 5).map(c => <li key={`p-${c.id}`}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=sending`}><Pause size={15} aria-hidden /><span><b>We paused {c.name}</b><small>{c.pausedWhy}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
+                  {ideas > 0 && <li><Link to="/campaigns"><TrendingUp size={15} aria-hidden /><span><b>{many(ideas, 'suggestion', 'suggestions')} for your campaigns</b><small>{manage!.suggestions[0].campaign}: {manage!.suggestions[0].button.replace(/^./, x => x.toLowerCase())}</small></span><ArrowRight size={14} aria-hidden /></Link></li>}
                   {toRead.slice(0, 5).map(c => <li key={`m-${c.id}`}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=sending`}><PenLine size={15} aria-hidden /><span><b>{c.name}</b><small>{n(c.mails.read)} {c.mails.read === 1 ? 'email' : 'emails'} to read</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {asks.slice(0, 5).map(c => <li key={c.id}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=people`}><Check size={15} aria-hidden /><span><b>{c.name}</b><small>{c.kind === 'import' ? `${n(c.counts.waiting)} people to check` : `${businesses(c.counts.waiting)} to check`}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {drafts.slice(0, 5).map(d => <li key={d.id}><Link to={board}><MessageSquareText size={15} aria-hidden /><span><b>Answer {d.name}</b><small>A reply is drafted for you to check</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
@@ -206,12 +209,12 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   );
 }
 
-/** One of the client finder's own. Sending is not part of it yet, so its noughts are real. */
+/** One of the client finder's own. */
 function FoundRow({ c }: { c: CampaignView }) {
   return (
     <tr>
       <th scope="row"><Link to={`/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</Link><StatePill c={c} /></th>
-      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">{n(c.mails.wrote)}</td><td data-label="Replied">{n(c.mails.replied)}</td><td data-label="Booked">0</td>
+      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">{n(c.mails.wrote)}</td><td data-label="Replied">{n(c.mails.replied)}</td><td data-label="Interested">{n(c.mails.hot)}</td>
     </tr>
   );
 }
@@ -225,7 +228,7 @@ function CampaignRow({ flow, p, to }: { flow: ProjectWorkflow; p: WorkspaceProgr
       <td data-label="People">{count(() => true)}</td>
       <td data-label="Emailed">{count(x => x.emails > 0)}</td>
       <td data-label="Replied">{count(x => x.replies > 0)}</td>
-      <td data-label="Booked">{count(x => !!x.steps.booked)}</td>
+      <td data-label="Interested" title="AI Autopilot does not sort its answers">–</td>
     </tr>
   );
 }

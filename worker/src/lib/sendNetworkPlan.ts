@@ -234,8 +234,8 @@ export function spfPart(raw: string): string {
 
 /* ── What the browser is given ── */
 
-export interface MailCounts { read: number; ready: number; later: number; sent: number; /** With a first email, gone or waiting. */ people: number; /** Whose first email has gone. */ wrote: number; /** Whose first email is written and has not gone. */ first: number; /** Left out: their first email is never to go. */ out: number; failed: number; bounced: number; stopped: number; replied: number; today: number }
-export const NO_MAILS: MailCounts = { read: 0, ready: 0, later: 0, sent: 0, people: 0, wrote: 0, first: 0, out: 0, failed: 0, bounced: 0, stopped: 0, replied: 0, today: 0 };
+export interface MailCounts { read: number; ready: number; later: number; sent: number; /** With a first email, gone or waiting. */ people: number; /** Whose first email has gone. */ wrote: number; /** Whose first email is written and has not gone. */ first: number; /** Left out: their first email is never to go. */ out: number; failed: number; bounced: number; stopped: number; replied: number; /** Of those, interested. */ hot: number; today: number }
+export const NO_MAILS: MailCounts = { read: 0, ready: 0, later: 0, sent: 0, people: 0, wrote: 0, first: 0, out: 0, failed: 0, bounced: 0, stopped: 0, replied: 0, hot: 0, today: 0 };
 /** Approved people with no first email yet, as far as the campaign's limit lets it write. Those left out are not waited for. */
 export const unwritten = (s: Pick<Sending, 'most'>, m: MailCounts, approved: number) => Math.max(0, Math.min((s.most || Infinity) - m.people, approved - m.people - m.out));
 /** Whether anything can go out at all: open, warming (from about when), or none yet. */

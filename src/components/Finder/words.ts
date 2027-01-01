@@ -36,12 +36,14 @@ export const sortTone = (s: Sort): 'good' | 'warn' | 'idle' => (s === 'hot' ? 'g
 
 /** What a campaign is doing now, for its badge. */
 export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
+  /* Ours to say before anything else: it stays like this until they do something. */
+  if (c.pausedWhy && c.state !== 'stopped') return ['We paused it', 'warn'];
   switch (c.state) {
     case 'working': return [c.job === 'mail' ? 'Checking addresses' : c.job === 'draft' ? 'Being prepared' : c.job === 'recheck' ? 'Checking again' : c.job === 'write' ? 'Writing an example' : 'Finding people', 'good'];
     case 'failed': return ['Needs a look', 'warn'];
     case 'stopped': return ['Stopped', 'idle'];
     case 'review': return [`${c.counts.waiting.toLocaleString()} waiting for your yes`, 'warn'];
-    case 'approved': return c.sendOn ? c.mails.read ? [`${many(c.mails.read, 'email', 'emails')} to read`, 'warn'] : ['Sending', 'good'] : [c.mails.sent ? 'Sending is paused' : 'Ready to send', 'good'];
+    case 'approved': return c.sendOn ? c.mails.read ? [`${many(c.mails.read, 'email', 'emails')} to read`, 'warn'] : ['Sending', 'good'] : [c.mails.sent || c.held ? 'Sending is paused' : 'Ready to send', 'good'];
     case 'needs': return [c.needs === 'places' ? 'Say where to look' : 'Say who to look for', 'warn'];
     default: return ['Nobody found', 'idle'];
   }

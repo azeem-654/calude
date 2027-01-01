@@ -187,7 +187,7 @@ export interface CampaignRow {
   id: string; account_id: string; project_id: string; user_email: string; name: string; kind: 'find' | 'import'; status: 'on' | 'stopped';
   brief: string; work: string; log: string; want: number; job: Job; run: number; tries: number; failed: string;
   lease_until: string; seen_at: string; told_at: string; created_at: string; updated_at: string;
-  sending: string; send_on: number; send_why: string;
+  sending: string; send_on: number; send_why: string; /** Automatic management (lib/clientManage.ts). */ share: number; weight: number; held: number; paused_why: string; judged_from: string;
 }
 export interface Counts { checking: number; waiting: number; approved: number; no: number }
 export const NO_COUNTS: Counts = { checking: 0, waiting: 0, approved: 0, no: 0 };
@@ -272,7 +272,8 @@ export function campaignView(r: CampaignRow, counts: Counts, mails: MailCounts =
     ...v, state: stateOf(v), brief,
     found: w.count ?? null, lost: w.lost ?? '', tally: { ...NO_TALLY, ...w.tally }, tired: !!w.tired, dry: !!w.look?.dry && !w.look.pool.length, reworded: w.reworded ?? [], away: w.away ?? [],
     emailFailed: w.emailFailed ?? '',
-    sending: cleanSending(parse(r.sending, {})), sendOn: !!r.send_on, sendWhy: r.send_why, mails,
+    sending: cleanSending(parse(r.sending, {})), sendOn: !!r.send_on && !r.held, sendWhy: r.send_why, mails,
+    /** Paused together with the others. */ held: !!r.send_on && !!r.held, /** Why we paused it; '' when we did not. */ pausedWhy: r.send_on ? '' : r.paused_why, /** Emails a day automatic management gives it; -1 when only its own limit counts. */ share: r.share,
     email: w.email ? { ...w.email, old: w.email.key !== emailKey(brief) } : null,
   };
 }

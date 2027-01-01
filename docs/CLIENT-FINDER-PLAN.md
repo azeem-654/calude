@@ -454,7 +454,16 @@ moves only on the owner's word.
    - Not built: phone calls and LinkedIn in the same conversation (phone calls are
      still in AI Autopilot, LinkedIn is step 8), and a real meeting made from the
      Inbox. It offers the booking page or link.
-6. **Automatic management.** Moves budget to what works, pauses what does not.
+6. **Automatic management.** Built 1 January 2027, on testing (`/campaigns`,
+   `docs/claude/app-ui.md`, *Automatic management*). Off until the customer switches it
+   on. It shares the day's emails among the campaigns by what they bring, pauses one
+   after 200 people when nobody was interested, and uses the better of the two ways to
+   open an email more often.
+   - Unlike Explee, it never approves, never raises a limit and never starts anything:
+     those are suggestions with a button. There is one limit a day for all campaigns
+     together, and one press pauses them all.
+   - Not built: a limit in money (pay as you go has its daily budget already), and
+     comparing more than the two ways to open.
 7. **Billing and launch.** Credit on live, public home page and pricing, lawyer's
    answers in, one real campaign for one of the owner's businesses from start to
    finish. Then promote.
@@ -504,6 +513,8 @@ no send without approval, no send past a cap, suppression, and both screen width
   about reaching an inbox.
 - The Inbox of step 5 with a real person's answer, and how well the AI sorts and
   drafts: the tests use made-up people and a stand-in for the AI.
+- Automatic management of step 6 on real results: the 200 people, the 10% of dead
+  addresses and the five days are our own judgement, tested with made-up results.
 - "11× higher reply rate" on LinkedIn is Explee's own claim, with no source.
 - Its inbox with real replies: the account had none yet.
 - Its prompts and exact models are not published; its suppliers are.

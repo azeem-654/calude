@@ -614,3 +614,23 @@ html[data-theme="dark"] .fd-pill:not([data-tone]), html[data-theme="dark"] .fd-p
   .fd-answer .fd-lead-b .fd-btn { flex: 1 1 40%; min-height: 46px; } .fd-answer .fd-btn-main { flex-basis: 100%; } .fd-save-bar .fd-btn { width: 100%; }
   .fd-save-bar[data-on] { bottom: 84px; }
 }
+
+/* ── Automatic management (FinderManage.tsx), and the campaigns table's figures ── */
+.fd-manage h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; } .fd-manage h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.fd-manage-cap { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; } .fd-manage-cap .fd-field { flex: 0 1 340px; } .fd-manage-cap .fd-btn, .fd-manage-cap .fd-text { min-height: 44px; }
+.fd-asks, .fd-did { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.fd-asks li, .fd-did li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 11px 0; font-size: 14px; line-height: 1.45; } .fd-did li { align-items: baseline; }
+.fd-asks li + li, .fd-did li + li { border-top: 1px solid var(--fd-line); }
+.fd-asks span, .fd-did span { min-width: 0; overflow-wrap: anywhere; } .fd-asks a { color: inherit; font-weight: 600; } .fd-asks small { display: block; margin-top: 2px; } .fd :is(.fd-asks, .fd-did) small { font-size: 13px; color: var(--fd-soft); } .fd-did small { flex: none; }
+.fd-asks .fd-btn { flex: none; }
+.fd .fd-plain { display: grid; gap: 7px; margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 1.5; }
+.fd-camps tbody th small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--fd-soft); }
+.fd .fd-camps td, .fd .fd-camps td:last-child { width: 92px; } .fd-camps thead th { vertical-align: bottom; padding-left: 10px; line-height: 1.35; } .fd-camps td[data-none] { color: var(--fd-soft); font-weight: 400; }
+@media (max-width: 640px) {
+  .fd .fd-camps td, .fd .fd-camps td:last-child { width: auto; } .fd-camps tbody tr { row-gap: 10px; } .fd-camps td[data-none] { font-size: 14px; }
+  .fd-asks li { flex-direction: column; align-items: stretch; } .fd-asks .fd-btn { min-height: 46px; }
+  .fd-did li { flex-direction: column; gap: 2px; }
+  .fd-manage-cap > * { flex: 1 1 100% !important; }
+}
+.fd-head .fd-actions { margin: 0; gap: 10px; } .fd-camps thead th:first-child { padding-left: 0; }
+@media (max-width: 640px) { .fd-head .fd-actions { width: 100%; } .fd-head .fd-actions .fd-btn { flex: 1 1 100%; } }

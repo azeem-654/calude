@@ -65,10 +65,11 @@ export default function CampaignSending({ c, road, act, busy, error, setError, s
     <div className="fd-stack">
       <section className="fd-card fd-stack" aria-label="Sending">
         <div className="fd-people-top">
-          <div><h2 className="fd-send-h">{on ? 'Sending is on' : c.sendOn ? 'The campaign is stopped' : c.mails.sent ? 'Sending is paused' : 'Ready when you are'}</h2>
+          <div><h2 className="fd-send-h">{on ? 'Sending is on' : c.sendOn ? 'The campaign is stopped' : c.pausedWhy ? 'We paused sending' : c.held ? 'Paused with your other campaigns' : c.mails.sent ? 'Sending is paused' : 'Ready when you are'}</h2>
             <p className="fd-help">{on ? summary(c) : !approved ? 'Approve people first, under People. They are the only ones who are written to.' : `${businesses(approved)} approved${c.mails.wrote ? `, ${c.mails.wrote.toLocaleString()} written to` : ''}. Nothing goes out until you start.`}</p></div>
           {c.sendOn && <button type="button" className="fd-btn" disabled={busy === 'pause'} onClick={() => void act('pause', () => pauseSending(id))}><Pause size={15} aria-hidden /> Pause sending</button>}
         </div>
+        {c.pausedWhy && <p className="fd-send-note" role="status"><CircleAlert size={16} aria-hidden /> {c.pausedWhy} It stays paused until you start it again.</p>}
         {(on || approved > 0) && road.state !== 'open' && <p className="fd-send-note" role="status"><CircleAlert size={16} aria-hidden /> {roadWords(road)}</p>}
         {on && c.sendWhy && <p className="fd-send-note" role="alert"><CircleAlert size={16} aria-hidden /> {c.sendWhy}</p>}
 
@@ -87,7 +88,7 @@ export default function CampaignSending({ c, road, act, busy, error, setError, s
 
 const summary = (c: TabProps['c']) => {
   const m = c.mails;
-  return [m.sent ? `${many(m.sent, 'email', 'emails')} sent, ${m.today.toLocaleString()} of them today` : 'None has gone yet', m.replied ? `${many(m.replied, 'answer', 'answers')}` : '', m.read ? `${m.read.toLocaleString()} for you to read` : ''].filter(Boolean).join('. ') + '.';
+  return [m.sent ? `${many(m.sent, 'email', 'emails')} sent, ${m.today.toLocaleString()} of them today` : 'None has gone yet', m.replied ? `${many(m.replied, 'answer', 'answers')}` : '', m.read ? `${m.read.toLocaleString()} for you to read` : '', c.share >= 0 && c.share < c.sending.perDay ? `Automatic management gives it ${c.share.toLocaleString()} of its ${c.sending.perDay.toLocaleString()} a day` : ''].filter(Boolean).join('. ') + '.';
 };
 const roadWords = (road: TabProps['road']) => road.state === 'warming'
   ? `Our sending mailboxes are new and being warmed up. The first emails can go from about ${new Date(road.from).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}. Until then they are written, and wait.`

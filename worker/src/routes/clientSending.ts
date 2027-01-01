@@ -17,6 +17,7 @@ import { body, fail, json } from '../lib/http';
 import { nowIso, userFromToken, workspaceAccess, type Env } from '../lib/db';
 import { addLine, countOne, line, loadCampaign, sellerOf } from '../lib/clientCampaign';
 import { campaignView, cleanBrief, type CampaignRow } from '../lib/clientCampaignPlan';
+import { lookAgain } from '../lib/clientManage';
 import { mailCounts, writeSome, type Mail } from '../lib/clientSending';
 import { parse } from '../lib/clientSetupPlan';
 import { boxes, roadOf } from '../lib/sendNetwork';
@@ -83,17 +84,19 @@ export async function handleClientSending(req: Request, env: Env, ctx: Execution
       if (row.status === 'stopped') return fail('This campaign is stopped. Start it again first.');
       if (!(await countOne(env, accountId, id)).approved) return fail('Nobody is approved yet. Approve people first, under People.', 200, { code: 'nobody' });
     }
-    const batch = [env.DB.prepare("UPDATE crm_client_campaigns SET sending = ?, send_on = ?, send_why = '', send_lease = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(JSON.stringify(next), on ? 1 : 0, now, id, accountId)];
+    const batch = [env.DB.prepare("UPDATE crm_client_campaigns SET sending = ?, send_on = ?, send_why = '', send_lease = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(JSON.stringify(next), on ? 1 : 0, now, id, accountId), lookAgain(env, accountId, row.project_id)];
+    /* Paused by us: what it did until now is not held against it a second time. */
+    if (act === 'start') batch.push(env.DB.prepare("UPDATE crm_client_campaigns SET judged_from = CASE WHEN paused_why <> '' THEN ? ELSE judged_from END, paused_why = '', held = 0 WHERE id = ? AND account_id = ?").bind(now, id, accountId));
     /* "Let me read them" and "send without me" also decide about the ones already written. */
     if (next.read !== old.read) batch.push(env.DB.prepare(`UPDATE crm_client_mails SET status = ?, updated_at = ? WHERE account_id = ? AND campaign_id = ? AND status = ?`).bind(next.read ? 'read' : 'ready', now, accountId, id, next.read ? 'ready' : 'read'));
     /* Fewer follow-ups than before: the ones not written yet and no longer wanted go. */
     if (next.follow.length < old.follow.length) batch.push(env.DB.prepare("DELETE FROM crm_client_mails WHERE account_id = ? AND campaign_id = ? AND step > ? AND status IN ('later', 'read', 'ready')").bind(accountId, id, next.follow.length));
-    if (act === 'start' && !row.send_on) batch.push(addLine(env, row, line('you', 'Started sending.')));
+    if (act === 'start' && (!row.send_on || row.held)) batch.push(addLine(env, row, line('you', 'Started sending.')));
     await env.DB.batch(batch);
     return one();
   }
   if (act === 'pause') {
-    await env.DB.batch([env.DB.prepare("UPDATE crm_client_campaigns SET send_on = 0, send_why = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(now, id, accountId), ...(row.send_on ? [addLine(env, row, line('you', 'Paused sending.'))] : [])]);
+    await env.DB.batch([env.DB.prepare("UPDATE crm_client_campaigns SET send_on = 0, held = 0, send_why = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(now, id, accountId), lookAgain(env, accountId, row.project_id), ...(row.send_on ? [addLine(env, row, line('you', 'Paused sending.'))] : [])]);
     return one();
   }
   if (act === 'write') {

@@ -217,6 +217,26 @@ the browser may import it). `/conversations` is now "My own mailboxes".
 - `npm run test:replyplan` (the rules) and `npm run test:replies` (server and screens).
   `test/lib/finderWorld.mjs` holds the stand-ins it shares with `test:sending`.
 
+### Automatic management (`FinderManage.tsx`, on `/campaigns`, 2027-01-01)
+
+Server: `lib/clientManage.ts`, `/api/client-manage.php`, migration 0135. Rules:
+`lib/clientManagePlan.ts` (pure, the browser may import it).
+
+- One `crm_client_manage` row a business workspace, `auto` off until the customer
+  presses. Every hour it writes `share` (emails today) and `weight` (whose turn first)
+  on each campaign. **The claim in `sendSome` keeps the limits**, so a wrong share can
+  send less and never more: own limit, share, and `day_cap` for all campaigns together.
+- **It never approves a person, raises a limit or starts anything.** What needs one of
+  those is a suggestion, and its button is an ordinary press on that campaign's route.
+- Every result is pulled towards the average (150 people), and only people written to
+  five days ago count, so one lucky answer moves little.
+- It pauses after 200 people with no useful answer. **Dead addresses pause a campaign
+  with the switch off too** (`stopIfDead`): the mailboxes are shared by all customers.
+  Starting it again sets `judged_from`, so the same people are not counted twice.
+- "Pause all sending" sets `held`, and the other press starts only those again. In the
+  browser `sendOn` is false while it is held.
+- `npm run test:manageplan` (the rules) and `npm run test:manage` (server and screens).
+
 ## The top bar
 
 `Layout/TopNav.tsx`: the shield (`LogoMark`, no name beside it — a

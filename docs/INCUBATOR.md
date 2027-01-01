@@ -54,7 +54,8 @@ and asked for every other feature to be hidden "for now". While it is on:
   and wait for the customer's yes, then write to the approved (`/sent`) through the
   owner's own mailboxes (`/sending-network`). Nothing can go out before the owner
   connects an outgoing mail server there. What people answer, with a draft for
-  each, is the Inbox (`/replies`). Without the switch the
+  each, is the Inbox (`/replies`). Automatic management of them is off until the
+  customer switches it on. Without the switch the
   addresses lead to AI Autopilot, which search still finds while it is on;
 - the wizard offers only what finds and answers customers
   (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);
