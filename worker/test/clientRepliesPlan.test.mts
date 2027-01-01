@@ -1,6 +1,6 @@
 /** The rules of answering (worker/src/lib/clientRepliesPlan.ts). `npm run test:replyplan`. */
 import {
-  MOST_ALONE, badFile, cleanFacts, cleanRules, dressAnswer, foundIn, gapIn, holdsBack, rulesRefused, sortOf, unbacked, wantsAnswer, webLink, workingDaysOn,
+  MOST_ALONE, badFile, cleanFacts, cleanRules, dressAnswer, foundIn, ownWords, gapIn, holdsBack, rulesRefused, sortOf, unbacked, wantsAnswer, webLink, workingDaysOn,
 } from '../src/lib/clientRepliesPlan';
 
 let pass = 0, fail = 0;
@@ -28,6 +28,9 @@ same('a fact keeps its page while its words are the same, and no page can be mad
 ok('20 at most', cleanFacts(Array.from({ length: 40 }, (_, i) => ({ text: `Fact number ${i}` }))).length === 20);
 const PAGE = 'Our prices. A yearly service costs £240 per machine — parts included.\nWe cover Leeds and Bradford.';
 ok('words that are on the page are found, whatever the dash or quote', foundIn('"A yearly service costs £240 per machine - parts included"', PAGE) && foundIn('we cover  leeds and bradford.', PAGE));
+ok('words copied across a line or a bracket are found, another number or half a word is not', foundIn('Quotations include drawings and anchor bolts', 'Quotations include:\nDrawings (and anchor-bolts)') && !foundIn('A service is £24 per machine', 'A service is £240 per machine') && !foundIn('over Leeds and Bradford', PAGE));
+const own = ownWords(['Menu\nPrices\nWelcome to us', 'Menu\nPrices\n \nA service is £240', 'Menu\n Prices\nWe cover Leeds']);
+ok('a menu on every page is read once', own[0] === 'Menu\nPrices\nWelcome to us' && own[1] === 'A service is £240' && own[2] === 'We cover Leeds');
 ok('words that are not are not, nor two letters', !foundIn('A yearly service costs £200 per machine', PAGE) && !foundIn('our', PAGE));
 
 /* What may be said. */

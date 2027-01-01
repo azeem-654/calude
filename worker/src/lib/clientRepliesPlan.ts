@@ -75,9 +75,16 @@ export function cleanFacts(raw: unknown, was: Fact[] = []): Fact[] {
 
 /* ── What may be said ── */
 
-const flat = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+/* Words, numbers and money signs only: a model copies the words and changes a dash, a quote mark or the space beside a tag. */
+const flat = (s: string) => ` ${s.toLowerCase().normalize('NFKC').replace(/['’‘]/g, '').replace(/[^\p{L}\p{N}\p{Sc}%]+/gu, ' ').trim()} `;
 /** Whether the page really says it. A model asked for a quote will also make one up. */
-export const foundIn = (quote: string, page: string) => { const q = flat(quote).replace(/^["'.…\s]+|["'.…\s]+$/g, ''); return q.length >= 8 && flat(page).includes(q); };
+export const foundIn = (quote: string, page: string) => { const q = flat(quote); return q.length >= 10 && flat(page).includes(q); };
+/** Pages without what stands on all of them: a menu and a footer, read seven times, leave no room for what each page says. The first keeps its own. */
+export function ownWords(texts: string[]): string[] {
+  const lines = texts.map(t => t.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)), on = new Map<string, number>();
+  for (const p of lines) for (const l of new Set(p)) on.set(l, (on.get(l) ?? 0) + 1);
+  return lines.map((p, i) => p.filter(l => !i || (on.get(l) ?? 0) < 3).join('\n'));
+}
 
 const CLAIMS = [
   /(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi, /[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[a-z]{2,}/gi,

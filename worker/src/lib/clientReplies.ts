@@ -29,7 +29,7 @@ import { MATERIAL, Said, ask, clip, pageWithin, signer, type Asker } from './cli
 import { sellerOf, type Seller } from './clientCampaign';
 import { cleanBrief, type CampaignRow } from './clientCampaignPlan';
 import {
-  MOST_FACTS, QUIET_DAYS, cleanFacts, cleanRules, dressAnswer, foundIn, gapIn, holdsBack, sortOf, unbacked, wantsAnswer, workingDaysOn,
+  MOST_FACTS, QUIET_DAYS, cleanFacts, cleanRules, dressAnswer, foundIn, gapIn, holdsBack, ownWords, sortOf, unbacked, wantsAnswer, workingDaysOn,
   type Fact, type Line, type Rules, type Sort, type TalkOpen, type TalkView,
 } from './clientRepliesPlan';
 import { pagesToRead, parse } from './clientSetupPlan';
@@ -91,14 +91,15 @@ export async function readFacts(env: Env, accountId: string, projectId: string, 
   if (!home?.ok) throw new Said('Your website could not be read just now. Try again in a minute, or type your facts yourself.');
   const more = pagesToRead(home.html, home.url, 6);
   const got = await Promise.all(more.map(u => pageWithin(u, 9_000)));
-  const pages = [{ url: home.url, text: readable(home.html).text.slice(0, 7_000) }, ...got.flatMap((p, i) => (p?.ok ? [{ url: more[i], text: readable(p.html).text.slice(0, 6_000) }] : []))].filter(p => p.text.length > 40);
+  const all = [{ url: home.url, html: home.html }, ...got.flatMap((p, i) => (p?.ok ? [{ url: more[i], html: p.html }] : []))], own = ownWords(all.map(p => readable(p.html).text));
+  const pages = all.map((p, i) => ({ url: p.url, text: own[i].slice(0, 10_000) })).filter(p => p.text.length > 40);
   if (!pages.length) throw new Said('There are almost no words on your website that we can read. Type your facts yourself.', true);
   const who: Asker = { id: `facts-${projectId}`, account_id: accountId, tries: 0, inside: 'reply' };
   const raw = await ask<{ facts?: unknown }>(env, who, [
     `List the facts on a company's website that help answer a buyer's questions by email. The company is ${clip(me.name, 120)}.`,
     MATERIAL,
-    ...pages.map((p, i) => `PAGE ${i}\n<<<\n${theirs(p.text, 7_000)}\n>>>`),
-    `Up to ${MOST_FACTS} facts, the most useful first: prices, what is included, how long it takes, areas covered, guarantees, certificates, opening hours, minimum orders, delivery, named clients and results. Leave out slogans and anything a buyer would not ask about.`,
+    ...pages.map((p, i) => `PAGE ${i}\n<<<\n${theirs(p.text, 10_000)}\n>>>`),
+    `Up to ${MOST_FACTS} facts, the most useful first: prices, how to get a price and what to send for one, what is included and what is not, how long it takes, each product or service, areas covered, guarantees, certificates, opening hours, address, minimum orders, delivery, named clients and results. Go through every page; a website with this much on it usually holds 10 or more. Leave out slogans and anything a buyer would not ask about.`,
     'Only what a page states. If the pages state no price, give none.',
     'Return JSON only: {"facts":[{"fact":"","page":0,"words":""}]}. fact: one plain sentence under 30 words. page: the number of the page it is on. words: 4 to 14 words copied from that page exactly as they stand there, which show it.',
   ].join('\n'), 0.1, 'extract');
