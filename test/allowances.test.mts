@@ -94,9 +94,12 @@ ok('the old prices still belong to the plans that charged them', soldAt('pro', 9
 ok('a $297 renewal of an old Agency subscription stays Agency; a new one is Scale', soldAt('agency', 29700) && soldAt('scale', 29700) && planByAmount(29700)?.id === 'scale');
 ok('Custom is never matched to an amount', !soldAt('custom', 0) && planByAmount(0) === null);
 const site = readFileSync(new URL('../src/components/Site/PricingParts.tsx', import.meta.url), 'utf8');
+const read = (f: string) => readFileSync(new URL(`../src/components/Site/${f}`, import.meta.url), 'utf8');
+const finder = read('FinderPricing.tsx') + read('FinderSite.tsx') + read('finderParts.tsx');
 const billing = readFileSync(new URL('../src/components/Billing/ClientBilling.tsx', import.meta.url), 'utf8');
 const tenancy = readFileSync(new URL('../src/services/tenancy.ts', import.meta.url), 'utf8');
-ok('the site draws its cards and comparison from the table and the server', /featureLines\(p\)/.test(site) && /comparison\(plans\)/.test(site) && /fetchPlans\(\)/.test(site) && !/\$\d{2,}/.test(site.replace(/\$\{/g, '')));
+ok('the site draws its cards and comparison from the table and the server', /featureLines\(p\)/.test(site) && /comparison\(plans\)/.test(site) && /usePlanTable\(\)/.test(read('PricingPage.tsx')) && /fetchPlans\(\)/.test(read('usePlanTable.ts')) && !/\$\d{2,}/.test(site.replace(/\$\{/g, '')));
+ok('so do the client finder\'s pages: no price typed in them', /usePlanTable\(\)/.test(finder) && !/\$\d/.test(finder.replace(/\$\{/g, '')), /.{30}\$\d.{20}/.exec(finder.replace(/\$\{/g, ''))?.[0]);
 ok('Plan & billing too, selling the three', /featureLines\(p\)/.test(billing) && /fetchPlans\(\)/.test(billing) && /SOLD_PLANS\(table\.plans\)/.test(billing));
 ok('the app\'s plan list is derived, not written out again', /SOLD_PLANS\(PLAN_DEFS\)/.test(tenancy) && !/price: [1-9]\d*/.test(tenancy));
 ok('what every plan includes is said once', INCLUDED.length >= 4 && !PLAN_DEFS.some(p => 'extras' in p));
