@@ -354,6 +354,15 @@ const robo = async () => {
   const offs = (await netw('switch', { id: box, off: true })).network.domains.flatMap(d => d.boxes).find(b => b.id === box);
   ok('a mailbox is switched off', offs.state === 'off' && offs.cap === 0);
 
+  /* Three approved people asked to be left alone before their email was written. They must not hold up the fourth. */
+  const id4 = await list(u, 'Left alone', ['a@alonea.example.com', 'b@aloneb.example.com', 'c@alonec.example.com', 'd@aloned.example.com']);
+  await sql("UPDATE crm_project_prospects SET decided_at = '2999' WHERE campaign_id = ? AND email LIKE 'd@%'", id4);
+  for (const e of ['a@alonea', 'b@aloneb', 'c@alonec']) await sql('INSERT INTO crm_unsubscribes (account_id, email, campaign_id, at) VALUES (?, ?, ?, ?)', u.A, `${e}.example.com`, '', ago(1));
+  await sending(u, 'start', { id: id4, sending: HOW }); const wr4 = await writeAll(u, id4), m4 = await mails(id4);
+  ok('people who asked to be left alone do not hold up the one behind them', m4.filter(m => m.status === 'stopped' && !m.body && /asked not/.test(m.error)).length === 3 && m4.find(m => m.to_email === 'd@aloned.example.com')?.status === 'read', m4.map(m => [m.to_email, m.status, m.error]));
+  ok('and they are counted as left out, not as waiting', wr4.campaign.mails.out === 3 && wr4.campaign.mails.people === 1 && wr4.campaign.mails.first === 1, wr4.campaign?.mails);
+  await camp(u, 'delete', { id: id4 });
+
   /* Money: out of emails for the month, nothing more is written, and it says why. */
   const id3 = await list(u, 'No money', ['a@nomoney.example.com']);
   const sub = (await sql('SELECT subscriber, period FROM crm_usage WHERE meter = ? AND account_id = ? LIMIT 1', 'ai_emails', u.A))[0];
@@ -443,6 +452,12 @@ const customer = async w => {
   await to('/campaigns'); await p.locator('tr', { hasText: 'Dentists at the fair' }).waitFor(); await fits('campaigns');
   await to(`/campaigns/${id}?tab=progress`); await p.getByText('Emails sent').waitFor(); await fits('progress');
   await to(`/campaigns/${id}?tab=sending`); await p.getByRole('button', { name: 'Pause sending' }).click(); await p.getByText('Sending is paused').first().waitFor();
+  /* Everybody has had a first email, and a follow-up is still to come: a pause must not be the end of it. */
+  const on = p.getByRole('button', { name: 'Carry on sending' });
+  ok(`${w}: after a pause the follow-ups can go on`, await on.isEnabled()); await on.click();
+  ok(`${w}: and the question is about them`, /Carry on with \d emails?\?/.test(await p.getByRole('dialog').innerText()), await p.getByRole('dialog').innerText()); await fits('carry on');
+  await p.getByRole('dialog').getByRole('button', { name: 'Carry on sending' }).click(); await p.getByText('Sending is on').waitFor();
+  await p.getByRole('button', { name: 'Pause sending' }).click(); await p.getByText('Sending is paused').first().waitFor();
   await to('/sending-network'); await p.getByText(/Only the owner/).waitFor();
   ok(`${w}: the sending network is not a customer's`, !(await p.locator('body').innerText()).includes('outreach-')); ok(`${w}: no errors`, !errs.length, errs);
   await ctx.close();

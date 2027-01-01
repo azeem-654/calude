@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Loader, Pause, Play, Send } from 'lucide-react';
 import { editMail, okMails, pauseSending, readMails, setSending, skipMail, startSending, writeNext, type Mails, type MailView, type Sending, type Show } from '../../services/clientSending';
 import type { Opened } from '../../services/clientCampaign';
-import { cleanSending, notReady } from '../../../worker/src/lib/sendNetworkPlan';
+import { cleanSending, notReady, unwritten } from '../../../worker/src/lib/sendNetworkPlan';
 import type { TabProps } from './FinderCampaign';
 import { Refusal } from './parts';
 import { businesses, many, when } from './words';
@@ -48,10 +48,12 @@ export default function CampaignSending({ c, road, act, busy, error, setError, s
     return () => { live = false; window.clearTimeout(t); };
   }, [on, id, take]);
 
-  const left = Math.max(0, (s.most ? Math.min(s.most, approved) : approved) - c.mails.wrote);
+  const left = unwritten(s, c.mails, approved) + c.mails.first;
+  /* Written already, or follow-ups still to come: they go on after a pause, also when nobody new is left. */
+  const open = c.mails.read + c.mails.ready + c.mails.later;
   const ask = () => setAsk({
-    title: `Start writing to ${businesses(left)}?`, yes: 'Start sending',
-    text: <><p>Each gets its own email, signed {s.from.trim() || 'with your name'}, with {gaps(s.follow)} if they do not answer. At most {s.perDay} a day, in their working hours.</p>
+    title: left ? `Start writing to ${businesses(left)}?` : `Carry on with ${many(open, 'email', 'emails')}?`, yes: c.mails.sent ? 'Carry on sending' : 'Start sending',
+    text: <><p>{left ? `Each gets its own email, signed ${s.from.trim() || 'with your name'}, with ${gaps(s.follow)} if they do not answer.` : 'Everybody approved has had a first email. These are the follow-ups, for those who do not answer.'} At most {s.perDay} a day, in their working hours.</p>
       <p>{s.read ? 'You read every email first. None goes until you say so.' : 'They go without you reading them first.'}</p>
       {road.state !== 'open' && <p>{roadWords(road)}</p>}</>,
     onYes: async () => { await act('start', () => startSending(id, s), back); },
@@ -73,8 +75,8 @@ export default function CampaignSending({ c, road, act, busy, error, setError, s
         <Settings open={!c.sendOn} on={c.sendOn} s={s} set={set} error={error} />
         {error?.field === 'campaign.offer' && <p className="fd-error" role="alert">{error.text}</p>}
         {!c.sendOn
-          ? <div className="fd-actions"><button type="button" className="fd-btn fd-btn-main fd-btn-big" disabled={!approved || !left || c.status !== 'on' || !!busy} onClick={start}><Play size={16} aria-hidden /> {c.mails.sent ? 'Carry on sending' : 'Start sending'}</button>
-            {c.status !== 'on' ? <span className="fd-help">This campaign is stopped. Start it again at the top first.</span> : approved > 0 && !left ? <span className="fd-help">Everybody approved has been written to.</span> : null}</div>
+          ? <div className="fd-actions"><button type="button" className="fd-btn fd-btn-main fd-btn-big" disabled={!approved || (!left && !open) || c.status !== 'on' || !!busy} onClick={start}><Play size={16} aria-hidden /> {c.mails.sent ? 'Carry on sending' : 'Start sending'}</button>
+            {c.status !== 'on' ? <span className="fd-help">This campaign is stopped. Start it again at the top first.</span> : approved > 0 && !left && !open ? <span className="fd-help">Everybody approved has been written to.</span> : null}</div>
           : dirty && <div className="fd-actions"><button type="button" className="fd-btn fd-btn-main" disabled={!!busy} onClick={() => void act('set', () => setSending(id, s), back)}>{busy === 'set' && <Loader size={15} className="spin" aria-hidden />} Save these settings</button>
             <button type="button" className="fd-text" onClick={() => { setError(null); setS({ ...c.sending }); }}>Put them back</button></div>}
       </section>
@@ -170,7 +172,7 @@ function MailList({ c, act, busy, error, setError, setAsk }: Pick<TabProps, 'c' 
       <Refusal error={error} field="" />
       {bad ? <div className="fd-none" role="alert"><CircleAlert size={15} aria-hidden /> The emails could not be read. <button type="button" className="fd-text" onClick={again}>Try again</button></div>
         : !list || (!list.mails.length && n > 0) ? <p className="fd-none"><Loader size={14} className="spin" aria-hidden /> Reading…</p>
-        : !list.mails.length ? <p className="fd-none">{show === 'read' && c.sendOn && !c.sendWhy && c.mails.people < (c.sending.most ? Math.min(c.sending.most, c.counts.approved) : c.counts.approved) ? <><Loader size={14} className="spin" aria-hidden /> Writing the next ones. Each takes up to half a minute.</> : NONE[show]}</p>
+        : !list.mails.length ? <p className="fd-none">{show === 'read' && c.sendOn && !c.sendWhy && unwritten(c.sending, c.mails, c.counts.approved) > 0 ? <><Loader size={14} className="spin" aria-hidden /> Writing the next ones. Each takes up to half a minute.</> : NONE[show]}</p>
         : <ul className="fd-mails">{list.mails.map(m => <MailItem key={m.id} m={m} show={show} busy={busy} error={error} act={act} id={c.id} after={again} />)}</ul>}
       {list && list.mails.length < list.total && <button type="button" className="fd-btn" onClick={() => { size.current += PAGE; again(); }}>Show more of {list.total.toLocaleString()}</button>}
     </section>
@@ -194,7 +196,7 @@ function MailItem({ m, show, busy, error, act, id, after }: { m: MailView; show:
         </form>
       ) : (
         <>
-          <p className="fd-mail-subject">{m.subject}</p>
+          {m.subject && <p className="fd-mail-subject">{m.subject}</p>}
           {m.body && <div className="fd-mail-body">{m.body}</div>}
           {m.known && can && <p className="fd-help">What it uses about them: {m.known}</p>}
           {m.error && <p className="fd-help">{m.error}</p>}

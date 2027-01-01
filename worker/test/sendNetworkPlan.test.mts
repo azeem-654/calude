@@ -5,7 +5,7 @@ import { buildMime } from '../src/lib/mime';
 import { parseDsn } from '../src/lib/bounces';
 import {
   FIRST, FULL, NO_MAILS, NO_SENDING, WARM_DAYS, ahead, asksToStop, authOf, boxState, cleanSending, dress, forNow, gapMinutes, isAutomatic, mergeSpf, nextOpen, notReady, opensAt, ourServerFailed, ownWords,
-  refusedAsUnwanted, shouldRest, spfPart, warmDue, warmFromAfterRest, warmLetter, zoneOf, type BoxFacts,
+  refusedAsUnwanted, shouldRest, spfPart, unwritten, warmDue, warmFromAfterRest, warmLetter, zoneOf, type BoxFacts,
 } from '../src/lib/sendNetworkPlan';
 
 let good = 0, bad = 0;
@@ -44,6 +44,7 @@ const S = cleanSending({ from: ' Azeem\nKhan ', address: '12 Mall Road, Lahore',
 ok('settings from outside are clipped to their shape', S.from === 'Azeem Khan' && S.perDay === 200 && S.most === 0 && S.follow.join() === '1,5,30' && S.hours[1] > S.hours[0] && S.lang === 'en' && S.read && S.zone === '' && !('evil' in S), S);
 ok('no follow-ups is a choice', cleanSending({ follow: [] }).follow.length === 0 && cleanSending({}).follow.length === 2);
 ok('nothing starts without an offer, a name and an address', notReady(NO_SENDING, '')?.field === 'campaign.offer' && notReady(NO_SENDING, 'x')?.field === 'sending.from' && notReady({ ...NO_SENDING, from: 'Azeem' }, 'x')?.field === 'sending.address' && notReady({ ...NO_SENDING, from: 'Azeem', address: 'Lahore' }, 'x')?.field === 'sending.address' && notReady(S, 'x') === null);
+ok('who still waits for a first email: not the written, not those left out, and never past the limit', unwritten({ most: 0 }, NO_MAILS, 3) === 3 && unwritten({ most: 0 }, { ...NO_MAILS, people: 2, out: 1 }, 3) === 0 && unwritten({ most: 5 }, { ...NO_MAILS, people: 4, out: 1 }, 100) === 1 && unwritten({ most: 2 }, { ...NO_MAILS, people: 4 }, 100) === 0);
 ok('written ahead: ten at least, a day at most, never more than were approved or allowed', ahead({ ...S, perDay: 3 }, NO_MAILS, 100) === 10 && ahead({ ...S, perDay: 200 }, NO_MAILS, 500) === 50 && ahead({ ...S, perDay: 20 }, { ...NO_MAILS, read: 5, people: 5 }, 8) === 3 && ahead({ ...S, most: 6 }, { ...NO_MAILS, people: 6 }, 100) === 0 && ahead({ ...S, perDay: 20 }, { ...NO_MAILS, read: 25, people: 25 }, 90) === 0);
 
 /* ── The letter ── */

@@ -59,7 +59,7 @@ export interface Mail {
 export async function mailCounts(env: Env, accountId: string, where: { project?: string; campaign?: string }): Promise<Map<string, MailCounts>> {
   const [col, id] = where.campaign ? ['campaign_id', where.campaign] : ['project_id', where.project ?? ''];
   const [mails, replies] = await Promise.all([
-    env.DB.prepare(`SELECT campaign_id AS id, SUM(status = 'read') AS read, SUM(status = 'ready') AS ready, SUM(status = 'later') AS later, SUM(status IN ('sent', 'unsure')) AS sent, SUM(step = 0 AND status <> 'stopped') AS people, SUM(step = 0 AND status IN ('sent', 'unsure')) AS wrote,
+    env.DB.prepare(`SELECT campaign_id AS id, SUM(status = 'read') AS read, SUM(status = 'ready') AS ready, SUM(status = 'later') AS later, SUM(status IN ('sent', 'unsure')) AS sent, SUM(step = 0 AND status <> 'stopped') AS people, SUM(step = 0 AND status IN ('sent', 'unsure')) AS wrote, SUM(step = 0 AND status IN ('read', 'ready')) AS first, SUM(step = 0 AND status = 'stopped') AS out,
       SUM(status = 'failed' AND bounced = 0) AS failed, SUM(bounced) AS bounced, SUM(status = 'stopped') AS stopped, SUM(status IN ('sent', 'unsure') AND substr(sent_at, 1, 10) = ?) AS today FROM crm_client_mails WHERE account_id = ? AND ${col} = ? GROUP BY campaign_id`)
       .bind(nowIso().slice(0, 10), accountId, id).all<MailCounts & { id: string }>(),
     env.DB.prepare(`SELECT campaign_id AS id, COUNT(DISTINCT prospect_id) AS n FROM crm_client_replies WHERE account_id = ? AND ${col} = ? AND kind <> 'auto' GROUP BY campaign_id`).bind(accountId, id).all<{ id: string; n: number }>(),
@@ -137,7 +137,15 @@ export async function writeSome(env: Env, id: string, accountId: string, most = 
     ).bind(accountId, id, Math.min(most - n, ahead(s, counts, approved))).all<Person>()).results ?? [];
     const no = people.length ? await suppressedSet(env, accountId) : new Set<string>();
     /* Each is paid for before the next is asked for, and written side by side: three in a row was a minute and a half. */
-    const go = people.filter(p => !no.has(p.email));
+    const go = people.filter(p => !no.has(p.email)), asked = people.filter(p => no.has(p.email));
+    /* Asked to be left alone after they were approved: put under "Not sent" with the reason. Only passed over, they would stay first in the queue and keep everybody behind them waiting. */
+    if (asked.length) {
+      const now = nowIso();
+      await env.DB.batch(asked.map(p => env.DB.prepare(
+        `INSERT OR IGNORE INTO crm_client_mails (id, account_id, project_id, campaign_id, prospect_id, step, to_email, to_name, subject, body, key, status, error, due_at, created_at, updated_at) VALUES (?,?,?,?,?,0,?,?,'','',?,'stopped','They asked not to be emailed',?,?,?)`,
+      ).bind(`cm-${crypto.randomUUID()}`, accountId, row.project_id, id, p.id, p.email, p.name, key, now, now, now)));
+      n += asked.length;
+    }
     if (go.length) {
       const a = await check(env, accountId, 'ai_emails', 1);
       if (!a.ok) throw new Said(a.message, true);
