@@ -62,6 +62,11 @@ our other customers from writing to that person, since we send for all of them?
 correct the draft below. In particular: may bought credit run out, must unused
 credit be refunded, and do gift-card or stored-value rules apply?
 
+**11. Buying details of people.** Not done today; we are considering it. A supplier would
+give us a person's name, job title, employer, LinkedIn link and work email, and our
+customers would see them and write to that person. May we, for which countries, and
+what must the supplier promise us in writing about where the details come from?
+
 ## Draft words about credit, for you to correct
 
 They describe how the software works now. **They are not published.** The parts in

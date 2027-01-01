@@ -301,6 +301,75 @@ Explee's own code is not public. None of the code above has been run or audited.
 | Do-not-contact | Unsubscribes, bounces, complaints | CSV upload, whole-company blocks |
 | Phone | AI calls (testing only) | Something Explee does not list |
 
+## 3a. What the owner's first real customers from Explee showed (2 January 2027)
+
+Read in the owner's account; nothing was changed there. Names are left out on purpose.
+
+**Result.** 276 first emails, no follow-ups, 4 answers (1.4%), 2 of them hot, and the
+owner has spoken to both. About $11 at $0.04 an email. Four answers are a small
+sample: they show that it can work, not what rate to expect.
+
+| Campaign | Found | Checked | Could be emailed | Sent | Answers | Hot |
+|---|---|---|---|---|---|---|
+| Farming and food plants | 977 | 970 | 153 (16%) | 86 | 2 | 1 |
+| Tank installers | 437 | 434 | 60 (14%) | 43 | 1 | 1 |
+| Workshop operators | 8,126 | 819 | 166 (20%) | 77 | 1 | 0 |
+| Two builder campaigns | not read | not read | not read | 70 | 0 | 0 |
+
+**Who answered.** A production manager, a mechanical engineer, a general manager and a
+logistics executive, at companies of 51 to 1,000 people (the two hot ones: about 200). In the three
+campaigns read, 88 emails went to chief executives, chairpersons and directors with no
+answer; 118 went to other jobs, and all 4 answers came from those.
+
+**Where its people come from.**
+- It says: public sources only, naming directories, company registers, company
+  websites, recruitment sites and **"professional social networks"**
+  ([data](https://explee.com/agents/data)). Its privacy policy adds "data providers".
+- It does not name LinkedIn as the source, or the company it gets profiles from.
+  The records carry a LinkedIn link, a photo and LinkedIn-style names, so our reading
+  is that they come from LinkedIn profiles. That is a conclusion, not a statement of theirs.
+- The profile comes with the record. Nobody's LinkedIn account has to be connected for it.
+- The work address is looked up afterwards, by its own search and then by paid finders.
+
+**Would we have reached the same four?** In the December Overture file (the larger
+part of our index; the Foursquare part was not checked):
+- 2 of the 4 companies are there, with a shared or unrelated address. 2 were not found.
+- None of the 4 people is there. We hold businesses, not people.
+- Pakistan, industrial kinds: 4,650 businesses, 2,997 with an address. Of those, 1,922 are
+  free mailboxes such as Gmail, 877 are shared ones such as info@, and about 18 look
+  like a person's own. Explee found 8,126 people at 3,105 such companies for one campaign.
+
+**What we already do the same way:** a short email with one true fact about them, one easy
+question and no link; sending in their working hours; an answer matched by its
+thread, so one sent from a private address still arrives in the right place; a drafted reply.
+
+**What is missing, in order.**
+1. **People.** Name, job title and own work address at a fitting company. Nothing else matters as much.
+2. **Sending for real.** Built and tested against a stand-in only (§8).
+3. **Company size** as a real filter. Explee searched 51 to 1,000 employees; our index has no head count.
+4. **Who am I talking to,** beside the answer: job, company, size, why they fit, profile link.
+   Ours shows name, job, address, phone and website when we have them.
+5. Several narrow campaigns at once, with the results by job title.
+
+**Ways to get people** (list prices read on 2 January 2027, nothing bought or tried):
+
+| Supplier | Search by job title | Price | Use inside a product |
+|---|---|---|---|
+| [Icypeas](https://icypeas.com/pricing) | Yes | $89 for 10,000 credits: about $0.009 an address found, far less for a name | Not stated |
+| [FullEnrich](https://fullenrich.com/pricing.md) | Yes | About $0.05 an address found | Yes, by agreement |
+| [Prospeo](https://prospeo.io/api-docs/search-person) | Yes | Price page could not be read; misses are free | Not stated |
+| [People Data Labs](https://www.peopledatalabs.com/pricing/person) | Not checked | From $98 for 350 credits | Not read |
+
+At $0.04 an email only the first price leaves room. None states how many people it has in
+Pakistan. Before choosing: ask for written permission to use it for our customers, and try
+50 known companies.
+
+**The legal risk is real.** LinkedIn sued Proxycurl, a seller of its profiles, which closed in
+July 2025 and was ordered to delete the data
+([LinkedIn](https://news.linkedin.com/2025/LinkedInWinsLegalBattleToProtectMemberData)),
+and sued ProAPIs in October 2025. So: no scraping by us, the supplier must
+confirm in writing where its data comes from, and the lawyer is asked about it.
+
 ## 4. Our engine, or Explee's behind our screens
 
 | | Our own engine (recommended) | Explee's engine through its API |
@@ -535,7 +604,7 @@ no send without approval, no send past a cap, suppression, and both screen width
 - Automatic management of step 6 on real results: the 200 people, the 10% of dead
   addresses and the five days are our own judgement, tested with made-up results.
 - "11× higher reply rate" on LinkedIn is Explee's own claim, with no source.
-- Its inbox with real replies: the account had none yet.
+- What Explee pays for its people data, and from whom: not published.
 - Its prompts and exact models are not published; its suppliers are.
 
 ## Sources
