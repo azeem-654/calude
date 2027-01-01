@@ -140,7 +140,7 @@ const customer = async w => {
     await p.getByTestId('tab-inbox').click(); await p.waitForURL(u => u.pathname === '/conversations');
   } else {
     const m = await p.getByTestId('fd-side').innerText();
-    ok(`${w}: the left menu has the finder screens and none of the hidden ones`, ['Dashboard', 'Campaigns', 'Find people', 'Inbox', 'Contacts', 'Calendar', 'Booking pages', 'Settings'].every(x => m.includes(x)) && !HIDDEN.test(m) && !/Support desk|Sign-ups/.test(m), m);
+    ok(`${w}: the left menu has the finder screens and none of the hidden ones`, ['Dashboard', 'Campaigns', 'Approvals', 'Find people', 'Inbox', 'Contacts', 'Calendar', 'Booking pages', 'Settings'].every(x => m.includes(x)) && !HIDDEN.test(m) && !/Support desk|Sign-ups/.test(m), m);
     await p.keyboard.press('Control+k'); await p.keyboard.type('funnels'); await sleep(300);
     ok(`${w}: search does not find a hidden one`, !/Landing pages built/.test(await p.locator('body').innerText()));
     await p.keyboard.press('Escape');
@@ -157,7 +157,7 @@ const customer = async w => {
   await p.goto(`${B}/funnels`, { waitUntil: 'domcontentloaded' });
   await p.locator('main').getByText(/funnel/i).first().waitFor().catch(() => {});
   ok(`${w}: a hidden screen still opens by its address`, new URL(p.url()).pathname === '/funnels' && /funnel/i.test(await p.locator('main').innerText()));
-  for (const at of ['/conversations', '/contacts', '/calendar', '/scheduling', '/prospecting', `/autopilot?project=${P}`, '/settings', '/billing']) {
+  for (const at of ['/conversations', '/contacts', '/calendar', '/scheduling', '/prospecting', '/campaigns', '/campaigns/new', '/approvals', `/autopilot?project=${P}`, '/settings', '/billing']) {
     await p.goto(`${B}${at}`, { waitUntil: 'domcontentloaded' }); await sleep(700);
     await p.locator('main').getByText('Loading…', { exact: true }).first().waitFor({ state: 'detached' }).catch(() => {}); await sleep(500);
     ok(`${w}: ${at.split('?')[0]} fits beside the menu`, (await over()) <= 0, await over()); await pic(at.split('?')[0].slice(1));

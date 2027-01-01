@@ -107,6 +107,10 @@ jobs:
       - name: Test the worldwide business index
         run: npm run test:places
 
+      # The client finder: who a change turns away, what Undo puts back, and when a campaign stops and asks.
+      - name: Test the client finder's rules
+        run: npm run test:setupplan && npm run test:campaignplan
+
       - name: Test the domain search
         run: npm run test:domains
 

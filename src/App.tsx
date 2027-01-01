@@ -94,6 +94,10 @@ const MobileSupport = screen(() => import('./components/Mobile/MobileSupport'));
 
 /* The client finder's home and left menu (`client-finder`, testing only). */
 const FinderHome = screen(() => import('./components/Finder/FinderHome'));
+const FinderCampaigns = screen(() => import('./components/Finder/FinderCampaigns'));
+const NewCampaign = screen(() => import('./components/Finder/NewCampaign'));
+const FinderCampaign = screen(() => import('./components/Finder/FinderCampaign'));
+const FinderApprovals = screen(() => import('./components/Finder/FinderApprovals'));
 
 /** Home: the phone's own on a phone (the full dashboard is ?full=1), the dashboard elsewhere — Protron's sun where `protron-sun` is on. */
 function HomeScreen() {
@@ -426,6 +430,9 @@ function AppLayout({ isClient }: { isClient: boolean }) {
           <Route path="/agency" element={isClient ? <Navigate to="/" replace /> : <AgencyDashboard />} />
           <Route path="/billing" element={<ClientBilling />} />
           <Route path="/autopilot" element={<Autopilot />} />
+          {/* The client finder's campaigns. The app without it has AI Autopilot, and their addresses lead there. */}
+          {([['/campaigns', FinderCampaigns], ['/campaigns/new', NewCampaign], ['/campaigns/:id', FinderCampaign], ['/approvals', FinderApprovals]] as const)
+            .map(([path, Screen]) => <Route key={path} path={path} element={clientFinder() ? <Screen /> : <Navigate to="/autopilot" replace />} />)}
           <Route path="/sell" element={featureReady('online-shop') ? <Commerce /> : <Incubated name="The online shop" />} />
           <Route path="/marketplaces" element={featureReady('marketplace-monitor') ? <MarketplaceMonitor /> : <Incubated name="The Marketplace monitor" />} />
           <Route path="/settings" element={<Settings />} />

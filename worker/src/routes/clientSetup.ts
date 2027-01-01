@@ -11,7 +11,8 @@
  *   place     what a typed place means, and whether we can search it
  *   go        work out the groups, count one the customer added, look, or write
  *   retry     a job that stopped, once more
- *   finish    it is a business workspace now: keep the people found with it
+ *   finish    it is a business workspace now: each chosen group becomes a campaign
+ *             (lib/clientCampaign.ts), with the people already found in it
  *   discard   throw an unfinished one away
  */
 import { body, fail, json } from '../lib/http';
@@ -20,13 +21,15 @@ import { rateLimit } from '../lib/rateLimit';
 import { urlProblem } from '../lib/readSite';
 import { placeFor } from '../lib/placesIndex';
 import { loadSetup, stepSetup } from '../lib/clientSetup';
+import { insertCampaign } from '../lib/clientCampaign';
+import { emailKey, cleanBrief, nextJob, NO_COUNTS, ROUND } from '../lib/clientCampaignPlan';
 import { LIST_SIZE, business, cleanAnswers, groupsKey, lookAgain, lookKey, newLook, parse, setupView, type Answers, type Found, type Job, type SetupRow, type Source } from '../lib/clientSetupPlan';
 
 interface Req {
   token?: string; accountId?: string; action?: string; id?: string;
   website?: string; name?: string; town?: string; words?: string;
   answers?: unknown; screen?: number; place?: string;
-  what?: string; again?: boolean; group?: string; projectId?: string; finderId?: string;
+  what?: string; again?: boolean; group?: string; projectId?: string;
 }
 const s = (v: unknown, n: number) => String(v ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, n);
 
@@ -205,23 +208,27 @@ export async function handleClientSetup(req: Request, env: Env, ctx: ExecutionCo
     const projectId = s(d.projectId, 80);
     const pj = projectId ? await env.DB.prepare('SELECT id FROM crm_projects WHERE id = ? AND account_id = ?').bind(projectId, accountId).first() : null;
     if (!pj) return fail('That business workspace is not one of yours.', 403);
-    const finderId = s(d.finderId, 80);
-    if (finderId && !(await env.DB.prepare('SELECT id FROM crm_prospect_finders WHERE id = ? AND account_id = ? AND project_id = ?').bind(finderId, accountId, projectId).first())) {
-      return fail('That search is not part of this business workspace.', 403);
-    }
     /* The ones they saw. "Not a fit" is kept too, so the daily search never brings it back. */
     const seenOnes = found.look?.list ?? [];
-    /* And the daily search leaves out whoever they said never to write to. */
-    const never = business(answers, found).rivals.filter(r => r.length > 3);
+    const b = business(answers, found);
+    /* The ids come from the set-up's own, so a press that half worked and is pressed again makes nothing twice. */
+    const campaignOf = (group: string) => `cc-${id.replace(/^cs-/, '')}-${group}`;
+    const groups = (found.groups ?? []).filter(g => answers.picked?.includes(g.id));
     await env.DB.batch([
-      ...(finderId ? [env.DB.prepare("UPDATE crm_prospect_finders SET criteria = json_set(criteria, '$.exclusions', json(?)) WHERE id = ? AND account_id = ?").bind(JSON.stringify(never), finderId, accountId)] : []),
+      ...groups.map(g => {
+        const brief = cleanBrief({ offer: b.first, problem: g.why, places: b.places, trades: g.count?.trades ?? g.trades, must: g.own ? [] : [g.who], never: b.rivals, size: b.size });
+        const mine = seenOnes.filter(p => p.group === g.id && answers.fit?.[p.ref] !== 'bad');
+        const email = found.email && mine.some(p => p.ref === found.email!.ref) ? { ...found.email, key: emailKey(brief) } : undefined;
+        const work = { count: g.count, ...(email ? { email } : {}) };
+        return insertCampaign(env, { id: campaignOf(g.id), accountId, projectId, email: user.email, name: g.title, kind: 'find', brief, work, job: nextJob('find', brief, work, { ...NO_COUNTS, waiting: mine.length }, ROUND), watched: false });
+      }),
       ...seenOnes.map(p => {
         const no = answers.fit?.[p.ref] === 'bad';
         return env.DB.prepare(
-          `INSERT OR IGNORE INTO crm_project_prospects (id, account_id, project_id, finder_id, ref, name, email, phone, website, address, category, email_status, query, source, status, found_at, reject_reason)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'free', ?,?,?)`,
-        ).bind(`pp-${crypto.randomUUID()}`, accountId, projectId, finderId, p.ref, p.name, p.email, p.phone.slice(0, 40), p.website.slice(0, 300), p.address.slice(0, 300), p.category.slice(0, 80),
-          p.emailStatus, p.query.slice(0, 200), no ? 'rejected' : 'ready', now, no ? 'excluded' : '');
+          `INSERT OR IGNORE INTO crm_project_prospects (id, account_id, project_id, campaign_id, stage, ref, name, email, phone, website, address, category, email_status, query, source, status, found_at, note)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'free', ?,?,?)`,
+        ).bind(`pp-${crypto.randomUUID()}`, accountId, projectId, groups.some(g => g.id === p.group) ? campaignOf(p.group) : '', no ? 'no' : 'waiting', p.ref, p.name, p.email, p.phone.slice(0, 40), p.website.slice(0, 300), p.address.slice(0, 300), p.category.slice(0, 80),
+          p.emailStatus, p.query.slice(0, 200), no ? 'removed' : 'ready', now, JSON.stringify({ about: p.about, why: p.why, ...(no && answers.why?.[p.ref] ? { no: answers.why[p.ref] } : {}) }));
       }),
       env.DB.prepare("UPDATE crm_client_setups SET status = 'done', project_id = ?, job = '', updated_at = ? WHERE id = ? AND account_id = ?").bind(projectId, now, id, accountId),
     ]);

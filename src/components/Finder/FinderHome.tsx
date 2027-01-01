@@ -24,9 +24,12 @@ import { creditStatus, type CreditStatus } from '../../services/credit';
 import { featureReady } from '../../services/features';
 import { setupSteps } from '../../services/setup';
 import { openSetups, type OpenSetup } from '../../services/clientSetup';
+import { useCampaigns, type CampaignView } from '../../services/clientCampaign';
 import type { Project } from '../../services/projects';
 import FinderSetup from './FinderSetup';
 import StartBox from './StartBox';
+import { StatePill } from './parts';
+import { ago, businesses } from './words';
 import './finder.css';
 
 export default function FinderHome() {
@@ -75,11 +78,6 @@ const FLOW: Record<ProjectWorkflow['status'], [string, string]> = { active: ['Ru
 const EVERY_MS = 180_000;
 
 const n = (v: number) => v.toLocaleString();
-const ago = (iso: string | null) => {
-  const m = iso ? Math.floor((Date.now() - Date.parse(iso)) / 60_000) : NaN;
-  if (!Number.isFinite(m)) return '';
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : m < 2880 ? 'yesterday' : `${Math.floor(m / 1440)} days ago`;
-};
 
 interface Data { progress: WorkspaceProgress | null; flows: ProjectWorkflow[]; watch: WatchStats; error: string }
 
@@ -111,9 +109,11 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   }, []);
 
   const board = `/autopilot?project=${encodeURIComponent(project.id)}`;
+  const mine = useCampaigns(project.id);
+  const asks = mine.rows.filter(c => c.counts.waiting > 0);
   /* Set up here, a business has nothing to learn first: what is true is whether anything of its own is running. */
   const plain = project.status === 'learning' && Array.isArray(project.brief?.plannerChannels) && !project.brief.plannerChannels.length;
-  const [word, tone] = plain ? (data?.flows.some(f => f.status === 'active') ? STATE.running : ['Set up', 'good']) : STATE[project.status] ?? STATE.off;
+  const [word, tone] = plain ? (data?.flows.some(f => f.status === 'active') || mine.rows.some(c => c.state === 'working') ? STATE.running : ['Set up', 'good']) : STATE[project.status] ?? STATE.off;
   const p = data?.progress ?? null;
   const cards = (pulse.board[project.id] ?? []).filter(c => c.status === 'awaiting');
   const drafts = (p?.prospects ?? []).filter(x => x.needsYou);
@@ -129,7 +129,7 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
           <h1>{project.name}</h1>
           <p><span className="fd-pill" data-tone={tone}>{word}</span>{project.lastActedAt && <span>Last worked {ago(project.lastActedAt)}</span>}</p>
         </div>
-        <Link to={board} className="fd-btn fd-btn-main">Open campaigns <ArrowRight size={16} aria-hidden /></Link>
+        <Link to="/campaigns" className="fd-btn fd-btn-main">Open campaigns <ArrowRight size={16} aria-hidden /></Link>
       </header>
 
       {data?.error && <div className="fd-card fd-say" role="alert"><CircleAlert size={18} aria-hidden /><div><b>{data.error}</b></div><button type="button" className="fd-btn" onClick={() => void load()}>Try again</button></div>}
@@ -149,14 +149,14 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
         <div className="fd-col">
           <section className="fd-card" aria-labelledby="fd-camps">
             <h2 id="fd-camps">Campaigns</h2>
-            {!data ? <p className="fd-none"><Loader size={14} className="spin" /> Reading your campaigns…</p>
-              : data.flows.length === 0 ? (
-                <p className="fd-none">{data.error ? 'The campaigns could not be read.' : <>No campaigns yet. <Link to={board}>Set up the first one</Link>.</>}</p>
+            {!data || mine.state === 'loading' ? <p className="fd-none"><Loader size={14} className="spin" /> Reading your campaigns…</p>
+              : data.flows.length + mine.rows.length === 0 ? (
+                <p className="fd-none">{data.error || mine.state === 'unreadable' ? 'The campaigns could not be read.' : <>No campaigns yet. <Link to="/campaigns/new">Set up the first one</Link>.</>}</p>
               ) : (
                 <>
                   <table className="fd-table">
                     <thead><tr><th scope="col">Campaign</th><th scope="col">People</th><th scope="col">Emailed</th><th scope="col">Replied</th><th scope="col">Booked</th></tr></thead>
-                    <tbody>{data.flows.map(f => <CampaignRow key={f.id} flow={f} p={p} to={board} />)}</tbody>
+                    <tbody>{mine.rows.slice(0, 8).map(c => <FoundRow key={c.id} c={c} />)}{data.flows.map(f => <CampaignRow key={f.id} flow={f} p={p} to={board} />)}</tbody>
                   </table>
                   {!!p?.more && <p className="fd-note-line">Counted from the newest {n(p.prospects.length)} people. {n(p.more)} more are on the Prospects tab.</p>}
                 </>
@@ -181,14 +181,15 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
           )}
           <section className="fd-card" aria-labelledby="fd-wait">
             <h2 id="fd-wait">Waiting for your yes</h2>
-            {cards.length === 0 && drafts.length === 0
+            {cards.length === 0 && drafts.length === 0 && asks.length === 0
               ? !p ? <p className="fd-none">{data ? 'Replies waiting for you could not be read.' : 'Reading…'}</p>
               : <p className="fd-none"><Check size={15} aria-hidden /> Nothing is waiting for you.</p>
               : (
                 <ul className="fd-list">
+                  {asks.slice(0, 5).map(c => <li key={c.id}><Link to={`/campaigns/${encodeURIComponent(c.id)}?tab=people`}><Check size={15} aria-hidden /><span><b>{c.name}</b><small>{c.kind === 'import' ? `${n(c.counts.waiting)} people to check` : `${businesses(c.counts.waiting)} to check`}</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {drafts.slice(0, 5).map(d => <li key={d.id}><Link to={board}><MessageSquareText size={15} aria-hidden /><span><b>Answer {d.name}</b><small>A reply is drafted for you to check</small></span><ArrowRight size={14} aria-hidden /></Link></li>)}
                   {cards.slice(0, 5).map(c => <li key={c.id}><Link to={board}><PenLine size={15} aria-hidden /><span><b>{c.summary}</b>{c.because && <small>{c.because}</small>}</span><ArrowRight size={14} aria-hidden /></Link></li>)}
-                  {(cards.length > 5 || drafts.length > 5) && <li className="fd-note-line">The rest are on Campaigns.</li>}
+                  {(cards.length > 5 || drafts.length > 5 || asks.length > 5) && <li className="fd-note-line"><Link to="/approvals">See all of them</Link></li>}
                 </ul>
               )}
           </section>
@@ -198,6 +199,15 @@ function FinderDashboard({ project, pulse }: { project: Project; pulse: Pulse })
   );
 }
 
+/** One of the client finder's own. Sending is not part of it yet, so its noughts are real. */
+function FoundRow({ c }: { c: CampaignView }) {
+  return (
+    <tr>
+      <th scope="row"><Link to={`/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</Link><StatePill c={c} /></th>
+      <td data-label="People">{n(c.counts.waiting + c.counts.approved + c.counts.checking)}</td><td data-label="Emailed">0</td><td data-label="Replied">0</td><td data-label="Booked">0</td>
+    </tr>
+  );
+}
 function CampaignRow({ flow, p, to }: { flow: ProjectWorkflow; p: WorkspaceProgress | null; to: string }) {
   const [word, tone] = FLOW[flow.status] ?? FLOW.draft;
   const mine = (p?.prospects ?? []).filter(x => x.workflowId === flow.id);

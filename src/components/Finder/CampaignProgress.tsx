@@ -1,0 +1,27 @@
+/** How far a campaign is, every business counted once, and who was left out and why. */
+import type { TabProps } from './FinderCampaign';
+import { about, businesses, NOT_SENT } from './words';
+
+export default function CampaignProgress({ c }: TabProps) {
+  const t = c.tally; const n = c.counts;
+  const own = c.kind === 'import';
+  const rows: [string, string, string][] = [
+    ...(own ? [] : [['In the business directory', c.found ? about(c.found.emails, c.found.more) : 'Not counted yet', 'with an email address, in the places you chose'] as [string, string, string],
+      ['Looked at', t.looked.toLocaleString(), 'so far']] as [string, string, string][]),
+    ...((own ? [] : [['Left out, the same company or known already', t.same, 'in Contacts, in another campaign, or a second branch']]) as [string, number, string][]).filter(r => r[1]).map(r => [r[0], r[1].toLocaleString(), r[2]] as [string, string, string]),
+    ...([['Left out, no working email address', t.dead, ''], ['Left out, did not fit your rules', t.notfit, ''], ['Left out, asked not to be emailed', t.stopped, '']] as [string, number, string][]).filter(r => r[1]).map(r => [r[0], r[1].toLocaleString(), r[2]] as [string, string, string]),
+    ...(n.checking ? [['Being checked', n.checking.toLocaleString(), '']] as [string, string, string][] : []),
+    ['Waiting for your yes', n.waiting.toLocaleString(), ''], ['Approved', n.approved.toLocaleString(), ''], ['Turned down by you', n.no.toLocaleString(), ''],
+    ['Emails sent', '0', NOT_SENT],
+  ];
+  return (
+    <section className="fd-card" aria-label="Progress">
+      <dl className="fd-steps">{rows.map(([h, v, d]) => <div key={h}><dt>{h}{d && <small>{d}</small>}</dt><dd>{v}</dd></div>)}</dl>
+      {!!c.away.length && (
+        <details className="fd-more"><summary>See who did not fit, and why</summary>
+          <ul>{c.away.map(a => <li key={a.name}>{a.name}{a.why ? `: ${a.why}` : ''}</li>)}</ul>
+          <p className="fd-help">The last {businesses(c.away.length)}. If good ones are on it, loosen a rule under “Who we look for”.</p></details>
+      )}
+    </section>
+  );
+}

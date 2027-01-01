@@ -6,11 +6,7 @@
  */
 import { API_BASE } from './apiBase';
 import { sessionToken } from './auth';
-import { currentActor } from './contactPermissions';
-import { createList, loadLists } from './contactLists';
-import { saveFinder } from './finders';
 import { savePortfolio, saveProject } from './projects';
-import { flushNow } from './serverData';
 import { getActiveAccountId } from './tenancy';
 import { business, type Answers, type SetupView } from '../../worker/src/lib/clientSetupPlan';
 
@@ -47,9 +43,10 @@ export const discardSetup = (id: string) => call('discard', { id });
 /**
  * It becomes a business workspace. The ids are made from the set-up's own, so a
  * press that half worked and is pressed again finishes the same one instead of
- * making a second.
+ * making a second. Each group chosen becomes a campaign there
+ * (services/clientCampaign.ts), which goes on finding by itself.
  */
-export async function finishSetup(v: SetupView, answers: Answers, daily: boolean): Promise<{ ok: boolean; projectId: string; error: string }> {
+export async function finishSetup(v: SetupView, answers: Answers): Promise<{ ok: boolean; projectId: string; error: string }> {
   const b = business(answers, v.found);
   const tail = v.id.replace(/^cs-/, '');
   const portfolioId = `pf-${tail}`; const projectId = `pj-${tail}`;
@@ -81,18 +78,6 @@ export async function finishSetup(v: SetupView, answers: Answers, daily: boolean
   });
   if (!pj.success) return no(pj);
 
-  let finderId = '';
-  if (daily) {
-    const name = `${b.name} — prospects`;
-    const list = loadLists().find(l => l.name === name && l.origin === 'prospecting')
-      ?? createList({ name, type: 'static', memberIds: [], createdBy: currentActor().name, kind: 'cold', origin: 'prospecting' });
-    await flushNow();
-    const f = await saveFinder({ projectId, trades: groups.flatMap(g => g.count?.trades ?? []).slice(0, 8), places, perDay: PER_DAY, listId: list.id, listName: list.name });
-    if (!f.success) return no(f);
-    finderId = f.finderId;
-  }
-  const done = await call<{ kept: number }>('finish', { id: v.id, projectId, finderId });
+  const done = await call<{ kept: number }>('finish', { id: v.id, projectId });
   return done.success ? { ok: true, projectId, error: '' } : no(done);
 }
-/** New businesses a day, when they ask for the daily search. */
-export const PER_DAY = 20;

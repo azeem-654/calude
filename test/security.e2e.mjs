@@ -218,6 +218,23 @@ const csTie = await api('client-setup.php', { action: 'finish', token: B.token, 
 check("B cannot file their set-up's people under A's project", !csTie.ok, JSON.stringify(csTie.data).slice(0, 120));
 const csStill = await api('client-setup.php', { action: 'get', token: A.token, accountId: A.acct, id: csA.data.setup?.id });
 check("A's set-up is untouched", csStill.ok && csStill.data.setup?.answers?.name === undefined, JSON.stringify(csStill.data).slice(0, 160));
+/* The client finder's campaigns (routes/clientCampaign.ts): who A looks for, who was found, and A's yes. */
+const ccA = await api('client-campaign.php', { action: 'import', token: A.token, accountId: A.acct, projectId: pj.data.id, name: 'A list', rows: [{ email: 'someone@example.com', company: 'Someone' }] });
+check('A can start a campaign in their own business workspace', ccA.ok && !!ccA.data.campaign?.id, JSON.stringify(ccA.data).slice(0, 160));
+for (const act of ['get', 'step', 'save', 'chat', 'answer', 'undo', 'same', 'people', 'approve', 'unapprove', 'remove', 'restore', 'more', 'write', 'stop', 'start', 'retry', 'import', 'delete']) {
+  const extra = { id: ccA.data.campaign?.id, projectId: pj.data.id, name: 'Stolen', text: 'leave out everybody', all: true, before: '9', expect: 1, ids: ['pp-any'], rows: [{ email: 'x@example.com' }] };
+  const viaA = await api('client-campaign.php', { action: act, token: B.token, accountId: A.acct, ...extra });
+  const viaB = await api('client-campaign.php', { action: act, token: B.token, accountId: B.acct, ...extra });
+  check(`B cannot ${act} A's campaign`, viaA.status === 403 && !viaA.ok && !viaB.ok && !viaB.data?.campaign && !viaB.data?.people, JSON.stringify([viaA.data, viaB.data]).slice(0, 160));
+}
+for (const act of ['list', 'create', 'import']) {
+  const r = await api('client-campaign.php', { action: act, token: B.token, accountId: B.acct, projectId: pj.data.id, name: 'In A', rows: [{ email: 'x@example.com' }] });
+  check(`B cannot ${act} campaigns in A's business workspace`, !r.ok && !r.data?.campaigns, JSON.stringify(r.data).slice(0, 120));
+}
+const ccStill = await api('client-campaign.php', { action: 'get', token: A.token, accountId: A.acct, id: ccA.data.campaign?.id });
+check("A's campaign is untouched", ccStill.ok && ccStill.data.campaign?.name === 'A list' && ccStill.data.campaign.status === 'on' && ccStill.data.campaign.counts.approved === 0, JSON.stringify(ccStill.data).slice(0, 160));
+const ccAnon = await api('client-campaign.php', { action: 'list', accountId: A.acct, projectId: pj.data.id });
+check('campaigns need a sign-in', ccAnon.status === 401, ccAnon.status);
 /* Each prospect's progress (lib/prospectProgress.ts): names, replies and calls of A's customers. */
 for (const [act, extra] of [['progress', {}], ['progress_live', {}], ['progress_one', { prospectId: 'pp-any' }]]) {
   const viaA = await api('finders.php', { action: act, token: B.token, accountId: A.acct, projectId: pj.data.id, ...extra });

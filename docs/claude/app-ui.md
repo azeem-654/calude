@@ -119,12 +119,42 @@ One row in `crm_client_setups` per business being set up, finished ones included
 - `go` with unchanged answers works nothing out again (`groupsKey`, `lookKey`).
 - What a website says is untrusted: it reaches the AI marked as material, a trade the
   AI names must exist in the index, and a place must be found in it.
-- Finishing saves the ten as `ready` prospects of the new business workspace, "not a
-  fit" as `rejected`, and the never-write list as the daily search's exclusions.
-  **Nothing is sent, and the ten are not put in Contacts.**
+- Finishing makes one campaign of each group chosen (below), with the ten in it
+  waiting for a yes and "not a fit" turned down. Their ids come from the set-up's, so
+  a press repeated makes nothing twice. **Nothing is sent, and the ten are not put in
+  Contacts.**
 - An unfinished one nobody has opened for 90 days is deleted (`housekeeping.ts`).
 - `npm run test:setupplan` (the rules) and `npm run test:clientsetup` (the screens,
   against a mock website and AI and the fixture index).
+
+### Campaigns (`FinderCampaign*.tsx`, `/api/client-campaign.php`, 2027-01-01)
+
+One row in `crm_client_campaigns` says who to look for; the people are the business
+workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
+(`checking`, `waiting`, `approved`, `no`). The rules are `lib/clientCampaignPlan.ts`
+(pure), the jobs `lib/clientCampaign.ts`, and searching, judging and writing are
+`lib/clientSearch.ts`, shared with the set-up.
+
+- **Only the `approve` action makes anybody approved**, and "all" carries how many were
+  on the screen and the time of the newest: a list that moved since is refused
+  (`changed`). Starting, asking for more and changing rules never approve. Step 4 must
+  send to `stage = 'approved'` only.
+- These people have no `finder_id`, which is what keeps the daily finders
+  (`prospectFinderTick.ts`) from putting them in Contacts or a running campaign. Never
+  give them one.
+- **A change is a list of operations** (`Op[]`), whoever asks for it: a box, the chat,
+  Undo, "the same in the others". All go through `changeCampaign`. One that would drop
+  people already waiting answers with the number (`confirm`) and changes nothing until
+  a yes. Approved people are never dropped.
+- `nextJob` works out the next job from how things stand, so there is no plan to get
+  out of step. It stops at `want` people, after 150 read in one round (`ROUND_READS`),
+  or when the directory is dry. Few fit: the kinds are reworded once, and the chat
+  shows it with Undo.
+- The chat reads settings out of a sentence and nothing else; it cannot approve, send or
+  delete. A place it names must be found in the index.
+- An imported list is checked for a mail server and opt-outs, and never searched for.
+- `npm run test:campaignplan` (the rules) and `npm run test:campaigns` (the server and
+  the screens; `ONLY=api` or `ONLY=ui` runs half, for a small computer).
 
 ## The top bar
 

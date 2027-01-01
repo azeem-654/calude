@@ -292,22 +292,24 @@ const customer = async w => {
   await p.getByRole('button', { name: 'Show me ten of them' }).click(); await heading(p, /10 businesses/);
   ok(`${w}: back and forward does no work twice`, !steps && (await names()).join() === second.join(), steps);
 
-  const daily = w === 1280;
-  await p.getByRole('button', { name: daily ? 'Save, and find more every day' : 'Save without the daily search' }).click();
-  await p.getByTestId('fd-dashboard').waitFor();
-  ok(`${w}: …from its top`, await p.locator('.fd-head h1').evaluate(e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight / 2));
+  await p.getByRole('button', { name: 'Save, and go on finding' }).click();
+  await p.getByTestId('fd-campaigns').waitFor();
+  await p.locator('.fd-camps tbody tr').first().waitFor();
+  const made = await p.locator('.fd-camps tbody th').allInnerTexts();
+  ok(`${w}: each group chosen is a campaign now, and no other`, made.length === 1 && /^Dental practices/.test(made[0]), made); await pic('campaigns');
+  await p.goto(`${B}/`, { waitUntil: 'domcontentloaded' }); await p.getByTestId('fd-dashboard').waitFor();
   ok(`${w}: it is a business now, and its dashboard opens`, /Bright Smile of Leeds/.test(await p.locator('main').innerText()) && new URL(p.url()).search === '');
   await p.waitForFunction(() => /People found\s+\d/.test(document.querySelector('main')?.innerText ?? '') && !/Reading your campaigns/.test(document.querySelector('main').innerText));
-  ok(`${w}: with the people found`, /People found\s+10\b/.test(await p.locator('main').innerText()), (await p.locator('main').innerText()).slice(0, 400));
-  ok(`${w}: and says truly whether anything is running`, await p.locator('.fd-head .fd-pill').innerText() === (w === 1280 ? 'Running' : 'Set up')); await pic('done');
+  ok(`${w}: with the people found`, Number(/People found\s+(\d+)/.exec(await p.locator('main').innerText())?.[1]) >= 10, (await p.locator('main').innerText()).slice(0, 400)); await pic('done');
   const pj = await read('SELECT id, brief FROM crm_projects WHERE account_id = ?', who.A), pf = await read('SELECT profile FROM crm_portfolios WHERE account_id = ?', who.A);
   ok(`${w}: one business workspace, with its profile and logo, and no old planner on it`, pj.length === 1 && JSON.parse(pj[0].brief).plannerChannels.length === 0 && /^data:image\/png/.test(JSON.parse(pf[0].profile).logoUrl ?? ''), [pj, pf.length]);
-  const kept = await read('SELECT name, status, finder_id FROM crm_project_prospects WHERE account_id = ?', who.A);
-  ok(`${w}: the ten are kept, waiting`, kept.filter(k => k.status === 'ready').length === 10 || (daily && kept.length >= 10), kept.length);
-  const fin = await read('SELECT criteria, trades, places, status FROM crm_prospect_finders WHERE account_id = ?', who.A);
-  ok(daily ? `${w}: the daily search runs, and knows who to leave out` : `${w}: no search was started`, daily ? fin.length === 1 && fin[0].status === 'active' && /leedsdental9/.test(fin[0].criteria) && /Leeds/.test(fin[0].places) : !fin.length, fin);
+  const kept = await read('SELECT name, stage, status, note, campaign_id FROM crm_project_prospects WHERE account_id = ?', who.A);
+  ok(`${w}: the ten are kept in it, waiting for a yes, with why they fit`, second.every(n => kept.some(k => k.name === n && k.stage === 'waiting' && k.status === 'ready' && k.campaign_id && /its own chairs/.test(k.note))), kept.slice(0, 3));
+  const camp = (await read('SELECT brief, kind FROM crm_client_campaigns WHERE account_id = ?', who.A)).map(c => JSON.parse(c.brief));
+  ok(`${w}: the campaign knows what to offer, where, and who to leave out`, camp.length === 1 && camp[0].offer === 'Dental chairs' && camp[0].places.length === 2 && camp[0].never.includes('leedsdental9.example.com') && camp[0].size === 'small' && camp[0].trades[0] === 'dentists', camp);
+  ok(`${w}: nobody is approved by saving`, !kept.some(k => k.stage === 'approved') && !(await read('SELECT id FROM crm_prospect_finders WHERE account_id = ?', who.A)).length);
   ok(`${w}: nothing was sent and nobody was put in a campaign`, !(await read('SELECT COUNT(*) AS n FROM crm_delivery_log WHERE account_id = ?', who.A))[0].n);
-  if (!daily) {
+  if (w === 390) {
     await p.goto(`${B}/?new=1`, { waitUntil: 'domcontentloaded' }); await heading(p, 'Add another business');
     await p.getByLabel('Your website address').fill('brightsmile.test/thin'); await p.keyboard.press('Enter');
     await p.getByText(/almost no words/).waitFor(); await fits('failed');

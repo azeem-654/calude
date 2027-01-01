@@ -82,6 +82,8 @@ import { handleCompaniesHouse } from './routes/companiesHouse';
 import { handleFinders } from './routes/finders';
 import { handleClientSetup } from './routes/clientSetup';
 import { runClientSetups } from './lib/clientSetup';
+import { handleClientCampaign } from './routes/clientCampaign';
+import { runClientCampaigns } from './lib/clientCampaign';
 import { handlePush } from './routes/push';
 import { handleSmsOptin } from './routes/smsOptin';
 import { handlePlatform } from './routes/platform';
@@ -192,6 +194,7 @@ const ROUTES: Record<string, Handler> = {
   /* A project's prospects and its daily prospect finder (prospectFinderTick.ts). */
   '/api/finders.php': handleFinders,
   '/api/client-setup.php': handleClientSetup,
+  '/api/client-campaign.php': handleClientCampaign,
   '/api/push.php': handlePush,
   /* A found business saying yes to texts — public, signed per contact (lib/smsConsent.ts). */
   '/api/sms-optin.php': handleSmsOptin,
@@ -697,6 +700,9 @@ export default {
       ctx.waitUntil(runClientSetups(env)
         .then(n => { if (n) console.log(`[cron] client set-ups: ${n} job(s)`); })
         .catch(e => console.log(`[cron] client set-ups: ${String(e)}`)));
+      ctx.waitUntil(runClientCampaigns(env)
+        .then(n => { if (n) console.log(`[cron] client campaigns: ${n} job(s)`); })
+        .catch(e => console.log(`[cron] client campaigns: ${String(e)}`)));
       /* Testing only, once per revision: Talk live tried against the real Google. */
       ctx.waitUntil(runLiveCheck(env, ctx)
         .then(r => { if (r) console.log(`[cron] live voice check: ${r}`); })

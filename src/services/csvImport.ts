@@ -7,10 +7,10 @@ import type { Contact } from '../types';
 import { sanitizeText, isValidEmail } from './onboarding';
 
 /* ── CSV parser (handles quoted fields, commas, escaped quotes, CRLF) ── */
-export function parseCsv(text: string): { headers: string[]; rows: string[][] } {
+export function parseCsv(text: string, sep = ','): { headers: string[]; rows: string[][] } {
   const rows: string[][] = [];
   let row: string[] = [], field = '', inQuotes = false;
-  const src = text.replace(/^﻿/, '');
+  const src = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (inQuotes) {
@@ -19,7 +19,7 @@ export function parseCsv(text: string): { headers: string[]; rows: string[][] } 
         else inQuotes = false;
       } else field += c;
     } else if (c === '"') inQuotes = true;
-    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === sep) { row.push(field); field = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && src[i + 1] === '\n') i++;
       row.push(field); field = '';

@@ -235,7 +235,10 @@ function finderGroups(): NavGroup[] {
   };
   return [
     { id: 'home', label: 'Dashboard', path: '/', items: pick('/', { desc: 'People found, emails sent, replies and meetings' }) },
-    { id: 'autopilot', label: 'Campaigns', path: '/autopilot', items: pick('/autopilot', { label: 'Campaigns', desc: 'Who each campaign writes to, what it sends, and what waits for your yes' }) },
+    { id: 'autopilot', label: 'Campaigns', path: '/campaigns', items: [
+      { path: '/campaigns', label: 'Campaigns', desc: 'Who each campaign looks for, and who it found', icon: Send, aka: ['campaign', 'outreach', 'cold email', 'import', 'csv', 'targeting'] },
+      { path: '/approvals', label: 'Approvals', desc: 'People found, waiting for your yes', icon: ClipboardCheck, aka: ['approve', 'waiting', 'yes'] },
+    ] },
     { id: 'customers', label: 'Replies', items: [...pick('/conversations', { label: 'Inbox' }), ...pick('/contacts'), ...pick('/calendar'), ...pick('/scheduling')] },
     { id: 'workspace', label: 'Account', items: [...pick('/settings'), ...pick('/billing'), ...pick('/agency')] },
     /* The operator's own desk. Customer Support is a hidden module for customers; the owner answers them on it. */
@@ -254,7 +257,7 @@ export const NAV_GROUPS: NavGroup[] = clientFinder() ? finderGroups() : ALL_GROU
 const BAR_ONLY: NavItem[] = [
   { path: '/prospecting', label: 'AI Prospecting', desc: 'Say who to sell to — find businesses, their published emails, checked', icon: Crosshair, aka: ['prospecting', 'find customers', 'prospects', 'leads', 'lead generation', 'find businesses', 'google maps', 'directory', 'lists', 'email finder', 'verify email', 'email verification', 'apollo', 'linkedin'] },
   /* Off the client finder's menu until its own campaigns replace it, but a customer may have a sequence running: search finds it. */
-  ...(clientFinder() ? ALL_GROUPS.flatMap(g => g.items).filter(i => i.path === '/marketing') : []),
+  ...(clientFinder() ? ALL_GROUPS.flatMap(g => g.items).filter(i => i.path === '/marketing' || i.path === '/autopilot') : []),
 ];
 
 /** The path with any query string taken off, for matching against the router. */

@@ -16,10 +16,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Loader, Mail, Plus, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Loader, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ROUND } from '../../../worker/src/lib/clientCampaignPlan';
 import { apartPlaces, business, coveredBy, FEW, placeLabel } from '../../../worker/src/lib/clientSetupPlan';
 import {
-  PER_DAY, discardSetup, findPlace, finishSetup, goSetup, readSetup, retrySetup, saveSetup, stepSetup,
+  discardSetup, findPlace, finishSetup, goSetup, readSetup, retrySetup, saveSetup, stepSetup,
   type Answers, type Group, type Lead, type SetupReply, type SetupView,
 } from '../../services/clientSetup';
 import { coldEmailNote } from '../../services/emailRules';
@@ -27,19 +28,10 @@ import { readLogoFromUrl } from '../../services/projects';
 import { readPulse } from '../../services/autopilotPulse';
 import { setCurrentProject } from '../../services/currentProject';
 import { shrinkLogo } from '../Autopilot/newProject/logoImage';
+import { Adder, Chip, Letter, Refusal } from './parts';
+import { about, cap, inLine, many, siteName } from './words';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
-/** Counted from an index, so said the way it is known: exactly when small, "about" when not, "more than" when the counting stopped. */
-const about = (n: number, more: boolean) => {
-  if (n < 100) return more ? `more than ${n}` : String(n);
-  const unit = 10 ** (String(n).length - 2);
-  return `${more ? 'more than' : 'about'} ${((more ? Math.floor : Math.round)(n / unit) * unit).toLocaleString()}`;
-};
-/** In a sentence, unless its capitals are its own: "Pre-Engineered", "HVAC". */
-const inLine = (s: string) => (/^\p{Lu}\p{Ll}+(\s|$)/u.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 const CARDS = ['Your business', 'Where', 'Who buys', 'First look'];
 
 export default function FinderSetup({ id }: { id: string }) {
@@ -183,16 +175,14 @@ export default function FinderSetup({ id }: { id: string }) {
         }} />
           : screen === 4 ? <Where {...common} />
             : screen === 5 ? <Who {...common} />
-              : <FirstLook {...common} onDone={async daily => {
-                setBusy(daily ? 'daily' : 'finish'); setError(null);
+              : <FirstLook {...common} onDone={async () => {
+                setBusy('finish'); setError(null);
                 await flush();
-                const r = await finishSetup(v, latest.current.answers, daily);
+                const r = await finishSetup(v, latest.current.answers);
                 if (!r.ok) { setBusy(''); setError({ field: 'finish', text: r.error }); return; }
                 setCurrentProject(r.projectId);
                 await readPulse(true);
-                /* The dashboard is the same page to the browser, which would keep it scrolled to where the button was. */
-                body.current?.scrollIntoView({ block: 'start' });
-                navigate('/', { replace: true });
+                navigate('/campaigns', { replace: true });
               }} />}
       {v.failed && !busyScreen && (
         <div className="fd-card fd-say" role="alert"><CircleAlert size={18} aria-hidden /><div><b>{v.failed}</b></div>
@@ -265,28 +255,6 @@ interface CardProps {
   go: (what: Parameters<typeof goSetup>[1], next: number, extra?: { group?: string; again?: boolean; set?: Answers }) => Promise<boolean>;
   refuse: (r: SetupReply) => void;
 }
-const Refusal = ({ error, field }: { error: CardProps['error']; field: string }) =>
-  error?.field === field ? <p className="fd-error" role="alert" id={`e-${field}`}>{error.text}</p> : null;
-
-/** Type one, press Enter or Add. */
-function Adder({ field, label, placeholder, busy, onAdd, error }: { field: string; label: string; placeholder: string; busy?: boolean; onAdd: (text: string) => boolean | Promise<boolean>; error: CardProps['error'] }) {
-  const [text, setText] = useState('');
-  const add = async () => { if (!busy && (text.trim() || error)) { if (await onAdd(text.trim())) setText(''); } };
-  return (
-    <>
-      <div className="fd-adder">
-        <input type="text" data-field={field} aria-label={label} placeholder={placeholder} maxLength={120} value={text} aria-invalid={error?.field === field} aria-describedby={error?.field === field ? `e-${field}` : undefined}
-          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
-        <button type="button" className="fd-btn" disabled={busy || !text.trim()} onClick={() => void add()}>{busy ? <Loader size={15} className="spin" aria-hidden /> : <Plus size={15} aria-hidden />} Add</button>
-      </div>
-      <Refusal error={error} field={field} />
-    </>
-  );
-}
-const Chip = ({ children, onRemove, name }: { children: React.ReactNode; onRemove?: () => void; name: string }) => (
-  <span className="fd-chip"><span>{children}</span>{onRemove && <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><X size={14} aria-hidden /></button>}</span>
-);
-
 /** 3. Is this you? */
 function You({ v, answers, edit, error, onNext }: CardProps & { onNext: () => void }) {
   const b = business(answers, v.found);
@@ -466,7 +434,7 @@ function Who({ v, answers, edit, error, busy, working, go }: CardProps) {
 }
 
 /** 6. A first look: ten real businesses, and one email. */
-function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardProps & { onDone: (daily: boolean) => Promise<void> }) {
+function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardProps & { onDone: () => Promise<void> }) {
   const b = business(answers, v.found);
   const look = v.found.look;
   const list = look?.list ?? [];
@@ -480,9 +448,9 @@ function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardP
     edit({ fit: next });
   };
   const removed = look?.removed;
+  const rewrite = async () => { if (await go('write', 6, { set: { writeFor: email?.ref ?? '', emailNote: note.trim() } })) setNote(''); };
   const writing = busy === 'write' || (working && v.job === 'write');
   const replacing = working && (v.job === 'find' || v.job === 'check');
-  const site = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '');
   const mail = useRef<HTMLElement>(null);
 
   if (!list.length) {
@@ -503,7 +471,7 @@ function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardP
                 <div className="fd-lead-who">
                   <b>{l.name}</b>
                   <span>{cap(l.category)}{l.address ? `, ${l.address}` : ''}</span>
-                  <span className="fd-lead-at">{l.email}{l.website && <> · <a href={l.website} target="_blank" rel="noreferrer noopener">{site(l.website)}</a></>}</span>
+                  <span className="fd-lead-at">{l.email}{l.website && <> · <a href={l.website} target="_blank" rel="noreferrer noopener">{siteName(l.website)}</a></>}</span>
                   {l.why && <p>{l.why}</p>}
                   {fit[l.ref] === 'bad' && <input type="text" className="fd-why-in" maxLength={200} aria-label={`What is wrong with ${l.name}?`} placeholder="What is wrong? It helps the next ones (optional)"
                     value={answers.why?.[l.ref] ?? ''} onChange={e => edit({ why: { ...answers.why, [l.ref]: e.target.value } })} />}
@@ -533,30 +501,23 @@ function FirstLook({ v, answers, edit, error, busy, working, go, onDone }: CardP
         </div>
 
         <aside className="fd-mail" ref={mail} aria-label="Example email" aria-busy={writing}>
-          <h2><Mail size={16} aria-hidden /> An example, not sent</h2>
-          {writing || (working && !email) ? <p className="fd-none"><Loader size={15} className="spin" aria-hidden /> Writing it…</p> : email ? (
-            <>
-              <dl><dt>To</dt><dd>{email.to}</dd><dt>Subject</dt><dd>{email.subject}</dd></dl>
-              <div className="fd-mail-body">{email.body}</div>
-              {email.known && <p className="fd-help">What it uses about them: {email.known}</p>}
-              <div className="fd-adder">
-                <input type="text" maxLength={300} aria-label="Ask for a change to the email" placeholder="Ask for a change: shorter, friendlier…" value={note} onChange={e => setNote(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && note.trim() && !working && !busy) { e.preventDefault(); void go('write', 6, { set: { writeFor: email.ref, emailNote: note.trim() } }).then(k => k && setNote('')); } }} />
-                <button type="button" className="fd-btn" disabled={!note.trim() || working || !!busy} onClick={() => void go('write', 6, { set: { writeFor: email.ref, emailNote: note.trim() } }).then(k => k && setNote(''))}>Rewrite</button>
-              </div>
-            </>
-          ) : <p className="fd-none">No example was written. Choose “Write to this one” beside a business.</p>}
+          <Letter email={email ?? null} writing={writing || (working && !email)} none="No example was written. Choose “Write to this one” beside a business.">
+            <div className="fd-adder">
+              <input type="text" maxLength={300} aria-label="Ask for a change to the email" placeholder="Ask for a change: shorter, friendlier…" value={note} onChange={e => setNote(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && note.trim() && !working && !busy) { e.preventDefault(); void rewrite(); } }} />
+              <button type="button" className="fd-btn" disabled={!note.trim() || working || !!busy} onClick={() => void rewrite()}>Rewrite</button>
+            </div>
+          </Letter>
         </aside>
       </div>
 
       <div className="fd-finish">
         <h2>Save {b.name || 'this business'}</h2>
-        <p>We can look for up to {PER_DAY} new businesses a day and add them to Contacts. Nothing is sent to anybody: that starts only with a campaign you approve.</p>
+        <p>Each group you chose becomes a campaign, with these businesses in it. We go on looking, up to {ROUND} for each, and ask you before anybody is written to.</p>
         <Refusal error={error} field="finish" />
         <Refusal error={error} field="" />
         <div className="fd-actions">
-          <button type="button" className="fd-btn fd-btn-main fd-btn-big" disabled={!!busy || working} onClick={() => void onDone(true)}>{busy === 'daily' ? <><Loader size={16} className="spin" aria-hidden /> Saving…</> : 'Save, and find more every day'}</button>
-          <button type="button" className="fd-btn" disabled={!!busy || working} onClick={() => void onDone(false)}>{busy === 'finish' ? 'Saving…' : 'Save without the daily search'}</button>
+          <button type="button" className="fd-btn fd-btn-main fd-btn-big" disabled={!!busy || working} onClick={() => void onDone()}>{busy === 'finish' ? <><Loader size={16} className="spin" aria-hidden /> Saving…</> : 'Save, and go on finding'}</button>
         </div>
         <p className="fd-credit-line">Business data: Overture Maps Foundation, Foursquare, © OpenStreetMap contributors</p>
       </div>

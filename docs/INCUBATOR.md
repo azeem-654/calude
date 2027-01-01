@@ -38,7 +38,7 @@ The owner is moving the product to finding customers (`docs/CLIENT-FINDER-PLAN.m
 and asked for every other feature to be hidden "for now". While it is on:
 
 - a **left menu** (`components/Finder/FinderNav.tsx`) replaces the top bar and
-  the icon rail: Dashboard, Campaigns, Find people, Inbox, Contacts, Calendar,
+  the icon rail: Dashboard, Campaigns, Approvals, Find people, Inbox, Contacts, Calendar,
   Booking pages, Settings, Plan & billing, and for the install owner the support
   desk, sign-ups, lead library and content review;
 - `/` is one box, **Paste your website**, until there is a business workspace,
@@ -50,6 +50,9 @@ and asked for every other feature to be hidden "for now". While it is on:
   the website to ten real businesses and an example email. It sends nothing.
   Its server half (`/api/client-setup.php`, the every-minute cron) is not behind the
   switch, but only these screens start one;
+- **campaigns** (`/campaigns`, `/approvals`): find and check businesses, or take a CSV,
+  and wait for the customer's yes. They send nothing either. Without the switch the
+  addresses lead to AI Autopilot, which search still finds while it is on;
 - the wizard offers only what finds and answers customers
   (`projectSolutions.ts` `FINDER_SOLUTIONS`, `protron/intake.ts` `START_CARDS`);
 - the floating Protron and the sign-up questions are not drawn, and light is the

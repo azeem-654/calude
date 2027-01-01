@@ -147,7 +147,7 @@ export const AI_CALLERS: Record<string, AiCaller> = {
   'engageDispatch.ts': { tools: ['text'], gate: 'aiBudget' },
   'replyTick.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/agentBrain.ts': { tools: ['text'], gate: 'aiBudget' },
-  'lib/clientSetup.ts': { tools: ['text'], gate: 'aiBudget' },
+  'lib/clientSearch.ts': { tools: ['text'], gate: 'aiBudget' },
   'lib/projectAgents.ts': { tools: ['text', 'search'], gate: 'aiBudget' },
   /* AI staff: the interview spends an AI credit; staff work is gated with aiBudget planMeter false and counted in their working hours (docs/claude/office.md). */
   'lib/office.ts': { tools: ['text'], gate: 'aiBudget' },

@@ -400,9 +400,7 @@ Each step lands on testing, is tried by the owner, then the next begins. Live
 moves only on the owner's word.
 
 1. **New shell.** The switch, the left menu, the new home box and an empty dashboard.
-   *Built 31 December 2026.* The dashboard already shows real figures. Campaigns is today's AI Autopilot screen
-   until step 3. What waits for a yes is on the dashboard; Approvals gets its own
-   menu row in step 3.
+   *Built 31 December 2026.* The dashboard shows real figures.
 2. **The onboarding** (section 5a, screens 1 to 6 and the saved progress). Nothing
    is sent. Screens 7 to 10 come with steps 3 and 4, when what they set up exists.
    *Built 31 December 2026* (`docs/claude/app-ui.md`, *Setting up a business*). Where
@@ -419,6 +417,16 @@ moves only on the owner's word.
    search agent works in the five moves under "Behind the scenes".
    A campaign is one record on top of today's prospects and sequences, not a
    second copy of them.
+   *Built 1 January 2027* (`docs/claude/app-ui.md`, *Campaigns*). What it does not do,
+   and where it differs:
+   - **Nothing is sent.** An approved person waits for step 4, and the screens say so.
+   - **No job titles.** The index lists businesses, not the people in them. Names
+     come only from a customer's own CSV.
+   - It stops at 50 people and asks. "Find 50 more" reads on; a campaign holds 1,000.
+   - Undo and "do the same in my other campaigns" are about who is looked for. The
+     offer stays each campaign's own.
+   - One business is in one campaign at most. The first to find it keeps it.
+   - AI Autopilot's campaigns are listed beneath, and still worked there.
 4. **Sending.** First our own network of rented mailboxes, so a customer connects
    nothing; then their own mailbox or own domains as a choice. Mailbox states,
    rotation, warm-up on the server, address finding and checking, versions,

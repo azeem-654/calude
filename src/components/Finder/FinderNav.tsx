@@ -25,6 +25,7 @@ import { getSession, logout } from '../../services/auth';
 import { watchPulse, type Pulse } from '../../services/autopilotPulse';
 import { isHidden, revealPath, BUSINESS_SETUP_EVENT } from '../../services/businessSetup';
 import { setClassicLayout } from '../../services/clientFinder';
+import { useCampaigns, waitingOf } from '../../services/clientCampaign';
 import { setCurrentProject, useCurrentProject } from '../../services/currentProject';
 import { creditMoney } from '../../../worker/src/lib/allowances';
 import { creditStatus, type CreditStatus } from '../../services/credit';
@@ -60,6 +61,7 @@ export default function FinderNav() {
 
   const projects = pulse?.projects ?? [];
   const project = useCurrentProject(projects);
+  const found = waitingOf(useCampaigns(project?.id).rows);
 
   useEffect(() => { enterApp(); return leaveApp; }, []);
   useEffect(() => watchPulse(setPulse), []);
@@ -117,6 +119,8 @@ export default function FinderNav() {
     /* On the campaigns board the address says which one is open. */
     if (pathname === '/autopilot') navigate(`/autopilot?project=${encodeURIComponent(id)}`);
     else if (pathname === '/' && search) navigate('/');
+    /* A campaign belongs to one business: the other one's list, not a page that is no longer theirs. */
+    else if (pathname.startsWith('/campaigns/') && id !== project?.id) navigate('/campaigns');
   };
 
   const groups = NAV_GROUPS.map(g => ({
@@ -127,7 +131,7 @@ export default function FinderNav() {
 
   const accounts = loadSubAccounts();
   const account = activeAccount();
-  const waiting = project?.awaiting ?? 0;
+  const waiting = (project?.awaiting ?? 0) + found;
   const supportNow = isOwner ? supportSummary(support) : null;
 
   const where = (
@@ -243,10 +247,9 @@ export default function FinderNav() {
             {!g.path && <span className="fd-group-h">{g.label}</span>}
             {g.items.map(i => {
               const on = isItemActive(pathname, i);
-              const n = i.path === '/autopilot' ? waiting : i.path === '/engagement' && supportNow ? supportNow.n : 0;
-              const to = i.path === '/autopilot' && project ? `/autopilot?project=${encodeURIComponent(project.id)}` : i.path;
+              const n = i.path === '/approvals' ? waiting : i.path === '/engagement' && supportNow ? supportNow.n : 0;
               return (
-                <NavLink key={i.path} to={to} className="fd-link" aria-current={on ? 'page' : undefined} data-on={on ? '1' : undefined} title={i.desc}>
+                <NavLink key={i.path} to={i.path} className="fd-link" aria-current={on ? 'page' : undefined} data-on={on ? '1' : undefined} title={i.desc}>
                   <i.icon size={17} strokeWidth={1.8} aria-hidden />
                   <span>{i.label}</span>
                   {n > 0 && <span className="fd-count" aria-label={`${n} waiting for you`}>{n > 99 ? '99+' : n}</span>}

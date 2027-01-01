@@ -263,7 +263,8 @@ export interface Source { website?: string; name?: string; town?: string; words?
 export const parse = <T>(s: string, or: T): T => { try { return JSON.parse(s) as T; } catch { return or; } };
 
 export function setupView(row: SetupRow) {
-  const { text: _text, look, ...found } = parse<Found>(row.found, {});
+  const { look, ...found } = parse<Found>(row.found, {});
+  delete found.text;
   const answers = parse<Answers>(row.answers, {});
   const source = parse<Source>(row.source, {});
   const have = (found.groups ?? []).filter(g => answers.picked?.includes(g.id)).reduce((n, g) => n + (g.count?.emails ?? 0), 0);
