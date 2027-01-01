@@ -1108,7 +1108,8 @@ console.log('\nLive voice — /api/live.php opens on a one-time ticket for the s
   const { request } = await import('node:http');
   /* A raw upgrade: Node's fetch will not send Upgrade, and the status is all that is checked. */
   const upgrade = (q, headers = {}) => new Promise(done => {
-    const r = request(`${BASE}/api/live.php${q}`, { headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', ...headers } });
+    /* A connection of its own: a kept one may have closed while a slow computer ran the database command. */
+    const r = request(`${BASE}/api/live.php${q}`, { agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', ...headers } });
     r.on('upgrade', (res, socket) => { socket.destroy(); done(res.statusCode); });
     r.on('response', res => { res.resume(); done(res.statusCode); });
     r.on('error', () => done(0));
