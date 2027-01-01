@@ -473,7 +473,7 @@ moves only on the owner's word.
    - **The free $30 without a mailbox:** the same day, on testing. It asked for a
      connected mailbox, which client finder customers do not need. A confirmed sign-in
      address and the website of a business they set up now do as well, once for each
-     business. The owner still decides whether that is strict enough (section 8, item 5).
+     business. The owner decided to keep it so on 1 January 2027 (section 8, item 5).
    - Left, and each needs the owner: credit on live (the list in `docs/PRICING.md`), the
      lawyer, one real campaign, and the word to promote. What must change with the
      release is in `docs/INCUBATOR.md`, `client-finder`.
@@ -507,6 +507,7 @@ no send without approval, no send past a cap, suppression, and both screen width
    Explee asks for one. An account that never pays could cost us about $11 to $17.
    Since step 7 a website is enough to claim it (with a confirmed sign-in address), and
    a website is easier to invent than a mailbox. Nothing checks that it is theirs.
+   **Decided 1 January 2027: kept, knowing that.** Still open: whether to ask for a card.
 6. **Lawyer.** Cold-email rules by country, data-broker registration, terms. Also: an
    answer to somebody who wrote back carries the business's name and address but no
    "Reply stop" line (first emails, follow-ups and nudges do); whether an answer
