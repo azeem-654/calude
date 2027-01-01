@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Loader, Pause, Play, Send } from 'lucide-react';
 import { editMail, okMails, pauseSending, readMails, setSending, skipMail, startSending, writeNext, type Mails, type MailView, type Sending, type Show } from '../../services/clientSending';
 import type { Opened } from '../../services/clientCampaign';
+import { cleanSending, notReady } from '../../../worker/src/lib/sendNetworkPlan';
 import type { TabProps } from './FinderCampaign';
 import { Refusal } from './parts';
 import { businesses, many, when } from './words';
@@ -48,13 +49,15 @@ export default function CampaignSending({ c, road, act, busy, error, setError, s
   }, [on, id, take]);
 
   const left = Math.max(0, (s.most ? Math.min(s.most, approved) : approved) - c.mails.wrote);
-  const start = () => setAsk({
+  const ask = () => setAsk({
     title: `Start writing to ${businesses(left)}?`, yes: 'Start sending',
     text: <><p>Each gets its own email, signed {s.from.trim() || 'with your name'}, with {gaps(s.follow)} if they do not answer. At most {s.perDay} a day, in their working hours.</p>
       <p>{s.read ? 'You read every email first. None goes until you say so.' : 'They go without you reading them first.'}</p>
       {road.state !== 'open' && <p>{roadWords(road)}</p>}</>,
     onYes: async () => { await act('start', () => startSending(id, s), back); },
   });
+  /* What is missing is said before the question, not after the yes. The offer is the server's to judge. */
+  const start = () => { const miss = notReady(cleanSending(s), 'x'); if (miss) setError(miss); else ask(); };
 
   return (
     <div className="fd-stack">
@@ -166,7 +169,7 @@ function MailList({ c, act, busy, error, setError, setAsk }: Pick<TabProps, 'c' 
       </div>
       <Refusal error={error} field="" />
       {bad ? <div className="fd-none" role="alert"><CircleAlert size={15} aria-hidden /> The emails could not be read. <button type="button" className="fd-text" onClick={again}>Try again</button></div>
-        : !list ? <p className="fd-none"><Loader size={14} className="spin" aria-hidden /> Reading…</p>
+        : !list || (!list.mails.length && n > 0) ? <p className="fd-none"><Loader size={14} className="spin" aria-hidden /> Reading…</p>
         : !list.mails.length ? <p className="fd-none">{show === 'read' && c.sendOn && !c.sendWhy && c.mails.people < (c.sending.most ? Math.min(c.sending.most, c.counts.approved) : c.counts.approved) ? <><Loader size={14} className="spin" aria-hidden /> Writing the next ones. Each takes up to half a minute.</> : NONE[show]}</p>
         : <ul className="fd-mails">{list.mails.map(m => <MailItem key={m.id} m={m} show={show} busy={busy} error={error} act={act} id={c.id} after={again} />)}</ul>}
       {list && list.mails.length < list.total && <button type="button" className="fd-btn" onClick={() => { size.current += PAGE; again(); }}>Show more of {list.total.toLocaleString()}</button>}

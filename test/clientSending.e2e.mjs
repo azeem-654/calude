@@ -402,10 +402,11 @@ const customer = async w => {
   await p.getByText('3 businesses approved').waitFor(); await fits('before sending');
   ok(`${w}: it says it has not started`, await p.getByText('Ready to send').isVisible() && /Nothing goes out until you start/.test(await p.locator('.fd-camp-panel').innerText()));
   await p.getByLabel('Your name').fill('');
-  const go = async () => { await p.getByRole('button', { name: 'Start sending' }).click(); await p.getByRole('dialog').getByRole('button', { name: 'Start sending' }).click(); };
+  /* What is missing is said at once, without the question first. */
+  const go = () => p.getByRole('button', { name: 'Start sending' }).click();
   await go(); await p.locator('#e-sending\\.from').waitFor();
   await p.getByLabel('Your name').fill('Dana Hill'); await go(); await p.locator('#e-sending\\.address').waitFor();
-  ok(`${w}: a missing address is asked for at its box`, /postal address/.test(await p.locator('#e-sending\\.address').innerText())); await fits('refused');
+  ok(`${w}: a missing address is asked for at its box, before any question`, /postal address/.test(await p.locator('#e-sending\\.address').innerText()) && !(await p.getByRole('dialog').count())); await fits('refused');
   await p.getByLabel(/Your postal address/).fill('4 Mill Lane, Leeds LS1 4DT');
   await p.getByText('Limits, follow-ups and hours').click(); await p.getByLabel('If they do not answer').selectOption('1'); await fits('limits');
   await p.getByRole('button', { name: 'Start sending' }).click();

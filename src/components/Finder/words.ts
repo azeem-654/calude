@@ -33,7 +33,7 @@ export function when(iso: string, day = false): string {
 /** What a campaign is doing now, for its badge. */
 export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
   switch (c.state) {
-    case 'working': return [c.job === 'mail' ? 'Checking addresses' : c.job === 'draft' ? 'Being prepared' : c.job === 'recheck' ? 'Checking again' : 'Finding people', 'good'];
+    case 'working': return [c.job === 'mail' ? 'Checking addresses' : c.job === 'draft' ? 'Being prepared' : c.job === 'recheck' ? 'Checking again' : c.job === 'write' ? 'Writing an example' : 'Finding people', 'good'];
     case 'failed': return ['Needs a look', 'warn'];
     case 'stopped': return ['Stopped', 'idle'];
     case 'review': return [`${c.counts.waiting.toLocaleString()} waiting for your yes`, 'warn'];

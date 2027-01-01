@@ -374,7 +374,7 @@ const customer = async w => {
   await p.getByText(/3 lines, 2 with an email address/).waitFor();
   await p.getByLabel('Company').selectOption({ label: 'Firma' }); await fits('list');
   ok(`${w}: what will go in is shown`, /Ann; Dental/.test(await p.locator('.fd-peek').innerText()), await p.locator('.fd-peek').innerText());
-  await p.getByRole('button', { name: /^Add 3 people/ }).click();
+  await p.getByRole('button', { name: /^Add 2 people/ }).click();
   await p.getByRole('heading', { name: '2 people were added' }).waitFor();
   ok(`${w}: the one without an address is said`, /1 line has no email address/.test(await p.locator('main').innerText())); await pic('added');
   await p.getByRole('link', { name: 'Open the campaign' }).click(); await p.getByText('2 waiting for your yes').waitFor(); await fits('own');

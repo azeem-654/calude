@@ -142,7 +142,7 @@ function Own({ projectId }: { projectId: string }) {
           <Refusal error={error} field="campaign.email" />
           {!!ready.length && <ul className="fd-peek">{ready.slice(0, 3).map(p => <li key={p.email}><b>{p.company || p.person || p.email}</b><small>{[p.company && p.person, p.email].filter(Boolean).join(', ')}</small></li>)}</ul>}
           <Refusal error={error} field="" />
-          <div><button type="submit" className="fd-btn fd-btn-main fd-btn-big" disabled={!!busy}>{busy ? <><Loader size={16} className="spin" aria-hidden /> {busy}</> : <>Add {many(Math.min(file.rows.length, MOST), 'person', 'people')} <ArrowRight size={16} aria-hidden /></>}</button></div>
+          <div><button type="submit" className="fd-btn fd-btn-main fd-btn-big" disabled={!!busy}>{busy ? <><Loader size={16} className="spin" aria-hidden /> {busy}</> : <>Add {many(Math.min(ready.length, MOST), 'person', 'people')} <ArrowRight size={16} aria-hidden /></>}</button></div>
         </>
       )}
     </form>
