@@ -172,6 +172,8 @@ export interface Work {
   tired?: boolean;
   /** The kinds searched for were reworded by itself, once. */
   reworded?: string[];
+  /** …to a broader kind than they asked for, so each one found has to show it is the right sort. */
+  broad?: boolean;
   /** Turned away last, with the reason, so the customer can see what the rules do. */
   away?: { name: string; why: string }[];
   email?: (Email & { key: string }) | null;

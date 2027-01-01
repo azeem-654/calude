@@ -117,7 +117,7 @@ export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o:
   if (fx.search || fx.recheck) {
     const work = parse<Work>(row.work, {});
     const where = ops.some(x => x.field === 'places' || x.field === 'trades');
-    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: o.undo ? [] : undefined } : {}) };
+    const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: o.undo ? [] : undefined, broad: undefined } : {}) };
     const left = mine.filter(p => !gone.includes(p));
     /* Some may still be being looked at for the change before this one. */
     const checking = fx.recheck ? left.length : left.filter(p => p.stage === 'checking').length;
@@ -266,7 +266,7 @@ async function lessons(env: Env, row: CampaignRow): Promise<string[]> {
 const judgeAs = async (x: Ctx, leads: Lead[]) => {
   const me = await sellerOf(x.env, x.row.account_id, x.row.project_id);
   return judge(x.env, askAs(x.row), leads, {
-    sells: x.brief.offer || me?.services || '', seller: me?.name ?? '', size: x.brief.size, as: () => x.row.name, must: x.brief.must, not: x.brief.not,
+    sells: x.brief.offer || me?.services || '', seller: me?.name ?? '', size: x.brief.size, as: () => x.row.name, strict: x.work.broad, must: x.brief.must, not: x.brief.not,
     notes: [...await lessons(x.env, x.row), ...x.brief.examples.map(e => `GOOD: ${e}`)],
   });
 };
@@ -318,7 +318,7 @@ async function reword({ env, row, brief, work }: Ctx): Promise<Done> {
   if (!ops.length || !c) return { work: { ...work, reworded: [] } };
   const after = apply(brief, ops);
   await addLine(env, row, line('us', none ? 'The directory has none under those names, so I changed what I search for and will keep only the ones that fit.' : 'Most of the first ones did not fit your rules, so I changed what I search for.', { ops })).run();
-  return { brief: after, work: { ...work, reworded: kinds, look: newLook(), count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
+  return { brief: after, work: { ...work, reworded: kinds, broad: none, look: newLook(), count: { emails: c.emails, websites: c.websites, more: c.more, trades: c.trades } } };
 }
 
 interface PRow { id: string; ref: string; name: string; email: string; phone: string; website: string; address: string; category: string; query: string; email_status: string; person_name: string; note: string }

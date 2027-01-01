@@ -124,6 +124,8 @@ export interface Wanted {
   as: (group: string) => string;
   must?: string[];
   not?: string[];
+  /** Found under a broader kind than asked for: not knowing is then a no. Nine unknown manufacturers were kept as flour mills (2027-01-01). */
+  strict?: boolean;
   /** What the customer said about earlier ones. */
   notes?: string[];
 }
@@ -167,10 +169,10 @@ export async function judge(env: Env, who: Asker, leads: Lead[], w: Wanted): Pro
     w.notes?.length ? `What the owner said about earlier ones (follow it):\n<<<\n${w.notes.slice(0, 20).join('\n')}\n>>>` : '',
     '<<<', ...leads.map((p, i) => `${i}. ${p.name} | listed as: ${p.category} | wanted as: ${w.as(p.group)} | its website says: ${words.get(p.ref) || p.about || 'nothing we could read'}`), '>>>',
     'Return JSON only: {"out":[{"i":0,"keep":true,"why":""}]} with one entry for every number.',
-    'keep false only when the name, the listing or the website shows it. why, under 18 words, from the line above only: for one kept, what it does or has that makes it a likely buyer, and empty when the line shows nothing beyond its listing (the owner sees the listing already); for one taken out, what it is instead. Never invent a fact.',
+    `${w.strict ? 'These came from a wide search, so most are wrong. keep true only when the name, the listing or the website SHOWS that it is what it is "wanted as"; when nothing shows it, keep false.' : 'keep false only when the name, the listing or the website shows it.'} why, under 18 words, from the line above only: for one kept, what it does or has that makes it a likely buyer, and empty when the line shows nothing beyond its listing (the owner sees the listing already); for one taken out, what it is instead. Never invent a fact.`,
   ].filter(Boolean).join('\n'), 0.1, 'extract');
   const said = new Map((Array.isArray(raw.out) ? raw.out : []).map(o => { const x = (o ?? {}) as Record<string, unknown>; return [Number(x.i), { keep: x.keep !== false, why: clip(x.why, 160) }] as const; }));
-  return leads.map((lead, i) => ({ lead, keep: said.get(i)?.keep ?? true, why: said.get(i)?.why ?? '' }));
+  return leads.map((lead, i) => ({ lead, keep: said.get(i)?.keep ?? !w.strict, why: said.get(i)?.why ?? '' }));
 }
 
 /* ── Writing ── */
