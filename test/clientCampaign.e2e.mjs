@@ -209,10 +209,17 @@ const robo = async () => {
   await stepAll(u, id);
   ok('…and only the ones that fail it go', !(await folk(id, 'waiting')).some(p => /Dental \d*3$/.test(p.name)) && (await folk(id, 'approved')).some(p => /Dental \d*3$/.test(p.name)) && (await folk(id, 'waiting')).length > 5, (await folk(id, 'waiting')).length);
 
+  /* A change taken back while the one before is still being looked at. */
+  const had = (await folk(id, 'waiting')).length;
+  await camp(u, 'save', { id, brief: { not: ['a dental school', 'a franchise', 'closed on Mondays'] } });
+  const [, flip] = await Promise.all([camp(u, 'step', { id }), sleep(30).then(async () => camp(u, 'undo', { id, entry: (await log()).at(-1).id }))]);
+  const after = (await stepAll(u, id)).campaign;
+  ok('undone half way through: nobody is left hanging, and nobody is lost', flip.success && after.counts.checking === 0 && after.counts.waiting >= had && !after.job, [had, after.counts, after.job]);
+
   /* The same change in another campaign; the offer stays each one's own. */
   const two = (await camp(u, 'create', { name: 'More dentists', place: 'Bradford' })).campaign.id;
   await stepAll(u, two);
-  const same = await camp(u, 'same', { id, entry: (await log()).at(-1).id });
+  const same = await camp(u, 'same', { id, entry: f1.log.at(-1).id });
   const t2 = await camp(u, 'get', { id: two });
   ok('do the same in the others', same.changed === 1 && t2.campaign.brief.not.includes('a franchise') && /same change as in/.test(t2.log.at(-1).text), [same.changed, t2.campaign?.brief]);
 

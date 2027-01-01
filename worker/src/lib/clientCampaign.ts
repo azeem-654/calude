@@ -103,7 +103,7 @@ export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o:
   if (!ops.length) return { ok: true, ops };
   const fx = effect(before, ops);
   const mine = fx.search || fx.recheck
-    ? (await env.DB.prepare("SELECT id, query FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking')").bind(row.account_id, row.id).all<{ id: string; query: string }>()).results ?? [] : [];
+    ? (await env.DB.prepare("SELECT id, query, stage FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking')").bind(row.account_id, row.id).all<{ id: string; query: string; stage: string }>()).results ?? [] : [];
   const gone = mine.filter(p => fx.drops(p.query));
   if (gone.length && !o.confirm) return { ok: false, confirm: gone.length, ops };
 
@@ -118,9 +118,11 @@ export async function changeCampaign(env: Env, row: CampaignRow, asked: Op[], o:
     const work = parse<Work>(row.work, {});
     const where = ops.some(x => x.field === 'places' || x.field === 'trades');
     const next: Work = { ...work, lost: undefined, tired: false, round: { judged: 0, kept: 0 }, ...(fx.search ? { look: newLook() } : {}), ...(where ? { count: null, reworded: undefined } : {}) };
-    const left = mine.length - gone.length;
+    const left = mine.filter(p => !gone.includes(p));
+    /* Some may still be being looked at for the change before this one. */
+    const checking = fx.recheck ? left.length : left.filter(p => p.stage === 'checking').length;
     const c = await countOne(env, row.account_id, row.id);
-    const counts: Counts = { ...c, checking: fx.recheck ? left : 0, waiting: fx.recheck ? 0 : left };
+    const counts: Counts = { ...c, checking, waiting: left.length - checking };
     for (let i = 0; i < gone.length; i += 80) {
       const some = gone.slice(i, i + 80);
       batch.push(env.DB.prepare(`DELETE FROM crm_project_prospects WHERE account_id = ? AND campaign_id = ? AND stage IN ('waiting', 'checking') AND id IN (${some.map(() => '?').join(',')}) ${still}`).bind(row.account_id, row.id, ...some.map(x => x.id), row.id, row.run + 1));
@@ -329,11 +331,12 @@ async function recheck(x: Ctx): Promise<Done> {
   const out = await judgeAs(x, own);
   const byRef = new Map(leads.map(l => [l.ref, l.id]));
   const gone = [...leads.filter(l => !own.includes(l)).map(l => ({ lead: l as Lead, why: 'On your never-write list' })), ...out.filter(j => !j.keep)];
-  const only = "AND account_id = ? AND stage = 'checking'";
+  /* Judged by rules that were changed meanwhile (`run`): left for the next look. */
+  const only = "AND account_id = ? AND stage = 'checking' AND EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)";
   if (rows.length) {
     await env.DB.batch([
-      ...out.filter(j => j.keep).map(j => env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'waiting', note = json_patch(note, ?) WHERE id = ? ${only}`).bind(JSON.stringify({ why: j.why, about: j.lead.about }), byRef.get(j.lead.ref), row.account_id)),
-      ...gone.map(j => env.DB.prepare(`DELETE FROM crm_project_prospects WHERE id = ? ${only}`).bind(byRef.get(j.lead.ref), row.account_id)),
+      ...out.filter(j => j.keep).map(j => env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'waiting', note = json_patch(note, ?) WHERE id = ? ${only}`).bind(JSON.stringify({ why: j.why, about: j.lead.about }), byRef.get(j.lead.ref), row.account_id, row.id, row.run)),
+      ...gone.map(j => env.DB.prepare(`DELETE FROM crm_project_prospects WHERE id = ? ${only}`).bind(byRef.get(j.lead.ref), row.account_id, row.id, row.run)),
     ]);
   }
   return { work: { ...work, tally: more(work, { notfit: gone.length }), away: [...gone.map(j => ({ name: j.lead.name, why: j.why })), ...(work.away ?? [])].slice(0, 20) } };
