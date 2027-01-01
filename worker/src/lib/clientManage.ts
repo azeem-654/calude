@@ -151,7 +151,7 @@ export async function runClientManage(env: Env): Promise<number> {
 
 export async function setManage(env: Env, accountId: string, projectId: string, next: { auto: boolean; dayCap: number }): Promise<void> {
   const was = await manageOf(env, accountId, projectId), now = nowIso();
-  const text = next.auto !== !!was.auto ? next.auto ? `You switched it on, with ${next.dayCap} emails a day at most.` : 'You switched it off. Every campaign goes by its own limit again.'
+  const text = next.auto !== !!was.auto ? next.auto ? `You switched it on, with ${next.dayCap} emails a day at most.` : `You switched it off. Every campaign goes by its own limit again${next.dayCap ? `, and all together send ${next.dayCap} a day at most` : ''}.`
     : next.dayCap !== was.day_cap ? next.dayCap ? `You set ${next.dayCap} emails a day at most, all campaigns together.` : 'You took the limit for all campaigns together away.' : '';
   await env.DB.batch([
     env.DB.prepare("INSERT INTO crm_client_manage (project_id, account_id, auto, day_cap, due_at, updated_at) VALUES (?1,?2,?3,?4,'',?5) ON CONFLICT (project_id) DO UPDATE SET auto = ?3, day_cap = ?4, due_at = '', updated_at = ?5 WHERE account_id = ?2").bind(projectId, accountId, next.auto ? 1 : 0, next.dayCap, now),

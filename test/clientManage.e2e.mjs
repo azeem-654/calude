@@ -129,7 +129,7 @@ const moves = async () => {
   const E = await started(u, 'Hospitals', 'me', 10), styles = (await mails(E)).map(x => x.style);
   ok('four of five new ones open the better way', styles.length === 10 && styles.filter(x => x === 'b').length === 8, styles);
   r = await manage(u, 'set', { auto: false }); s = await share();
-  ok('off: every campaign goes by its own limit again, and the limit for the day stays', !r.manage.auto && r.manage.dayCap === 40 && Object.values(s).every(x => x === -1), [r.manage.auto, s]);
+  ok('off: every campaign goes by its own limit again, and the limit for the day stays, and it says so', !r.manage.auto && r.manage.dayCap === 40 && / 40 a day at most/.test(r.manage.log[0].text) && Object.values(s).every(x => x === -1), [r.manage.auto, s]);
   await sql("UPDATE crm_client_manage SET due_at = ''"); await minute();
   ok('and it is left alone', Object.values(await share()).every(x => x === -1));
 };
