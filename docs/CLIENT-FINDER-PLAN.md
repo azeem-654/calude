@@ -450,6 +450,55 @@ few to judge. A search that finds nothing is free.
 **Advice:** Icypeas first. If a real campaign leaves many companies without a named
 person's address, add Anymail Finder **only for those**: it may be used in a product, and a miss costs nothing there either.
 
+## 3d. The free way to mature a lead, and where free stops (read 2 January 2027)
+
+Maturing a lead is three steps. Two can be free; one is the thing vendors sell.
+
+1. **The person's name and job — can be free.**
+   - The company's own website (built, `readPeoplePages`). In the real test it named
+     somebody at only about 5 of 18 companies, so it covers a minority.
+   - **Companies House** gives directors' names free (`activeOfficers`, Open Government
+     Licence). It is wired into company search but **not yet into the person finder** —
+     an easy free names source for UK companies, before Icypeas.
+   - Other free registers (roadmap) give company and sometimes owner names, no email.
+   - **Where nobody is published, there is no free, legal name source.** That gap — a named
+     decider at a company that lists none — is exactly what Icypeas (and LinkedIn behind the
+     finders) fills. No free source replaces it, and we do not scrape LinkedIn (§3a).
+
+2. **Spelling the address — can be free.** Once any real address at a domain is seen (harvested
+   from the site, from a reply, or from one past paid lookup kept in `crm_people_known`), the
+   domain's pattern is known (`patternOf`/`spell`) and every other name there is spelled for
+   nothing. Today the pattern stage only uses addresses seen in the same run; it could use the
+   saved ones too.
+
+3. **Proving the mailbox is real — this is the paid part, and why.** The free checks already run
+   with no vendor (`basicVerdict`): syntax, a mail server on the domain (DNS/MX over DoH),
+   not a throwaway, not a role address like info@, not free webmail. What they do **not** prove
+   is that the one inbox exists. That check needs an SMTP probe on port 25, and **our Worker
+   cannot make one** — the runtime blocks outbound port 25 (`smtp.ts`). So mailbox proof is the
+   one thing we cannot do ourselves, and it is precisely what Icypeas and Hunter charge for.
+
+**The exact way out: let our own sending be the verifier.** We already parse bounces, suppress
+dead addresses and stop the sequence (`bounces.ts`). So a free-guessed address that passes the
+basic check can be **sent to**, and a hard bounce removes it — the mailbox test moves to send
+time and costs no credit. That turns the fully-free path into: free name (site / Companies
+House) + free pattern (any seen address) + free basic check + verify-by-send.
+
+**Its price is sending reputation, and we pay it on our own domains.** Explee sends from
+pre-warmed throwaway mailboxes, so its bounces hurt nobody; we send from the owner's own
+domains, where bounces are dear (the whole of §8 is about this). So verify-by-send must be
+**conservative**: only a high-confidence guess (pattern known from a real same-domain address),
+a small share of a day's sends, and per-domain bounce watched — or it blocklists our domains,
+the worst outcome there is. On a **catch-all** domain a paid verify says "accept-all" anyway,
+so there a free guess is already as good as it gets.
+
+**Honest bottom line.** Free-first cuts the bill a lot — most for SMBs that name their owner, for
+UK companies (Companies House), and for catch-all domains — but it **cannot reach zero at
+Icypeas' coverage**. In the real test the website alone matured about 5 of 18; Icypeas reached 9.
+The missing piece is named people at companies that publish none, and that has no free source.
+Recommended order: site → saved pattern → Companies House (UK) → **verify-by-send for a
+confident guess** → Icypeas only for what is still missing.
+
 ## 4. Our engine, or Explee's behind our screens
 
 | | Our own engine (recommended) | Explee's engine through its API |
