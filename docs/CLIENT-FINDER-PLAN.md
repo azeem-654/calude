@@ -656,6 +656,8 @@ moves only on the owner's word.
    - **The real bill of the first run:** 10.72 credits for 10 addresses and 36 names. So one
      address costs about 2 cents on the $19 plan and about 1 cent on the $39 or $89 plan, out of
      the 4 cents a customer pays. AI (about 0.4 cents, our estimate), mailboxes and card fees come on top.
+   - **Tried with the real key on testing, 2 January 2027:** two companies looked up twice. The
+     first time one address was bought, the second time the same person came back and nothing was.
 
 Tests for each step: tenant isolation (`test:security`), money (`test:credit`),
 no send without approval, no send past a cap, suppression, and both screen widths.
