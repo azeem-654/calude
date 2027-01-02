@@ -478,7 +478,11 @@ Maturing a lead is three steps. Two can be free; one is the thing vendors sell.
    cannot make one** — the runtime blocks outbound port 25 (`smtp.ts`). So mailbox proof is the
    one thing we cannot do ourselves, and it is precisely what Icypeas and Hunter charge for.
 
-**The exact way out: let our own sending be the verifier.** We already parse bounces, suppress
+> **Not taken (owner's decision, 2 January 2027).** The owner ruled out sending to any address we
+> cannot prove is live, so the verify-by-send idea below was built and then removed. It is kept
+> here only as the reasoning; see "Decided 2 January 2027 — no guessing" at the end of §3d.
+
+**One idea, let our own sending be the verifier — ruled out.** We already parse bounces, suppress
 dead addresses and stop the sequence (`bounces.ts`). So a free-guessed address that passes the
 basic check can be **sent to**, and a hard bounce removes it — the mailbox test moves to send
 time and costs no credit. That turns the fully-free path into: free name (site / Companies
@@ -496,24 +500,30 @@ so there a free guess is already as good as it gets.
 UK companies (Companies House), and for catch-all domains — but it **cannot reach zero at
 Icypeas' coverage**. In the real test the website alone matured about 5 of 18; Icypeas reached 9.
 The missing piece is named people at companies that publish none, and that has no free source.
-Recommended order: site → saved pattern → Companies House (UK) → **verify-by-send for a
-confident guess** → Icypeas only for what is still missing.
+Recommended order: site → saved pattern (verified) → Icypeas for what is still missing.
 
-### Built 2 January 2027 (commit on staging)
+### Decided 2 January 2027 — no guessing (owner's instruction)
 
-Two of the three free levers are in, gated for reputation. `npm run test:campaigns` 108,
-`test:sending` (below), `test:peopleplan` 15, typecheck clean.
+The owner does not want any address used that we cannot prove is a live mailbox: "real maturing …
+live and working … will reply and not bounce." So **verify-by-send was removed** — an address is
+never sent to on a guess, even a careful, labelled one. What stays produces only **proven** addresses:
 
-- **Verify-by-send (`how: 'guess'`, `worker/src/lib/people.ts` stage 5).** When no paid verifier
-  is connected, a pattern-spelled address is offered as a best guess **only** when a real address
-  at that same domain established the pattern (never a blind first.last), it is not free webmail,
-  and the free basic check passes (a real mail server). Our own sending is then the test: a bounce
-  suppresses it (`bounces.ts`), the owner approves each first email, and the screen calls it "our
-  best guess … confirmed by the first send" — never a confirmed address. A new tally bucket
-  (`guess`) keeps it apart from confirmed own-address leads on the Progress screen.
-- **Pattern from the whole saved store.** Stage 5 now derives the pattern from kept addresses
-  (`crm_people_known`) as well as this run's, so one address ever seen at a domain spells the rest
-  for free.
+- **Published** — on the company's own website or elsewhere on the web (`how: 'site'` / `'web'`). Free.
+- **Supplier-verified** — Icypeas returns addresses at a confidence level we accept
+  (ultra_sure / very_sure / probable). Paid per address found; a miss is free.
+- **Pattern, then mailbox-verified** (`how: 'pattern'`, `worker/src/lib/people.ts` stage 5). The
+  address is spelled the way this very company writes its own — the pattern learnt from a real
+  address at this same domain, this run or kept from before (`crm_people_known`) — and is used
+  **only when a connected verifier confirms the mailbox itself is live**. No verifier, no proof:
+  the address is dropped and the company's shared address is used. Nothing is guessed.
+
+**The honest consequence.** Proving a mailbox needs an SMTP probe our Worker cannot make (port 25
+blocked, `smtp.ts`), so there is **no free way to guarantee a live address**. Free-and-proven =
+published addresses only (limited coverage). Real-and-live at scale = pay Icypeas (a finder
+waterfall with its own verification), and optionally connect a mailbox verifier so even pattern
+and published addresses are confirmed before the first send. Bounce suppression (`bounces.ts`)
+stays the backstop. No free lever changes this: the coverage Explee and Icypeas give is paid.
+
 - **Companies House — held, on purpose.** Campaigns source people from the business index, so a
   listing carries no company number. Wiring the register in would mean matching a listing to a
   registered firm by name, and a wrong match emails a stranger as the "director" — the exact

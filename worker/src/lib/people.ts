@@ -13,9 +13,9 @@
  *    at the company on that domain now, and that person's work address.
  * 4. Hunter, when it is the connected verifier: addresses published elsewhere.
  * 5. The way this company writes its addresses, learnt from a real address at this
- *    same domain (its site, or one kept from before). A connected verifier proves
- *    the mailbox ('pattern'); with none, it is offered as a best guess ('guess'),
- *    and our own sending is the test — a bounce suppresses it. Never a blind guess.
+ *    same domain (its site, or one kept from before), and used only when a connected
+ *    verifier confirms the mailbox itself is live. No verifier, no proof: the address
+ *    is dropped and the company's shared address is used. Nothing is ever guessed.
  *
  * Nobody found: the company's own shared address, which is what campaigns wrote
  * to before, or nobody when the customer wants named people only.
@@ -284,25 +284,24 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
     const r = await findPeople(env, who.account_id, left.map(t => t.website).filter(Boolean));
     for (const t of left) for (const p of r.people[t.website] ?? []) if (p.type === 'personal' && p.name && p.position) all.get(t.id)!.push({ name: p.name, role: p.position, email: p.email, from: 'web', how: 'web' });
   }
-  for (const t of left) {
-    const b = best(t)[0], n = b && !b.email ? nameOf(b.name) : null, domain = domains.get(t.id) ?? '';
-    if (!n || !domain) continue;
-    /* Every real address ever seen at this domain — found this run, or kept from before —
-       shows how the company writes its addresses. */
-    const seen = [...(all.get(t.id) ?? []), ...(kept.get(domain) ?? [])].filter(c => c.email);
-    const p = patternOf(seen);
-    const src = p ? seen.find(s => { const x = nameOf(s.name); return !!x && patternIn(s.email, x) === p; }) : undefined;
-    const at = src?.email.split('@')[1] ?? '', local = p && src ? spell(p, n) : '';
-    const email = local && at ? `${local}@${at}` : '';
-    if (!email || isFreeMail(at)) continue;
-    /* A verifier proves the very mailbox ('pattern'). Without one the free checks still run
-       (a real mail server, not a throwaway); our own sending is then the test, and a bounce
-       suppresses the guess (lib/bounces.ts). Only ever a confident guess — the pattern came
-       from a real address at this same domain, never a blind first.last — and the owner
-       approves each first email. */
-    const v = (await checkEmails(env, who.account_id, [email], true)).verdicts[email];
-    if (v?.status === 'valid' && v.level === 'mailbox') all.get(t.id)!.push({ ...b, email, how: 'pattern' });
-    else if (v?.level === 'basic' && v.status === 'domain_ok') all.get(t.id)!.push({ ...b, email, how: 'guess' });
+  if (verifier) {
+    for (const t of left) {
+      const b = best(t)[0], n = b && !b.email ? nameOf(b.name) : null, domain = domains.get(t.id) ?? '';
+      if (!n || !domain) continue;
+      /* Every real address ever seen at this domain — found this run, or kept from before —
+         shows how the company writes its addresses. */
+      const seen = [...(all.get(t.id) ?? []), ...(kept.get(domain) ?? [])].filter(c => c.email);
+      const p = patternOf(seen);
+      const src = p ? seen.find(s => { const x = nameOf(s.name); return !!x && patternIn(s.email, x) === p; }) : undefined;
+      const at = src?.email.split('@')[1] ?? '', local = p && src ? spell(p, n) : '';
+      const email = local && at ? `${local}@${at}` : '';
+      if (!email || isFreeMail(at)) continue;
+      /* Spelled the way this very company writes its addresses, and used only when the verifier
+         says the mailbox itself is real. Never a guess: an address we cannot prove is live is
+         dropped, and the company's shared address is used instead. */
+      const v = (await checkEmails(env, who.account_id, [email], true)).verdicts[email];
+      if (v?.status === 'valid' && v.level === 'mailbox') all.get(t.id)!.push({ ...b, email, how: 'pattern' });
+    }
   }
 
   let saved = 0;

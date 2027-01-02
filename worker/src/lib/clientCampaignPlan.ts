@@ -176,7 +176,7 @@ export function effect(before: Brief, ops: Op[]): Effect {
 /* ── What is stored ── */
 
 export type Job = '' | 'draft' | 'count' | 'find' | 'check' | 'who' | 'reword' | 'recheck' | 'mail' | 'write';
-export interface Tally { looked: number; same: number; dead: number; notfit: number; stopped: number; /** Found with a work address of their own; a best guess at their address, built from how the company writes them and confirmed by the first send; a name, but the company's address; no name at all; and left out because nobody could be written to. */ own: number; guess: number; named: number; shared: number; nobody: number }
+export interface Tally { looked: number; same: number; dead: number; notfit: number; stopped: number; /** Found with a work address of their own; a name, but the company's address; no name at all; and left out because nobody could be written to. */ own: number; named: number; shared: number; nobody: number }
 export interface Work {
   /** What the customer typed for a new campaign's place, until it is drafted. */
   placeTyped?: string;
@@ -285,7 +285,7 @@ export function cleanRows(raw: unknown): { rows: ImportRow[]; bad: number; twice
 /* ── What the browser is given ── */
 
 const parse = <T>(s: string, or: T): T => { try { return JSON.parse(s) as T; } catch { return or; } };
-export const NO_TALLY: Tally = { looked: 0, same: 0, dead: 0, notfit: 0, stopped: 0, own: 0, guess: 0, named: 0, shared: 0, nobody: 0 };
+export const NO_TALLY: Tally = { looked: 0, same: 0, dead: 0, notfit: 0, stopped: 0, own: 0, named: 0, shared: 0, nobody: 0 };
 
 export function campaignView(r: CampaignRow, counts: Counts, mails: MailCounts = NO_MAILS) {
   const brief = cleanBrief(parse(r.brief, {}));
