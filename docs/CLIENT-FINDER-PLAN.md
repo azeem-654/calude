@@ -339,6 +339,35 @@ part of our index; the Foursquare part was not checked):
   free mailboxes such as Gmail, 877 are shared ones such as info@, and about 18 look
   like a person's own. Explee found 8,126 people at 3,105 such companies for one campaign.
 
+**What tool Explee uses (read 2 January 2027, its own pages and subprocessor list).**
+It is not one tool, and not a secret. Explee ([data page](https://explee.com/agents/data),
+[vendor review](https://explee.com/agents/vendor-review)) says it holds its **own** database of
+"105M+ companies and 400M+ people profiles" built from "publicly accessible sources: business
+directories, corporate registries, professional publications, official announcements,
+professional social networks, recruitment websites and company websites". So the profile layer
+(name, job, company, LinkedIn link) is theirs, held in bulk; that is the part they give "for free".
+- **Emails are not free to them.** "Work emails and phone numbers are looked up on request, and
+  you pay only for the ones we find." For that lookup their [subprocessor list](https://explee.com/legal/subprocessors)
+  names nine "Business contact data" vendors: **FullEnrich, Findymail, Enrow, Icypeas, LeadMagic,
+  Wiza, Kitt AI, Enrichley, Proxy25**, with verifiers **ZeroBounce, MillionVerifier, Truelist,
+  No2Bounce**. That is a **waterfall**: try many finders, keep the best verified hit. It is why
+  their addresses are accurate and their hit-rate beats any single tool. **Icypeas, which we use,
+  is one of their nine.** LinkedIn is reached through **Unipile** (account connectivity) and **Wiza**.
+- **Why the exactness:** the waterfall plus verification, not a magic source. Our single finder
+  (Icypeas) is the same kind of vendor, used alone.
+- **Why so many prospects look free:** the company/people profiles are the cheap bulk part they
+  already hold; only the email lookup costs, and they meter that. This is the model we chose.
+- **What this means for us.** Two real gaps, and neither is "find their tool":
+  1. **Hit-rate:** to match them, add a second finder behind Icypeas as a waterfall (our order
+     already is website → kept → Icypeas → Hunter → pattern; a stage is easy to add). FullEnrich is
+     itself a waterfall and is usable in a product by agreement; Anymail Finder's terms allow
+     in-product use and a miss is free. Decide after one real campaign shows how many are missed.
+  2. **People at scale:** they hold 400M profiles; we look people up per company, live. Holding our
+     own would mean licensing bulk data (Coresignal/PDL scale, a large cost) or scraping LinkedIn.
+     **We do not scrape LinkedIn** — the lawsuits (§3a) and our own rule forbid it — so live lookup
+     stays, cheaper to run and safer, just slower per company. Their public count API (no key)
+     lets us size any market: e.g. steel fabricators in Pakistan 3,833; food manufacturers 13,244.
+
 **What we already do the same way:** a short email with one true fact about them, one easy
 question and no link; sending in their working hours; an answer matched by its
 thread, so one sent from a private address still arrives in the right place; a drafted reply.
