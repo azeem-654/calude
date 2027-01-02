@@ -263,10 +263,12 @@ async function find({ env, row, brief, work }: Ctx): Promise<Done> {
   const was = look.refs.length, same = look.removed.same;
   const me = await sellerOf(env, row.account_id, row.project_id);
   const trades = work.count?.trades.length ? work.count.trades : brief.trades;
+  /* Asked anew each time: the owner may have saved or taken out the key since this campaign began. */
+  const sites = await canFindPeople(env);
   const queue = trades.flatMap(trade => brief.places.map(p => ({ group: '', trade, place: p.name })));
-  await gather(env, look, queue, { size: POOL, rivals: brief.never, own: { name: me?.name ?? '', site: me?.site ?? '' }, known: await knownTo(env, row), sites: work.sites });
+  await gather(env, look, queue, { size: POOL, rivals: brief.never, own: { name: me?.name ?? '', site: me?.site ?? '' }, known: await knownTo(env, row), sites });
   const round = { judged: 0, kept: 0, ...work.round, searches: (work.round?.searches ?? 0) + 1 };
-  return { work: { ...work, look, round, tired: work.tired || round.searches >= ROUND_SEARCHES, tally: more(work, { looked: look.refs.length - was, same: look.removed.same - same }) } };
+  return { work: { ...work, sites, look, round, tired: work.tired || round.searches >= ROUND_SEARCHES, tally: more(work, { looked: look.refs.length - was, same: look.removed.same - same }) } };
 }
 
 /** What the customer has said so far by choosing: the next ones are judged by it. */
