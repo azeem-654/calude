@@ -301,7 +301,7 @@ const people = async () => {
   ok('who to write to there is worked out from the offer, and shown', plain.brief.roles.join() === 'Production Manager,Owner' && plain.counts.finding === 0 && !plain.sites, [plain.brief.roles, plain.counts]);
   ok('nobody found there: the shared address, and it says so', plain.tally.shared === plain.counts.waiting && plain.tally.own === 0, plain.tally);
 
-  for (const action of ['status', 'save', 'test', 'remove']) ok(`a customer cannot ${action} the supplier's key`, (await key(action, { apiKey: ICY }, u.T)).code === 'not_owner');
+  for (const action of ['status', 'save', 'test', 'remove', 'price']) ok(`a customer cannot ${action} the supplier's key`, (await key(action, { apiKey: ICY }, u.T)).code === 'not_owner');
   ok('nor somebody signed out', (await key('status', {}, 'nobody')).code === 'unauthorised');
   ok('something that is no key is not kept', (await key('save', { apiKey: 'my key' })).field === 'people.key' && !(await key('status')).set);
   const refused = await key('save', { apiKey: 'wrong-key-0123456789' });
@@ -327,6 +327,28 @@ const people = async () => {
   ok('a search that does not end is given up after a few looks', f7.person_name === 'Slow Motion' && f7.email === 'info@f7.example.com' && !f7.note.pend && icyReads.Slow > 4, [f7, icyReads]);
   ok('each is counted once', done.tally.own === 2 && done.tally.named === 2 && done.tally.nobody === 1 && done.tally.stopped === 1, done.tally);
   ok('only what was found is counted against the allowance', (await read("SELECT SUM(n) AS n FROM crm_verifier_usage WHERE kind = 'people' AND account_id = ? AND period LIKE 'd:%'", u.A))[0].n === 2);
+  const bought = n => icyAsked.filter(([p, b]) => p === 'email-search' && b.firstname === n).length, searched = d => icyAsked.filter(([p, b]) => p === 'find-people' && JSON.stringify(b).includes(d)).length;
+  const kept = async who => (await read('SELECT * FROM crm_people_known WHERE who = ?', who))[0];
+  ok('what the supplier said is kept, with the address, and with whom it found none for', (await kept('ali raza')).email === 'ali.raza@f2.example.com' && (await kept('omar khan')).state === 'none' && !(await kept('sara malik')), await read('SELECT who, email, state FROM crm_people_known'));
+  const spent = (await key('status')).costs;
+  ok('the owner sees what it cost: addresses bought, and names looked up', spent.found === 2 && spent.rows >= 4 && spent.credits === Math.round((2 + spent.rows * 0.02) * 100) / 100 && Math.abs(spent.cents - spent.credits * 1.9) < 0.01 && !spent.typed && spent.eachMail === null, spent);
+  ok('a price that is no price is refused at its box', (await key('price', { price: 'lots' })).field === 'people.price' && (await key('price', { price: '0' })).field === 'people.price');
+  const priced = (await key('price', { price: '$9.75' })).costs;
+  ok('their own price is used from then on', priced.typed && priced.per1000 === 975 && Math.abs(priced.cents - priced.credits * 0.975) < 0.01, priced);
+
+  /* Another customer finds the same company: nobody is asked, and nobody is paid. */
+  const v = await business('who2@camp.test', 'Roll Formers'), vid = (await camp(v, 'create', { name: 'Dental practices in Leeds' })).campaign.id;
+  await stepAll(v, vid);
+  const calls = [bought('Ali'), searched('f2.'), searched('f6.')];
+  for (const n of ['f2', 'f6']) await add('crm_project_prospects', { id: `qq-${n}`, account_id: v.A, project_id: v.P, campaign_id: vid, stage: 'finding', ref: `t:${n}`, name: `${n.toUpperCase()} Example Steel`, email: `info@${n}.example.com`, website: `http://${n}.test/?${n}`, query: 'dentists|leeds, england, united kingdom', source: 'free', status: 'ready', found_at: ago(1), note: JSON.stringify({ about: 'x', why: 'fits', at: `info@${n}.example.com` }) });
+  await run("UPDATE crm_client_campaigns SET job = 'who' WHERE id = ?", vid); await stepAll(v, vid);
+  const again = (await read('SELECT email, person_name, note FROM crm_project_prospects WHERE id = ?', 'qq-f2'))[0];
+  ok('another customer, the same company: the same person, and still named as the source', again.email === 'ali.raza@f2.example.com' && JSON.parse(again.note).who.via === 'Icypeas', again);
+  ok('…without asking the supplier again, nor where it knew nobody', JSON.stringify(calls) === JSON.stringify([bought('Ali'), searched('f2.'), searched('f6.')]) && calls[0] === 1, [calls, bought('Ali'), searched('f2.'), searched('f6.')]);
+  const two = (await key('status')).costs;
+  ok('…and it is counted as spared, by customer', two.saved === 1 && two.found === 2 && two.spared > 0.9 && two.customers.length === 2 && two.customers.find(c => c.owner === 'who2@camp.test')?.cents === 0, two);
+  ok('…and not against the second customer’s allowance', !(await read("SELECT n FROM crm_verifier_usage WHERE kind = 'people' AND account_id = ?", v.A)).length);
+
   const shown = (await camp(u, 'people', { id, stage: 'waiting' }));
   ok('the list says how many have an address of their own', shown.own === 2, shown.own);
 
@@ -336,6 +358,7 @@ const people = async () => {
   ok('another job: whoever was found goes, and the shared address is back meanwhile', (await f('f2')).stage === 'finding' && (await f('f2')).email === 'info@f2.example.com' && !(await f('f2')).person_name && (await f('f1')).email === 'sara.malik@f1.example.com' && (await f('f1')).stage === 'approved', await f('f2'));
   await stepAll(u, id);
   ok('…and the best there is found again', (await f('f2')).email === 'ali.raza@f2.example.com' && (await f('f3')).person_name === 'Omar Khan', await f('f2'));
+  ok('…without paying for the same person twice', bought('Ali') === 1 && bought('Omar') === 1, [bought('Ali'), bought('Omar')]);
 
   /* Only named people: it asks before it drops the rest. */
   const q = await camp(u, 'save', { id, brief: { reach: 'person' } });
@@ -346,10 +369,15 @@ const people = async () => {
   /* The supplier has no credits left: said to the owner, and the campaign goes on. */
   icyBroke = true;
   await camp(u, 'save', { id, brief: { reach: 'any' } });
-  await firm('f8'); await run("UPDATE crm_client_campaigns SET job = 'who' WHERE id = ?", id);
+  await firm('f8'); /* and one that nothing is kept of */ await firm('f9'); await run("UPDATE crm_client_campaigns SET job = 'who' WHERE id = ?", id);
   const dry = (await stepAll(u, id)).campaign;
   ok('no credits left: the owner is told why, and nothing stops', (await key('status')).lastError.includes('no credits') && (await f('f8')).email === 'info@f8.example.com' && !dry.failed, [await key('status'), dry.failed]);
   icyBroke = false;
+  /* Asked to be removed, once: gone from what is kept, and not kept again. */
+  const out = await api('leaddir.php', { token: OWNER, action: 'remove', email: 'ali.raza@f2.example.com' });
+  ok('somebody who asks to be removed is not kept either', out.success && !(await kept('ali raza')), [out, await kept('ali raza')]);
+  await camp(u, 'save', { id, brief: { roles: ['Production Manager'] } }); await stepAll(u, id);
+  ok('…nor written to, nor kept when the supplier names them again', !(await kept('ali raza'))?.email && (await f('f2'))?.email !== 'ali.raza@f2.example.com', [await kept('ali raza'), await f('f2')]);
   await key('remove');
   ok('taken out', !(await key('status')).set);
 };
@@ -502,8 +530,31 @@ const customer = async w => {
   await ctx.close();
 };
 
+/* The owner's card with what people cost. Last and alone: Settings asks for a great deal at once, and the local server quits when a page is left in the middle of it. */
+const costCard = async () => {
+  const key = (action, more = {}) => api('people-finder.php', { token: OWNER, action, ...more });
+  await key('save', { apiKey: ICY }); const c = (await key('price', { price: '9.75' })).costs;
+  for (const w of [390, 1280]) {
+    const { ctx, p, errs } = await open(w, 'owner@camp.test');
+    /* Quiet first, as below: the local server quits when a page is left in the middle of a request. */
+    const quiet = () => p.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
+    await quiet(); await p.goto(`${B}/settings`, { waitUntil: 'domcontentloaded' });
+    await p.getByRole('button', { name: /^Platform services/ }).first().click();
+    const card = p.locator('#platform-people-finder'); await card.getByText('This month, for all customers').waitFor();
+    const t = await card.innerText();
+    ok(`${w}: the owner's card says what was paid, what was free, and what each person cost`, t.includes(`${c.found} address`) && t.includes(`${c.saved} address`) && /at your \$9\.75 for 1,000/.test(t) && /a customer pays 4¢ an email/.test(t) && /who2@camp\.test/.test(t), t);
+    await card.locator('[data-field="people.price"]').fill('lots'); await card.getByRole('button', { name: 'Save price' }).click();
+    await card.getByText(/Type what you pay/).waitFor();
+    const r = await card.evaluate(e => ({ over: document.documentElement.scrollWidth - innerWidth, wide: [...e.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > e.getBoundingClientRect().right + 1).length, dead: window.__deadEnds ?? [] }));
+    ok(`${w}: the card fits, and a wrong price is said on it`, r.over <= 0 && !r.wide && !r.dead.length && !errs.length, [r, errs]);
+    if (shots) await card.screenshot({ path: `${shots}/ca-cost-${w}.png` });
+    await quiet(); await ctx.close();
+  }
+};
+
 const only = process.env.ONLY ?? '';
 await Promise.all([...(only && only !== 'api' ? [] : [robo(), people()]), ...(only && only !== 'ui' ? [] : [customer(390), customer(1280)])]);
+if (only !== 'ui') await costCard();
 await br.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 stop(); process.exit(fail ? 1 : 0);

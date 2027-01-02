@@ -239,7 +239,7 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
       powers: 'Campaigns: the person who decides at a company, and their own work address, when the company’s website does not say',
       state: !k.set ? 'off' : k.status === 'ok' ? 'ok' : k.status === 'error' ? 'error' : 'unchecked',
       detail: !k.set ? 'Not set. Campaigns name only the people a company names on its own website, and write to the shared address otherwise.'
-        : k.status === 'ok' ? `Working. This month: ${k.month} address${k.month === 1 ? '' : 'es'} found for all customers.`
+        : k.status === 'ok' ? `Working. This month: ${k.costs.found} address${k.costs.found === 1 ? '' : 'es'} paid for, ${k.costs.saved} used again free.`
           : k.status === 'error' ? 'It did not work the last time it was used: see the reason below. Campaigns go on with what companies publish themselves.'
             : 'Saved, not yet proved. Press "Test connection" below.',
       checkedAt: k.set && k.status !== 'unknown' ? k.updatedAt : null,

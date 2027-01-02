@@ -1305,9 +1305,11 @@ $1 a month.
       too once this goes live): campaigns now look for the person who decides at
       each company. Without a key they find only people a company names on its own website.
       To reach the others: make an account at https://app.icypeas.com (read 2027-01-02: $19 a
-      month for 1,000 credits, $89 for 10,000; one credit is one address found), copy the API key,
-      and paste it at Settings, Platform services, **People finder (Icypeas)**. Start with the
-      small plan. The lawyer's question 11 comes before real customers use it.
+      month for 1,000 credits, $39 for 4,000, $89 for 10,000; one credit is one address found, and unused
+      credits do not run out), copy the API key,
+      and paste it at Settings, Platform services, **People finder (Icypeas)**. The $39 plan
+      is the best value to start with: half the price for each address of the $19 one. Then type 9.75 as
+      what you pay for 1,000 credits on the same card, so the costs shown there are right. The lawyer's question 11 comes before real customers use it.
 - [ ] Choose which free government registers to add next. Looked at on 2026-12-27;
       how many are new to the index is not measured yet, and a lawyer should see
       the ones marked §, which are partly people working for themselves:

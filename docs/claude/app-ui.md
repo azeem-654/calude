@@ -161,6 +161,9 @@ workspace's own `crm_project_prospects` with `campaign_id` and `stage` on them
   `brief.reach` 'person' leaves out businesses without a named person's address. Other
   jobs send those waiting back to `finding`; approved people are never changed. A name
   from the AI counts only when `proven` finds it on the page beside its job.
+  What the supplier says is kept for every customer and looked at first, empty answers too
+  (`lib/peopleKnown.ts`, `KEEP`, migration 0136): no customer's id goes into that store, and a
+  new way of finding people must write to it. `costOf` is the owner's bill on the People finder card.
   `who.via` puts the supplier's name in the first email (`dress`): **its terms demand
   it, so never drop it**. Somebody who opted out is dropped, not replaced by info@.
 - A failure nobody is watching is tried again every 15 minutes for a day (`AGAIN`);

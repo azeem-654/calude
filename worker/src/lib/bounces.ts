@@ -21,6 +21,7 @@
  */
 import { installSecret, nowIso, type Env } from './db';
 import { hostedConfig } from './hostedMail';
+import { addressBounced } from './peopleKnown';
 
 export type Why = 'bounced' | 'complained';
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -34,6 +35,8 @@ export async function suppress(env: Env, accountId: string, emails: string[], wh
     const r = await env.DB.prepare('INSERT OR IGNORE INTO crm_unsubscribes (account_id, email, campaign_id, at) VALUES (?, ?, ?, ?)')
       .bind(accountId, raw, why, nowIso()).run().catch(() => null);
     n += r?.meta?.changes ?? 0;
+    /* Kept for every customer's campaigns: dead for one is dead for all. */
+    if (why === 'bounced') await addressBounced(env, raw);
     await env.DB.prepare(
       `UPDATE crm_delivery_log SET status = ?, detail = ? WHERE id = (
          SELECT id FROM crm_delivery_log WHERE account_id = ? AND recipient = ? AND channel = 'email' ORDER BY created_at DESC LIMIT 1)`,

@@ -29,6 +29,7 @@
  * directory that was searched before this keeps the record of who saw whom.
  */
 import { body, fail, json } from '../lib/http';
+import { forgetPerson } from '../lib/peopleKnown';
 import { nowIso, userFromToken, workspaceAccess, type Env, type SessionUser } from '../lib/db';
 import {
   REVEAL_BUDGET, ROWS_PER_BATCH, ensureSchema, facetsOf, industriesLike, insertArgs, insertSql, key,
@@ -272,6 +273,8 @@ export async function handleLeadDir(req: Request, env: Env): Promise<Response> {
     }
     if (list.length) ops.push(db.prepare("UPDATE ld_meta SET v = MAX(0, CAST(v AS INTEGER) - ?) WHERE k = 'total'").bind(list.length));
     if (ops.length) await db.batch(ops);
+    /* And out of what the people finder keeps for campaigns (lib/peopleKnown.ts). */
+    for (const e of new Set([email, ...list.map(p => String(p.dedupe))].filter(Boolean))) await forgetPerson(env, e);
     return json({ success: true, removed: list.length, passedTo: passed });
   }
 

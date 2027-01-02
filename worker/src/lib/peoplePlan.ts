@@ -62,6 +62,8 @@ export function jobFit(title: string, roles: string[]): number {
   });
   return best || (LEADS.find(([re]) => re.test(t))?.[1] ?? 0);
 }
+/** What a job scores for being in charge of something, when it is none of those asked for. */
+export const LEADS_AT_MOST = Math.max(...LEADS.map(([, n]) => n));
 /** Below this, the company's own address is a better bet than this person. */
 export const FITS = 30;
 
@@ -193,7 +195,7 @@ export function patternOf(known: { name: string; email: string }[]): Pattern | '
 /* ── Who it is going to be ── */
 
 export type How = 'site' | 'supplier' | 'web' | 'pattern' | '';
-export interface Candidate { name: string; role: string; email: string; /** Where the name is from. */ from: 'site' | 'supplier' | 'web'; /** Where the address is from. */ how: How; page?: string; profile?: string }
+export interface Candidate { name: string; role: string; email: string; /** Where the name is from. */ from: 'site' | 'supplier' | 'web'; /** Where the address is from. */ how: How; page?: string; profile?: string; /** The address was kept from before, and cost nothing now. */ saved?: boolean }
 
 /** One of each person, each with everything that is known of them, the best first. */
 export function inOrder(all: Candidate[], roles: string[]): (Candidate & { fit: number })[] {
@@ -205,7 +207,7 @@ export function inOrder(all: Candidate[], roles: string[]): (Candidate & { fit: 
     const old = out.find(x => samePerson(x.name, c.name));
     if (!old) { out.push({ ...c, name: n.full, role: clip(c.role, 80), fit }); continue; }
     if (fit > old.fit) { old.fit = fit; old.role = clip(c.role, 80); }
-    if (!old.email && c.email) { old.email = c.email; old.how = c.how; }
+    if (!old.email && c.email) { old.email = c.email; old.how = c.how; old.saved = c.saved; }
     old.page ||= c.page; old.profile ||= c.profile;
   }
   return out.filter(x => x.fit >= FITS).sort((a, b) => b.fit - a.fit || Number(!!b.email) - Number(!!a.email));

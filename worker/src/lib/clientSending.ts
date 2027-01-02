@@ -32,6 +32,7 @@ import { styleOf } from './clientManagePlan';
 import { cleanBrief, emailKey, type Brief, type CampaignRow } from './clientCampaignPlan';
 import { parse } from './clientSetupPlan';
 import { cleanWho } from './peoplePlan';
+import { removedOf } from './placesIndex';
 import { nowIso, type Env } from './db';
 import { logDelivery } from './deliveryLog';
 import { isFreeMail } from './emailVerify';
@@ -251,6 +252,10 @@ export async function sendSome(env: Env, until: number, now = clock(env)): Promi
     if (!no.has(m.account_id)) no.set(m.account_id, await suppressedSet(env, m.account_id));
     const { why, via } = no.get(m.account_id)!.has(m.to_email) ? { why: 'They asked not to be emailed', via: '' } : await notNow(env, m);
     if (why) { await stop(env, m.id, why).run(); continue; }
+    /* Removed everywhere at their own request, perhaps after this was approved. A list that cannot be read: nothing goes now. */
+    const removed = await removedOf(env, [m.to_email]);
+    if (!removed) continue;
+    if (removed.size) { await stop(env, m.id, 'They asked to be removed').run(); continue; }
     if (!names.has(m.project_id)) names.set(m.project_id, (await sellerOf(env, m.account_id, m.project_id))?.name ?? '');
     const business = names.get(m.project_id)!;
     if (!business || !s.address) { held.add(m.campaign_id); continue; }

@@ -75,7 +75,11 @@ this inside our product, and ask for: business use only; the first email names I
 the source and offers a way to object (our software adds both); and our customers bound in
 writing to rules as strict. May we do each of these, and for which countries? Please write
 the clause our terms need. Is naming the source enough under GDPR article 14, or must the
-email link to a notice? We have not read Icypeas' data processing agreement.
+email link to a notice? Since 2 January 2027 we also keep what Icypeas gives us, for all our
+customers, so that nobody is looked up twice: a name, job, company, profile link and work address.
+An address is used for up to 180 days, and everything is deleted after a year without a new
+confirmation, or when the person asks. May we, for how long, and must we tell the person
+when we store it and not only when somebody writes to them? We have not read Icypeas' data processing agreement.
 
 ## Draft words about credit, for you to correct
 

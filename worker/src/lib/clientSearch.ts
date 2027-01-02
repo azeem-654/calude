@@ -216,8 +216,9 @@ export async function writeLetter(env: Env, who: Asker, l: Letter): Promise<Emai
     l.change ? `The owner asked for this change to the last version: <<<${l.change}>>>\nThe last version:\n<<<${l.last ?? ''}>>>` : '',
     'Rules: 50 to 100 words in the body. Plain words, short sentences, no exclamation marks, no flattery, no "I hope this finds you well".',
     l.style === 'b'
-      ? 'Open with the problem, as one short question a business like theirs would recognise. Then one true, specific thing about THEM from the material that made you think of it, if there is one. Then what you do. End with one easy question.'
-      : 'Open with one true, specific thing about THEM from the material. If nothing specific is there, open with why you are writing. Then what you do and why it matters to a business like theirs. End with one easy question.',
+      ? 'Open with the problem, as one short question a business like theirs would recognise. Then one true, specific thing about THEM from the material that made you think of it, if there is one. Then who you are and what you do, in one sentence.'
+      : 'Open with one true, specific thing about THEM from the material. If nothing specific is there, open with why you are writing. Then who you are and what you do, in one sentence. Then the one thing that fact about them means they could use it for, in their own terms: a dairy has packaging to keep dry, not "storage needs".',
+    `End with one easy question that a person can answer with "yes": may you send something small in writing, made for them, such as two or three suggestions for ${l.to.name} or an example of what they would get. Only what ${l.business} could really write from what it does. Do not ask for a call or a meeting, and do not ask two things.`,
     'Never state a price, a discount, a result, a client, an award or a number that the material does not state. Never say you met, called, visited or are a customer.',
     l.to.person && l.to.role ? 'Write it for that person\'s job: what it means for the work they are in charge of. Do not tell them what their job is, and do not say how you found them.' : '',
     `Greet them with "${hello}"${l.to.person ? '' : ", as no person's name is known"}. Sign off with "${l.from}" and "${l.business}" on two lines. No links, no placeholders, no brackets.`,

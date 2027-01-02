@@ -369,6 +369,58 @@ July 2025 and was ordered to delete the data
 and sued ProAPIs in October 2025. So: no scraping by us, the supplier must
 confirm in writing where its data comes from, and the lawyer is asked about it.
 
+## 3b. How Explee writes its emails (read 2 January 2027)
+
+28 first emails of the owner's real project were read, with the four conversations. All
+were written by its AI with no instructions from the owner. Every one has the same five parts:
+
+1. "Hi" and the first name.
+2. **One true fact about their company**, mostly from its website: what it makes, how
+   much, where. In a few, from the person's own profile.
+3. Who is writing and what the business does, in one sentence.
+4. What that fact means they could use it for. The better ones are in the reader's own terms.
+5. **One question that offers something small in writing**: "two or three suggestions" for
+   their site, or a sample quote. Never a call, a price or a link.
+
+Most are 60 to 110 words. One follow-up after three days is set, and none had gone yet. In
+the two hot answers the person said yes to, or asked for, something in writing. The booking
+link came only in its second message to one of them.
+
+**What not to copy.** Each email is signed with a different made-up person's name.
+The text shows no way to say stop. Some facts are only the company's own description
+repeated, such as steel sheds offered to a shop for children's clothes. To a dairy that asked for
+waterproofing, its answer talked about steel.
+
+**What changed in ours:** parts 4 and 5, which were vaguer (`writeLetter`). We do not know
+that this is what makes people answer: 4 answers in 276 is too few to prove it, and
+Explee's emails were not compared with another style.
+
+## 3c. Is there a cheaper or free supplier than Icypeas? (read 2 January 2027)
+
+**No free way was found that gives the same.** The free parts are built in already and are asked first:
+the company's own website, and what we have kept. Free registers such as the UK's give directors' names and
+no address. The free monthly plans read give 25 to 50 addresses, and several accounts to get around
+that would break their terms.
+
+| Supplier | 10,000 addresses | Finds by job | May we use it in our product and keep it? |
+|---|---|---|---|
+| **Icypeas** | **$89**; 4,000 for $39; credits do not run out | Yes | **Yes**: "use, reproduce, distribute, sublicense, and resell" ([terms](https://www.icypeas.com/legal/terms-of-service), 7), with the duties of section 8 |
+| [Enrow](https://enrow.io/terms) | $87 | No | **No**: for a client's own prospecting only (4.5, 8.3) |
+| [Anymail Finder](https://anymailfinder.com/legal/terms-of-service) | $199 | By kind of job, 2 credits | Yes, inside a product (6.2) |
+| [LeadMagic](https://leadmagic.io/pricing) | about $125 to $200 | Yes | Only by a special agreement |
+| [Findymail](https://www.findymail.com/pricing/) | about $166 | Not shown | Its credit plans are meant for it |
+| [Hunter](https://hunter.io/pricing) | $149 | Partly | Not read |
+| [Tomba](https://tomba.io/pricing) | $89 to $196 | Partly | Not read |
+| [Apollo](https://www.apollo.io/pricing) | Not read | Not shown | **No**, on standard terms |
+
+**Its weak side is finding, not price.** In one [test of 10,000 contacts](https://www.piloterr.com/blog/email-finder-benchmark-2026)
+it found a working address for 31%, Anymail Finder for 81% and Enrow for 85%. Piloterr sells
+an email finder too, and Icypeas' own test says 79%. In our first run it found 9 of 10, which is too
+few to judge. A search that finds nothing is free.
+
+**Advice:** Icypeas first. If a real campaign leaves many companies without a named
+person's address, add Anymail Finder **only for those**: it may be used in a product, and a miss costs nothing there either.
+
 ## 4. Our engine, or Explee's behind our screens
 
 | | Our own engine (recommended) | Explee's engine through its API |
@@ -572,7 +624,7 @@ moves only on the owner's word.
      (`docs/LAWYER-QUESTIONS.md`, 11). If Icypeas sends us somebody's objection, it must be
      taken over within 30 days, by hand today.
    - Limits for each customer account: 200 addresses a day and 1,000 a month
-     (`BUDGET.people`), and an ended trial stops it. Price: $19 for 1,000 or $89 for 10,000
+     (`BUDGET.people`), and an ended trial stops it. Price: $19 for 1,000, $39 for 4,000 or $89 for 10,000
      credits a month (read 2 January 2027); one credit is one address found.
    - **Tried with a real key on testing, 2 January 2027** (a free account's 50 credits do come
      with a key). Two searches for Al-Azeem, food factories in Leeds and general contractors in
@@ -587,6 +639,23 @@ moves only on the owner's word.
      industry): 18 opened, 5 of those name somebody with their job, and 1 prints such a person's
      own address. So websites alone are not enough: **reaching people at most companies
      needs the supplier.** Small sample, and the AI's reading of those pages was not part of it.
+10. **Nobody is paid for twice, and the cost is shown** (built 2 January 2027; `lib/peopleKnown.ts`,
+   migration 0136). On the first day the same person was bought twice in six minutes.
+   - Every person and address Icypeas gives is kept, for all customers, and so is "nobody" and "no
+     address". A campaign looks there before it asks. The store holds no customer's id.
+   - Who works there is asked again after 60 days (0.02 of a credit a name), an address after
+     180, "not found" after 30. One that bounced is not used for anybody again. What nobody has
+     confirmed for a year is deleted. "Remove a person who asks" (Lead directory) takes them out
+     here too, and stops an email to them that was already approved.
+   - An address used again is not counted against a customer's allowance. The
+     first email still names Icypeas as the source.
+   - The People finder card shows, for the month: addresses paid for, the cost, what was used
+     again free, the cost of each person reached and of each first email sent, and the same by
+     customer. The owner types what they pay for 1,000 credits; until then it is the
+     list price of the smallest plan, $19. Names looked up and addresses used again are counted from this version on.
+   - **The real bill of the first run:** 10.72 credits for 10 addresses and 36 names. So one
+     address costs about 2 cents on the $19 plan and about 1 cent on the $39 or $89 plan, out of
+     the 4 cents a customer pays. AI (about 0.4 cents, our estimate), mailboxes and card fees come on top.
 
 Tests for each step: tenant isolation (`test:security`), money (`test:credit`),
 no send without approval, no send past a cap, suppression, and both screen widths.

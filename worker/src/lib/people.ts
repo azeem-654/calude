@@ -7,10 +7,12 @@
  *
  * 1. The company's own website: who is named there with their job, and whose
  *    address is printed there.
- * 2. The supplier the install owner connected (Icypeas): who has the wanted job
+ * 2. What the supplier told us before, for any campaign (lib/peopleKnown.ts):
+ *    kept, and not paid for again.
+ * 3. The supplier the install owner connected (Icypeas): who has the wanted job
  *    at the company on that domain now, and that person's work address.
- * 3. Hunter, when it is the connected verifier: addresses published elsewhere.
- * 4. The way this company writes its addresses, seen on its own site, and only
+ * 4. Hunter, when it is the connected verifier: addresses published elsewhere.
+ * 5. The way this company writes its addresses, seen on its own site, and only
  *    when a mailbox check says the address exists.
  *
  * Nobody found: the company's own shared address, which is what campaigns wrote
@@ -35,9 +37,10 @@ import { decryptSecret, encryptSecret } from './crypto';
 import { installSecret, nowIso, type Env } from './db';
 import { PROVIDERS, allowance, checkEmails, domainOf, findPeople, installVerifier, isFreeMail, spend, syntaxOk } from './emailVerify';
 import { harvest, unmask } from './prospects';
+import { askedLately, hopeless, jobsKey, keepAddress, keepPeople, knownAt, tally, usable } from './peopleKnown';
 import { readable } from './readSite';
 import { trialForWorkspace } from './trial';
-import { TOP_JOBS, fromIcypeas, inOrder, itsOwn, jobLines, nameOf, patternIn, patternOf, peopleLinks, branchPage, proven, spell, together, type Candidate, type How } from './peoplePlan';
+import { LEADS_AT_MOST, TOP_JOBS, fromIcypeas, inOrder, itsOwn, jobLines, nameOf, patternIn, patternOf, peopleLinks, branchPage, proven, spell, samePerson, together, type Candidate, type How } from './peoplePlan';
 
 /* ── The owner's key ── */
 
@@ -95,6 +98,9 @@ async function icy(env: Env, key: string, path: string, body: Body): Promise<Ans
   if (status !== 200 || !got || got.success === false) { if (wrong.length) console.warn('icypeas', path, JSON.stringify(wrong).slice(0, 300)); return { body: null, fault: '', later: status === 0 || status === 429 || status >= 500 }; }
   return { body: got, fault: '', later: false };
 }
+/** Cents the owner pays for 1,000 credits. Their own figure, or 0 when they have typed none. Kept beside the key, and not with it: a new key has the same price. */
+export const peoplePrice = async (env: Env): Promise<number> => Number((await env.DB.prepare('SELECT provider_ref AS p FROM crm_install_providers WHERE kind = ?').bind(KIND).first<{ p: string }>().catch(() => null))?.p) || 0;
+export const savePeoplePrice = (env: Env, cents: number) => env.DB.prepare('UPDATE crm_install_providers SET provider_ref = ? WHERE kind = ?').bind(String(cents), KIND).run();
 /** Prove a key on a call that costs nothing. */
 export async function testPeopleKey(env: Env, key: string): Promise<{ ok: boolean; error: string }> {
   const r = await icy(env, key, 'find-people/count', { query: { currentJobTitle: { include: ['CEO'] }, currentCompanyWebsite: { include: ['icypeas.com'] } } });
@@ -186,21 +192,39 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
     }
   }
 
-  /* 2. The supplier: who has the job there, and then that person's address. */
+  /* 2. Kept from before. */
+  const kept = await knownAt(env, fresh.map(t => domains.get(t.id) ?? '')), tried = new Set<string>();
+  const recall = (t: Target) => {
+    const known = branchPage(t.website) ? [] : kept.get(domains.get(t.id) ?? '') ?? [], now = all.get(t.id)!;
+    now.push(...usable(known, now));
+    for (const k of known) if (hopeless(k)) for (const c of now) if (samePerson(c.name, k.name)) tried.add(`${t.id}|${nameOf(c.name)!.full}`);
+  };
+  fresh.forEach(recall);
+
+  /* 3. The supplier: who has the job there, and then that person's address. */
   const best = (t: Target) => inOrder(all.get(t.id) ?? [], roles);
   await Promise.all(fresh.map(async t => {
     const domain = domains.get(t.id);
-    if (!key || !domain || branchPage(t.website) || best(t)[0]?.email) return;
+    if (!key || !domain || branchPage(t.website)) return;
+    /* Somebody kept from before, whose job is not one of those asked for, is no reason not to look for the right one. */
+    const b = best(t)[0];
+    if (b?.email && (!b.saved || b.fit > LEADS_AT_MOST)) return;
     for (const titles of [roles, TOP_JOBS]) {
       if (!key || !titles.length) continue;
+      const jobs = jobsKey(titles, t.cc);
+      if (await askedLately(env, domain, jobs)) { if (best(t)[0]) return; continue; }
       const r = await icy(env, key, 'find-people', { query: { currentJobTitle: { include: titles }, currentCompanyWebsite: { include: [domain] }, ...(t.cc ? { location: { include: [t.cc] } } : {}) }, pagination: { size: 10 } });
       if (r.fault) { await fault(r.fault); return; }
-      const got = fromIcypeas(r.body?.leads, domain);
+      if (!r.body) continue;
+      const got = fromIcypeas(r.body.leads, domain);
+      await tally(env, who.account_id, 'people_rows', Array.isArray(r.body.leads) ? r.body.leads.length : 0);
+      await keepPeople(env, domain, jobs, got);
       all.get(t.id)!.push(...got);
+      /* Again: whoever was just confirmed there may have an address that was bought long ago and is still good. */
+      recall(t);
       if (got.length) return;
     }
   }));
-  const tried = new Set<string>();
   let open: typeof lookups = [], got = 0;
   /* The best one, and when that address cannot be found, the next: a miss costs nothing. */
   for (const round of [0, 1]) {
@@ -234,6 +258,7 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
         if (!s) continue;
         if (s.fault) { await fault(s.fault); continue; }
         if (s.email) { found++; l.c = { ...l.c, email: s.email, how: 'supplier' }; }
+        await keepAddress(env, domains.get(l.t.id) ?? '', l.c, s.email);
         if (l.t.pend) keep(l.t, l.c); else all.get(l.t.id)!.push(l.c);
       }
       open = open.filter((_, i) => !said[i]);
@@ -250,7 +275,7 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
   }
   if (key && (got || tried.size)) { const k = await installPeopleKey(env); if (k && k.status !== 'ok') await markPeopleKey(env, true); }
 
-  /* 3 and 4. What is published elsewhere, and how this company writes its addresses. */
+  /* 4 and 5. What is published elsewhere, and how this company writes its addresses. */
   const left = fresh.filter(t => !out.found.has(t.id) && !best(t)[0]?.email);
   const verifier = left.length ? await installVerifier(env) : null;
   if (verifier && PROVIDERS[verifier.provider].finds) {
@@ -270,12 +295,16 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
     }
   }
 
+  let saved = 0;
   for (const t of fresh) {
     if (out.found.has(t.id)) continue;
     const o = best(t);
     /* Somebody a little further from the job with an address of their own beats the right one behind info@. */
-    keep(t, o.find(c => c.email && c.fit >= (o[0]?.fit ?? 0) - 45) ?? o[0] ?? null);
+    const one = o.find(c => c.email && c.fit >= (o[0]?.fit ?? 0) - 45) ?? o[0] ?? null;
+    if (one?.saved && one.email) saved++;
+    keep(t, one);
   }
+  await tally(env, who.account_id, 'people_saved', saved);
   return out;
 }
 

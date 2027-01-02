@@ -134,8 +134,10 @@ const robo = async () => {
   ok('paused: nothing goes', handed() === 3);
   await sending(u, 'start', { id });
   await sql('INSERT INTO crm_unsubscribes (account_id, email, campaign_id, at) VALUES (?, ?, ?, ?)', u.A, A[6], '', ago(1));
+  await sql("INSERT INTO crm_people_known (domain, who, name, role, email, state, seen_at, looked_at) VALUES ('practice2.example.com', 'dead end', 'Dead End', 'Owner', ?, 'found', ?, ?)", A[2], ago(1), ago(1));
   await turn(5);
   const now = Object.fromEntries((await mails(id, 'step = 0')).map(m => [m.to_email.split('@')[0], m]));
+  ok('…nor for any other customer: what the people finder keeps learns it too', (await sql("SELECT state, email FROM crm_people_known WHERE who = 'dead end'"))[0]?.state === 'bounced', await sql('SELECT * FROM crm_people_known'));
   ok('an address that does not exist is never tried again', now.gone.status === 'failed' && now.gone.bounced === 1 && (await sql('SELECT campaign_id AS why FROM crm_unsubscribes WHERE account_id = ? AND email = ?', u.A, A[2]))[0]?.why === 'bounced', now.gone);
   ok('a server that is busy is tried again later', now.busy.status === 'ready' && now.busy.tries === 1 && now.busy.due_at > ago(-3), now.busy);
   ok('one nobody answered for is not sent twice', now.silent.status === 'unsure' && post.filter(m => m.to === A[3]).length === 1, [now.silent, post.filter(m => m.to === A[3]).length]);

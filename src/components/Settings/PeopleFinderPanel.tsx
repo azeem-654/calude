@@ -7,14 +7,54 @@
  */
 import { useEffect, useState } from 'react';
 import { ExternalLink, ShieldCheck } from 'lucide-react';
-import { peopleFinder, type PeopleFinderState } from '../../services/peopleFinder';
+import { peopleFinder, type PeopleCosts, type PeopleFinderState } from '../../services/peopleFinder';
 import { askConfirm } from '../shared/ConfirmDialog';
 
 const INK = '#0f172a', MUTED = '#64748b', LINE = '#e6e9f0';
 
+const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+/** Cents as money. Under ten cents, to a tenth of a cent: that is the size of these prices. */
+const money = (c: number) => (c > 0 && c < 10 ? `${(Math.round(c * 10) / 10).toLocaleString()}¢` : `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+/** What people cost the owner this month, by our own count. */
+function Costs({ c, name }: { c: PeopleCosts; name: string }) {
+  const cell = (label: string, value: string, small: string) => (
+    <div style={{ flex: '1 1 130px', minWidth: 0 }}>
+      <div style={{ fontSize: 11.5, color: MUTED }}>{label}</div>
+      <div style={{ fontSize: 18, fontWeight: 700 }}>{value}</div>
+      <div style={{ fontSize: 11.5, color: MUTED }}>{small}</div>
+    </div>
+  );
+  return (
+    <div>
+      <div style={{ fontWeight: 700, marginBottom: 6 }}>This month, for all customers</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        {cell('Paid for', many(c.found, 'address', 'addresses'), `${many(c.credits, 'credit')}, with ${many(c.rows, 'name')} looked up`)}
+        {cell('Cost', money(c.cents), c.typed ? `at your ${money(c.per1000)} for 1,000` : `at ${name}’s list price, ${money(c.per1000)} for 1,000`)}
+        {cell('Used again, free', many(c.saved, 'address', 'addresses'), c.saved ? `${money(c.spared)} not spent` : 'none yet')}
+        {cell('For each person reached', c.found + c.saved ? money(c.each) : 'None yet', `a customer pays ${money(c.sells)} an email`)}
+      </div>
+      <div style={{ color: MUTED, marginTop: 8 }}>
+        {c.eachMail === null ? 'No first email has gone out this month, so there is no cost for each email yet.' : `${many(c.mailed, 'first email')} sent this month: ${money(c.eachMail)} of this cost for each.`}
+        {' '}Kept for next time: {many(c.stored.people, 'person', 'people')}, {c.stored.addresses.toLocaleString()} with an address. AI and mailboxes are not in these figures. This is our own count; {name}’s is the one that is billed.
+      </div>
+      {c.customers.length > 1 && (
+        <div style={{ marginTop: 8 }}>
+          {c.customers.map(x => (
+            <div key={x.owner} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+              <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{x.owner}</span><span style={{ whiteSpace: 'nowrap' }}>{x.found} paid, {x.saved} free, {money(x.cents)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PeopleFinderPanel() {
   const [st, setSt] = useState<PeopleFinderState | null>(null);
   const [key, setKey] = useState('');
+  const [price, setPrice] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
@@ -24,13 +64,14 @@ export default function PeopleFinderPanel() {
   }, []);
   if (!st) return null;
   const name = st.name ?? '';
-  const run = async (what: 'save' | 'test' | 'remove') => {
+  const run = async (what: 'save' | 'test' | 'remove' | 'price') => {
     setBusy(what); setMsg(null);
-    const r = await peopleFinder(what, what === 'save' ? key.trim() : '');
+    const r = await peopleFinder(what, what === 'save' ? key.trim() : what === 'price' ? price.trim() : '');
     setBusy('');
     if (!r.success) { setMsg({ ok: false, text: r.error ?? 'That did not work.' }); return; }
     setSt(r);
     if (what === 'save') setKey('');
+    if (what === 'price') { setPrice(''); setMsg({ ok: true, text: 'Saved. The costs above use it now.' }); return; }
     setMsg(what === 'remove' ? { ok: true, text: 'Disconnected. Campaigns use the names on each company’s own website.' }
       : r.tested?.ok ? { ok: true, text: `${what === 'save' ? 'Saved, encrypted, and ' : ''}${name} accepted it.` }
       : { ok: false, text: `${what === 'save' ? 'Saved, but it did not work. ' : ''}${r.tested?.error ?? 'No answer.'}` });
@@ -49,7 +90,7 @@ export default function PeopleFinderPanel() {
       </div>
       <p style={p}>
         Campaigns look for the person who decides at each company. They read the company’s own website first, which is free. When it
-        names nobody, {name} is asked who has that job there now, and for their work address. Without a key, those companies get the
+        names nobody, it looks among the people {name} told us about before, and only then is {name} asked who has that job there now, and for their work address. Without a key, those companies get the
         email at their shared address, like info@.
       </p>
       <p style={{ ...p, fontSize: 12.5 }}>
@@ -59,7 +100,7 @@ export default function PeopleFinderPanel() {
       </p>
       {st.set && (
         <div style={{ fontSize: 12.5, color: INK, background: '#f8fafc', borderRadius: 10, padding: '10px 12px', marginBottom: 12, lineHeight: 1.6 }}>
-          This month, for all customers: <strong>{(st.month ?? 0).toLocaleString()}</strong> address{st.month === 1 ? '' : 'es'} found.
+          {st.costs && <Costs c={st.costs} name={name} />}
           {st.status === 'error' && st.lastError && <div style={{ color: '#b42318', marginTop: 4 }}>{st.lastError}</div>}
         </div>
       )}
@@ -73,6 +114,14 @@ export default function PeopleFinderPanel() {
           if (await askConfirm({ title: 'Disconnect the people finder?', message: 'Campaigns go on with the names on each company’s own website.', confirmLabel: 'Disconnect', danger: true })) void run('remove');
         }}>Disconnect</button>}
       </div>
+      {st.set && st.costs && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+          <label htmlFor="people-price" style={{ fontSize: 12.5, color: MUTED }}>What you pay for 1,000 credits, in US dollars</label>
+          <input id="people-price" inputMode="decimal" value={price} data-field="people.price" onChange={e => setPrice(e.target.value)} placeholder={(st.costs.per1000 / 100).toFixed(2)}
+            style={{ width: 90, padding: '9px 12px', border: `1px solid ${LINE}`, borderRadius: 10, fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit', background: '#fff' }} />
+          <button type="button" style={b} disabled={!!busy || !price.trim()} onClick={() => void run('price')}>{busy === 'price' ? 'Saving…' : 'Save price'}</button>
+        </div>
+      )}
       {msg && <div role="status" style={{ marginTop: 10, fontSize: 12.5, fontWeight: 600, color: msg.ok ? '#0f7b3d' : '#b42318' }}>{msg.text}</div>}
     </div>
   );
