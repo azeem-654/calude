@@ -225,6 +225,25 @@ export function cleanWho(raw: unknown): Who | null {
 
 export interface IcyLead { firstname?: string; lastname?: string; headline?: string; profileUrl?: string; lastJobTitle?: string; lastCompanyName?: string; lastCompanyWebsite?: string }
 const host = (site: string) => { try { return new URL(/^https?:\/\//i.test(site) ? site : `https://${site}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
+/** "sedalco" of bids.sedalco.co.uk. */
+const core = (domain: string) => { const p = domain.split('.'); return p[p.length - (p.length > 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p[p.length - 2]) ? 3 : 2)] ?? ''; };
+const PLAIN = new Set(['company', 'group', 'services', 'service', 'solutions', 'construction', 'contractors', 'contractor', 'contracting', 'builders', 'building', 'homes', 'systems', 'industries', 'international', 'limited', 'corporation', 'design', 'engineering', 'management', 'north', 'south', 'east', 'west', 'the', 'and']);
+/**
+ * Is the address a directory lists for a company really that company's? Its
+ * records are merged from many lists, and a builder in Dallas came with the
+ * address of a kidney clinic (2027-01-02): written to, it reaches a stranger,
+ * and everybody "found there" is somebody else's staff. With a website to hold
+ * it against, the address has to share its domain or the company's name.
+ */
+export function itsOwn(mailDomain: string, website: string, name: string): boolean {
+  const site = host(website), mail = mailDomain.toLowerCase();
+  if (!site || !mail) return true;
+  if (mail === site || mail.endsWith(`.${site}`) || site.endsWith(`.${mail}`)) return true;
+  const m = core(mail).replace(/[^a-z0-9]/g, ''), s = core(site).replace(/[^a-z0-9]/g, '');
+  if (m === s || (Math.min(m.length, s.length) >= 5 && (m.includes(s) || s.includes(m)))) return true;
+  const said = name.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^a-z0-9]+/).filter(Boolean);
+  return (m.length >= 4 && said.join('').includes(m)) || said.some(w => w.length >= 4 && !PLAIN.has(w) && m.includes(w));
+}
 /** Somebody whose company now is the one on this domain. A record that names no website proves nothing. */
 export const worksThere = (l: IcyLead, domain: string) => { const h = host(String(l.lastCompanyWebsite ?? '')); return !!h && (h === domain || h.endsWith(`.${domain}`) || domain.endsWith(`.${h}`)); };
 export function fromIcypeas(leads: unknown, domain: string): Candidate[] {

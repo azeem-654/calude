@@ -37,7 +37,7 @@ import { PROVIDERS, allowance, checkEmails, domainOf, findPeople, installVerifie
 import { harvest, unmask } from './prospects';
 import { readable } from './readSite';
 import { trialForWorkspace } from './trial';
-import { TOP_JOBS, fromIcypeas, inOrder, jobLines, nameOf, patternIn, patternOf, peopleLinks, branchPage, proven, spell, together, type Candidate, type How } from './peoplePlan';
+import { TOP_JOBS, fromIcypeas, inOrder, itsOwn, jobLines, nameOf, patternIn, patternOf, peopleLinks, branchPage, proven, spell, together, type Candidate, type How } from './peoplePlan';
 
 /* ── The owner's key ── */
 
@@ -157,7 +157,7 @@ export async function findWho(env: Env, who: Asker, targets: Target[], roles: st
   const fresh = targets.filter(t => !t.pend), domains = new Map<string, string>(), sites = new Map<string, Site>(), all = new Map<string, Candidate[]>();
   for (const t of targets) {
     const mail = t.email.split('@')[1] ?? '';
-    domains.set(t.id, mail && !isFreeMail(mail) ? mail : domainOf(t.website));
+    domains.set(t.id, mail && !isFreeMail(mail) && itsOwn(mail, t.website, t.name) ? mail : domainOf(t.website));
     if (t.pend) lookups.push({ t, c: { name: t.pend.name, role: t.pend.role, email: '', from: 'supplier', how: 'supplier', page: t.pend.page, profile: t.pend.profile }, id: t.pend.id, tries: t.pend.tries });
   }
 

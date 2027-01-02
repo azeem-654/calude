@@ -54,9 +54,12 @@ export const notSent = (on = false) => (on ? 'This campaign is sending, so an em
 
 /** Whose address it is and where it came from. Said as it is: a shared address is never called somebody's own. */
 const HOW = { site: 'on their website', supplier: 'from Icypeas', web: 'published on the web', pattern: 'built the way their company writes addresses, and the mailbox exists', '': '' } as const;
-export function whoseAddress(name: string, w: Who | null): string {
+/* Nobody can tell whose inbox a webmail address is, so it is not called the company's. */
+const WEBMAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|gmx|proton(mail)?|yandex)\./i;
+export function whoseAddress(name: string, w: Who | null, email: string): string {
   if (!w) return '';
   if (w.own) return `Their own address${HOW[w.how] ? `, ${HOW[w.how]}` : ''}`;
+  if (WEBMAIL.test(email)) return name ? 'The address the business directory lists. We did not find their own.' : 'The address the business directory lists. We found nobody by name.';
   return name ? 'The company’s shared address. We did not find their own.' : 'The company’s shared address. We found nobody by name.';
 }
 /** How many of them the directory has that we can use. */

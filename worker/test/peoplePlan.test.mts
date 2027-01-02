@@ -1,5 +1,5 @@
 /** Who to write to at a company: the rules (npm run test:peopleplan). */
-import { FITS, TOP_JOBS, branchPage, cleanWho, fromIcypeas, inOrder, jobFit, jobLines, nameOf, patternIn, patternOf, peopleLinks, proven, samePerson, spell, together, worksThere, type Candidate } from '../src/lib/peoplePlan';
+import { FITS, TOP_JOBS, branchPage, cleanWho, fromIcypeas, inOrder, itsOwn, jobFit, jobLines, nameOf, patternIn, patternOf, peopleLinks, proven, samePerson, spell, together, worksThere, type Candidate } from '../src/lib/peoplePlan';
 
 let bad = 0;
 const ok = (what: string, yes: boolean, got?: unknown) => { console.log(`${yes ? 'ok  ' : 'FAIL'} ${what}${yes || got === undefined ? '' : `\n     got ${JSON.stringify(got)}`}`); if (!yes) bad++; };
@@ -37,6 +37,11 @@ const html = `<a href="/">Home</a><a href="/products">Products</a><a href="/cont
 const links = peopleLinks(html, 'https://www.acme.test/');
 is('the pages that name people, best first', links.map(l => new URL(l).pathname), ['/our-team/', '/company/leadership', '/about', '/contact-us']);
 is('a branch on the site of a chain', ['https://www.marriott.com/dalch', 'https://x.test/offices/leeds', 'https://x.test', 'https://x.test/en/', 'https://x.test/index.html', 'x.test/?a=b', ''].map(branchPage), [true, true, false, false, false, false, false]);
+is('whose address the directory lists', ([
+  ['davita.com', 'http://gallagher-construction.com', 'Gallagher Construction Co.'], ['sedalco.com', 'https://www.hrncir-construction.com', 'Hrncir Construction'],
+  ['prim.com', 'http://www.prim.com/', 'Primoris Services Corporation'], ['smithandco.co.uk', 'https://smithandco.com', 'Smith & Co'], ['mail.acme.com', 'acme.com', 'Acme'],
+  ['bakersyard.com', 'https://theyard.test', 'Bakers Yard'], ['triarcbuilds.com', 'http://www.triarc-llc.com/', 'TriArc Construction'], ['anything.com', '', 'No Website Ltd'], ['constructionpros.com', 'http://gallagher-construction.com', 'Gallagher Construction Co.'],
+] as [string, string, string][]).map(a => itsOwn(...a)), [false, false, true, true, true, true, true, true, false]);
 ok('a page with no base is no page', peopleLinks(html, 'nonsense').length === 0);
 ok('only the lines about jobs are sent', jobLines(page).includes('Sara Malik') && !jobLines(`${'x\n'.repeat(50)}CEO: Ann Lee`).startsWith('x\nx\nx'));
 is('nothing about anybody: nothing', jobLines('We make steel.\nCall us.'), '');

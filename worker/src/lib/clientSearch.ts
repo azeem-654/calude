@@ -11,10 +11,10 @@
  */
 import { aiBudget, aiRefund, askGemini, loadAiKey, type Inside } from './ai';
 import type { Env } from './db';
-import { basicVerdict, mailDns, type MailDns } from './emailVerify';
+import { basicVerdict, isFreeMail, mailDns, type MailDns } from './emailVerify';
 import { searchPlaces } from './placesIndex';
-import { aboutOf } from './prospects';
-import { nameOf } from './peoplePlan';
+import { JUNK_LOCAL, aboutOf } from './prospects';
+import { itsOwn, nameOf } from './peoplePlan';
 import { fetchPage, readable } from './readSite';
 import { answerOf, companyKeys, isRival, ownSite, type Email, type Lead, type Look, type Size } from './clientSetupPlan';
 
@@ -95,7 +95,10 @@ export async function gather(env: Env, look: Look, queue: Search[], o: Gather): 
     look.searches++;
     let mine = share(q.group);
     let whole = true;
-    for (const p of r.prospects) {
+    for (const listed of r.prospects) {
+      const domain = listed.email.toLowerCase().split('@')[1] ?? '';
+      /* Another company's address, or one for complaints: as if it had none. */
+      const p = domain && !JUNK_LOCAL.test(listed.email) && (isFreeMail(domain) || itsOwn(domain, ownSite(listed.website), listed.name)) ? listed : { ...listed, email: '' };
       if (!(p.email || o.sites && ownSite(p.website)) || refs.has(p.ref)) continue;
       /* Enough of these: the rest of the page is read again when more are wanted. */
       if (mine >= each) { whole = false; break; }

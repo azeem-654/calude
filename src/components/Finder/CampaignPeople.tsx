@@ -88,7 +88,7 @@ export default function CampaignPeople({ c, act, busy, working, error, setError,
                     <span>{c.kind === 'import' ? [p.person !== p.name && p.person, p.role].filter(Boolean).join(', ') : `${cap(p.category)}${p.address ? `, ${p.address}` : ''}`}</span>
                     {c.kind === 'find' && p.person && <span className="fd-lead-person"><b>{p.person}</b>{p.role ? `, ${p.role}` : ''}{p.who?.profile ? <> · <a href={p.who.profile} target="_blank" rel="noreferrer noopener">LinkedIn</a></> : p.who?.page ? <> · <a href={p.who.page} target="_blank" rel="noreferrer noopener">Where we read it</a></> : null}</span>}
                     <span className="fd-lead-at">{p.email}{p.website && <> · <a href={/^https?:/.test(p.website) ? p.website : `https://${p.website}`} target="_blank" rel="noreferrer noopener">{siteName(p.website)}</a></>}</span>
-                    {p.who && stage !== 'no' && <span className="fd-lead-own" data-own={p.who.own ? '1' : undefined}>{whoseAddress(p.person, p.who)}</span>}
+                    {p.who && stage !== 'no' && <span className="fd-lead-own" data-own={p.who.own ? '1' : undefined}>{whoseAddress(p.person, p.who, p.email)}</span>}
                     {stage === 'no' ? p.no && <p>{p.no}</p> : p.why && <p>{p.why}</p>}
                   </div>
                   {no?.id === p.id ? (

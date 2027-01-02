@@ -62,7 +62,7 @@ const answer = said => {
     return { reply: '' };
   }
   if (has('Say which person at such a company')) return { jobs: ['Production Manager', 'Owner'] };
-  if (has('List the people it names')) return { out: [...said.matchAll(/^COMPANY (\d+): (.*)$/gm)].map(([, i, name]) => ({ i: Number(i), people: name === 'F1 Steel' ? [{ name: 'Sara Malik', job: 'Production Manager' }, { name: 'Tom Gold', job: 'Owner' }] : name === 'F3 Steel' ? [{ name: 'Omar Khan', job: 'Owner' }] : [{ name: 'Made Up', job: 'owner' }] })) };
+  if (has('List the people it names')) return { out: [...said.matchAll(/^COMPANY (\d+): (.*)$/gm)].map(([, i, name]) => ({ i: Number(i), people: name === 'F1 Example Steel' ? [{ name: 'Sara Malik', job: 'Production Manager' }, { name: 'Tom Gold', job: 'Owner' }] : name === 'F3 Example Steel' ? [{ name: 'Omar Khan', job: 'Owner' }] : [{ name: 'Made Up', job: 'owner' }] })) };
   if (has('Wanted: Nobody')) return { kinds: ['astronauts'] };
   if (has('brings up the wrong businesses') || has('has nothing under the names')) return { kinds: ['orthodontists'] };
   if (has('Check a list of businesses')) {
@@ -310,7 +310,7 @@ const people = async () => {
   ok('a good key works, and never comes back', saved.status === 'ok' && !JSON.stringify([saved, await key('status'), await api('platform.php', { token: OWNER, action: 'status' })]).includes(ICY), saved);
   ok('it is encrypted where it is kept', !(await read("SELECT credentials FROM crm_install_providers WHERE kind = 'people_finder'"))[0].credentials.includes(ICY));
 
-  const firm = (n, email = `info@${n}.example.com`) => add('crm_project_prospects', { id: `pp-${n}`, account_id: u.A, project_id: u.P, campaign_id: id, stage: 'finding', ref: `t:${n}`, name: `${n.toUpperCase()} Steel`, email, website: n === 'f8' ? 'http://f8.test/branches/leeds' : `http://${n}.test/?${n}`, query: 'dentists|leeds, england, united kingdom', source: 'free', status: 'ready', found_at: ago(1), note: JSON.stringify({ about: 'x', why: 'fits', at: email }) });
+  const firm = (n, email = `info@${n}.example.com`) => add('crm_project_prospects', { id: `pp-${n}`, account_id: u.A, project_id: u.P, campaign_id: id, stage: 'finding', ref: `t:${n}`, name: `${n.toUpperCase()} Example Steel`, email, website: n === 'f8' ? 'http://f8.test/branches/leeds' : `http://${n}.test/?${n}`, query: 'dentists|leeds, england, united kingdom', source: 'free', status: 'ready', found_at: ago(1), note: JSON.stringify({ about: 'x', why: 'fits', at: email }) });
   const f = async n => { const r = (await read('SELECT stage, email, email_status, person_name, person_role, note FROM crm_project_prospects WHERE id = ?', `pp-${n}`))[0]; return r && { ...r, note: JSON.parse(r.note) }; };
   await add('crm_unsubscribes', { account_id: u.A, email: 'nora@f4.example.com', at: ago(1) });
   for (const n of ['f1', 'f2', 'f3', 'f4', 'f6', 'f7']) await firm(n);

@@ -73,7 +73,7 @@ export default function FinderTalk({ id, onChange }: { id: string; onChange: () 
       <div className="fd-talk-head">
         <div><h2>{t.name}</h2>
           <p className="fd-help">{[p.name && `${p.name}${p.role ? `, ${p.role}` : ''}`, t.to, p.phone].filter(Boolean).join(' · ')}{p.website && <> · <a href={p.website} target="_blank" rel="noreferrer noopener">{siteName(p.website)}</a></>}{p.who?.profile && <> · <a href={p.who.profile} target="_blank" rel="noreferrer noopener">LinkedIn</a></>}</p>
-          {(p.about || p.address || p.who) && <details className="fd-more"><summary>About them</summary><p className="fd-help">{[p.about, p.category && cap(p.category), p.address, whoseAddress(p.name, p.who)].filter(Boolean).map(x => x.replace(/\.?$/, '.')).join(' ')}</p></details>}
+          {(p.about || p.address || p.who) && <details className="fd-more"><summary>About them</summary><p className="fd-help">{[p.about, p.category && cap(p.category), p.address, whoseAddress(p.name, p.who, t.to)].filter(Boolean).map(x => x.replace(/\.?$/, '.')).join(' ')}</p></details>}
           {t.why && <p className="fd-help">{t.why}</p>}</div>
         {t.sort === 'stop' || t.sort === 'auto' ? <span className="fd-pill" data-tone={t.sort === 'stop' ? 'warn' : 'idle'}>{SORT_WORD[t.sort]}</span> : (
           <div className="fd-talk-b">

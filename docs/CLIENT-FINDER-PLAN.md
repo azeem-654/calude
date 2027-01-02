@@ -576,10 +576,12 @@ moves only on the owner's word.
      credits a month (read 2 January 2027); one credit is one address found.
    - **Tried with a real key on testing, 2 January 2027** (a free account's 50 credits do come
      with a key). Two searches for Al-Azeem, food factories in Leeds and general contractors in
-     Dallas: of the 9 companies kept, 7 have a named person with a fitting job and 6 of those
-     their own work address. Nothing was sent, so whether the addresses deliver is not known.
-     Small sample. The same run showed the directory bringing printers for "commercial
-     contractors"; corrected in `matchTrade`.
+     Dallas: of the 18 companies kept, 10 have a named person with a fitting job and 9 of those
+     their own work address, for 10 credits. Nothing was sent, so whether the addresses deliver
+     is not known. Small sample. The run also showed two faults, both corrected: "commercial
+     contractors" brought printers (`matchTrade`), and the directory had another company's
+     address for two builders, so for one of them we looked among that company's staff (`itsOwn`; the
+     19th company, turned down).
    - Before that, without a key: the website reader was run on
      34 real company sites from our own test data (mostly US estate agents, and Pakistani
      industry): 18 opened, 5 of those name somebody with their job, and 1 prints such a person's

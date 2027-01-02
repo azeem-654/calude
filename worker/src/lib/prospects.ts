@@ -366,7 +366,8 @@ export interface Contactable {
  * the difference between a prospect list and a list of WordPress developers.
  */
 const JUNK = /@(example|sentry|wordpress|wixpress|squarespace|shopify|godaddy|sentry\.io|cloudflare|googlemail\.test)\./i;
-const JUNK_LOCAL = /^(no-?reply|donotreply|postmaster|abuse|webmaster|hostmaster|privacy|dmca)@/i;
+/** Inboxes for complaints and machines: never somebody to sell to. */
+export const JUNK_LOCAL = /^(no-?reply|donotreply|postmaster|abuse|webmaster|hostmaster|privacy|dmca|hipaa|gdpr|dpo|unsubscribe)@/i;
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}/gi;
 
