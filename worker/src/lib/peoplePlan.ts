@@ -9,8 +9,12 @@
  * (`proven`), or came from a supplier's record of somebody who works there now
  * (`worksThere`). An address is theirs only when it was published, was confirmed
  * by the supplier, or follows the way this very company writes its addresses AND
- * a mailbox check says it exists. Anything less is the company's shared address,
- * and is called that on the screen.
+ * a mailbox check says it exists (`how: 'pattern'`). When no paid verifier is
+ * connected, that same spelling — built from a real address at this same domain —
+ * is offered as a best guess (`how: 'guess'`), proven not by a credit but by our
+ * own sending: a bounce suppresses it (lib/bounces.ts). A blind first.last with no
+ * real address to go on is never guessed. Anything less is the company's shared
+ * address, and is called that on the screen.
  */
 
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, n);
@@ -194,7 +198,7 @@ export function patternOf(known: { name: string; email: string }[]): Pattern | '
 
 /* ── Who it is going to be ── */
 
-export type How = 'site' | 'supplier' | 'web' | 'pattern' | '';
+export type How = 'site' | 'supplier' | 'web' | 'pattern' | 'guess' | '';
 export interface Candidate { name: string; role: string; email: string; /** Where the name is from. */ from: 'site' | 'supplier' | 'web'; /** Where the address is from. */ how: How; page?: string; profile?: string; /** The address was kept from before, and cost nothing now. */ saved?: boolean }
 
 /** One of each person, each with everything that is known of them, the best first. */
@@ -219,7 +223,7 @@ export function cleanWho(raw: unknown): Who | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Record<string, unknown>;
   const url = (v: unknown) => (/^https?:\/\/[^\s"'<>]+$/i.test(String(v ?? '')) ? String(v).slice(0, 300) : undefined);
-  const how = (['site', 'supplier', 'web', 'pattern'] as const).find(h => h === d.how) ?? '';
+  const how = (['site', 'supplier', 'web', 'pattern', 'guess'] as const).find(h => h === d.how) ?? '';
   return { how, own: d.own === true, via: clip(d.via, 40) || undefined, page: url(d.page), profile: url(d.profile) };
 }
 

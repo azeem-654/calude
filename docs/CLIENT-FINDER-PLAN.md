@@ -499,6 +499,27 @@ The missing piece is named people at companies that publish none, and that has n
 Recommended order: site → saved pattern → Companies House (UK) → **verify-by-send for a
 confident guess** → Icypeas only for what is still missing.
 
+### Built 2 January 2027 (commit on staging)
+
+Two of the three free levers are in, gated for reputation. `npm run test:campaigns` 108,
+`test:sending` (below), `test:peopleplan` 15, typecheck clean.
+
+- **Verify-by-send (`how: 'guess'`, `worker/src/lib/people.ts` stage 5).** When no paid verifier
+  is connected, a pattern-spelled address is offered as a best guess **only** when a real address
+  at that same domain established the pattern (never a blind first.last), it is not free webmail,
+  and the free basic check passes (a real mail server). Our own sending is then the test: a bounce
+  suppresses it (`bounces.ts`), the owner approves each first email, and the screen calls it "our
+  best guess … confirmed by the first send" — never a confirmed address. A new tally bucket
+  (`guess`) keeps it apart from confirmed own-address leads on the Progress screen.
+- **Pattern from the whole saved store.** Stage 5 now derives the pattern from kept addresses
+  (`crm_people_known`) as well as this run's, so one address ever seen at a domain spells the rest
+  for free.
+- **Companies House — held, on purpose.** Campaigns source people from the business index, so a
+  listing carries no company number. Wiring the register in would mean matching a listing to a
+  registered firm by name, and a wrong match emails a stranger as the "director" — the exact
+  failure `itsOwn` guards against. It becomes safe only for campaigns sourced from the register
+  itself (carrying the number); that is a separate UK-register finder path, for later.
+
 ## 4. Our engine, or Explee's behind our screens
 
 | | Our own engine (recommended) | Explee's engine through its API |

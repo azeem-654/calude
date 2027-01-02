@@ -399,7 +399,7 @@ async function who(x: Ctx): Promise<Done> {
   if (!listed) throw new Said('The list of people who must not be emailed could not be read just now.');
   const on = new Map(alive.map(a => [a.email, a.emailStatus]));
   const only = "AND account_id = ? AND stage = 'finding' AND EXISTS (SELECT 1 FROM crm_client_campaigns WHERE id = ? AND run = ?)";
-  const q: D1PreparedStatement[] = [], t = { own: 0, named: 0, shared: 0, nobody: 0, stopped: 0, same: 0 };
+  const q: D1PreparedStatement[] = [], t = { own: 0, guess: 0, named: 0, shared: 0, nobody: 0, stopped: 0, same: 0 };
   const drop = (r: PRow) => q.push(env.DB.prepare(`DELETE FROM crm_project_prospects WHERE id = ? ${only}`).bind(r.id, row.account_id, row.id, row.run));
   const changed = new Set<string>(), twice = new Set<string>();
   for (const r of rows) {
@@ -411,7 +411,7 @@ async function who(x: Ctx): Promise<Done> {
     const own = !!mail && on.has(mail), email = own ? mail : shared(r);
     if (!email || (brief.reach === 'person' && !own)) { t.nobody++; drop(r); continue; }
     twice.add(email);
-    t[own ? 'own' : f?.name ? 'named' : 'shared']++;
+    t[own ? (f?.how === 'guess' ? 'guess' : 'own') : f?.name ? 'named' : 'shared']++;
     const kind: Who = { how: f?.how ?? '', own, via: f?.via, page: f?.page, profile: f?.profile };
     changed.add(r.ref);
     q.push(env.DB.prepare(`UPDATE crm_project_prospects SET stage = 'waiting', email = ?, email_status = ?, person_name = ?, person_role = ?, note = json_set(json_remove(CASE WHEN note = '' THEN '{}' ELSE note END, '$.pend'), '$.who', json(?), '$.at', ?) WHERE id = ? ${only}`)

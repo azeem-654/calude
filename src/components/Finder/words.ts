@@ -53,7 +53,7 @@ export function stateWord(c: CampaignView): [string, 'good' | 'warn' | 'idle'] {
 export const notSent = (on = false) => (on ? 'This campaign is sending, so an email is written for each one you approve.' : 'Approving sends nothing. You start that yourself, on the campaign’s Sending tab.');
 
 /** Whose address it is and where it came from. Said as it is: a shared address is never called somebody's own. */
-const HOW = { site: 'on their website', supplier: 'from Icypeas', web: 'published on the web', pattern: 'built the way their company writes addresses, and the mailbox exists', '': '' } as const;
+const HOW = { site: 'on their website', supplier: 'from Icypeas', web: 'published on the web', pattern: 'built the way their company writes addresses, and the mailbox exists', guess: 'built the way their company writes addresses — our best guess, confirmed by the first send', '': '' } as const;
 /* Nobody can tell whose inbox a webmail address is, so it is not called the company's. */
 const WEBMAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|gmx|proton(mail)?|yandex)\./i;
 export function whoseAddress(name: string, w: Who | null, email: string): string {

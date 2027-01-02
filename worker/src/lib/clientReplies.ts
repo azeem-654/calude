@@ -197,7 +197,7 @@ const tidy = (v: unknown, n: number) => String(v ?? '').replace(/\r/g, '').repla
 const meetRule = (link: string) => (link ? `When they want to talk or meet, give them this link to pick a time, exactly as it stands, once: ${link}` : 'When they want to talk or meet, ask which day and time suits them. You have no booking link, so never mention one.');
 
 /** Where an address came from, for somebody who asks. */
-const WHENCE: Record<How, string> = { site: 'it is published on their company\'s own website', supplier: `it came from ${SUPPLIER}, a directory of business contacts`, web: 'it is published on the web', pattern: 'it was worked out from the way their company writes its addresses', '': 'it is the company\'s address in a public business directory' };
+const WHENCE: Record<How, string> = { site: 'it is published on their company\'s own website', supplier: `it came from ${SUPPLIER}, a directory of business contacts`, web: 'it is published on the web', pattern: 'it was worked out from the way their company writes its addresses', guess: 'it was worked out from the way their company writes its addresses', '': 'it is the company\'s address in a public business directory' };
 
 interface Drafted { sort: Sort; why: string; used: Fact[]; gap: string; body: string }
 async function think(env: Env, t: Talk, a: About, th: Thread, name: string, note: string): Promise<Drafted> {
