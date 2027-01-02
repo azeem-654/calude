@@ -7,16 +7,16 @@
 import { sessionToken } from './auth';
 import { API_BASE } from './apiBase';
 
+export interface ConnectedVerifier { provider: string; name: string; finds: boolean; status: string; lastError: string; updatedAt: string | null }
 export interface VerifierState {
   success: boolean;
   error?: string;
   field?: string;
   set?: boolean;
-  provider?: string;
   finds?: boolean;
-  status?: string;
-  lastError?: string;
-  updatedAt?: string | null;
+  /** Which provider a save/test call just acted on. */
+  provider?: string;
+  connected?: ConnectedVerifier[];
   month?: { verify: number; find: number };
   budget?: { verify: { day: number; month: number }; find: { day: number; month: number } };
   providers?: { id: string; name: string; finds: boolean; where: string }[];
@@ -37,5 +37,5 @@ async function call(action: string, extra: Record<string, unknown> = {}): Promis
 
 export const verifierStatus = () => call('status');
 export const saveVerifier = (provider: string, apiKey: string) => call('save', { provider, apiKey });
-export const testVerifier = () => call('test');
-export const removeVerifier = () => call('remove');
+export const testVerifier = (provider: string) => call('test', { provider });
+export const removeVerifier = (provider: string) => call('remove', { provider });

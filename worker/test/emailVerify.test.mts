@@ -58,12 +58,13 @@ ok('mailto: and trailing punctuation are stripped', normaliseEmail(' MailTo:Hell
   ok('Hunter invalid → invalid', h({ status: 'invalid', result: 'undeliverable' }).status === 'invalid');
   ok('Hunter 222 (server would not say) → unknown, not a key fault', (() => { const a = h({}, 222); return a.status === 'unknown' && !a.keyFault; })());
   ok('Hunter 401 → a key fault', mapProvider('hunter', 401, { errors: [{ id: 'authentication_failed', details: 'No user found' }] }).keyFault);
-  ok('Hunter 429 → a key fault (out of credits), not an address verdict', mapProvider('hunter', 429, null).keyFault);
+  ok('Hunter 429 → out of credit (not a key fault, not an address verdict) so the batch falls to the next verifier', (() => { const a = mapProvider('hunter', 429, null); return a.noCredit && !a.keyFault; })());
   const z = (b: Record<string, unknown>) => mapProvider('zerobounce', 200, b);
   ok('ZeroBounce valid → valid', z({ status: 'valid' }).status === 'valid');
   ok('ZeroBounce catch-all → risky', z({ status: 'catch-all' }).reason === 'catch_all');
   ok('ZeroBounce spamtrap → invalid', z({ status: 'spamtrap' }).reason === 'spam_trap' && z({ status: 'spamtrap' }).status === 'invalid');
-  ok('ZeroBounce error body → a key fault', z({ error: 'Invalid API key or your account ran out of credits' }).keyFault);
+  ok('ZeroBounce "ran out of credits" → out of credit, so the batch falls on, not a key fault', (() => { const a = z({ error: 'Your account ran out of credits' }); return a.noCredit && !a.keyFault; })());
+  ok('ZeroBounce other error body → a key fault', z({ error: 'Invalid API key' }).keyFault);
   const m = (b: Record<string, unknown>) => mapProvider('millionverifier', 200, b);
   ok('MillionVerifier ok → valid', m({ result: 'ok', error: '' }).status === 'valid');
   ok('MillionVerifier invalid → invalid', m({ result: 'invalid', error: '' }).status === 'invalid');

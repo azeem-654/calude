@@ -252,19 +252,21 @@ export async function platformStatus(env: Env): Promise<{ services: Service[] }>
   /* ── Email finder & verifier — mailbox checks in AI Prospecting ── */
   {
     const v = await verifierState(env);
-    const name = v.providers.find(p => p.id === v.provider)?.name ?? v.provider;
-    const state: State = !v.set ? 'off' : v.status === 'ok' ? 'ok' : v.status === 'error' ? 'error' : 'unchecked';
+    const names = v.connected.map(c => c.name).join(', ');
+    const bad = v.connected.find(c => c.status === 'error');
+    const state: State = !v.set ? 'off' : bad ? 'error' : v.connected.every(c => c.status === 'ok') ? 'ok' : 'unchecked';
+    const newest = v.connected.map(c => c.updatedAt).filter(Boolean).sort().at(-1) ?? null;
     services.push({
-      id: 'email_verifier', name: v.set ? `Email finder & verifier (${name})` : 'Email finder & verifier',
+      id: 'email_verifier', name: v.set ? `Email finder & verifier (${names})` : 'Email finder & verifier',
       powers: 'AI Prospecting: checking a mailbox exists before anybody sends to it, and (Hunter) finding addresses published on the web',
       state,
       detail: state === 'off'
         ? 'Not set. AI Prospecting still runs the free checks (format, domain, mail server, throwaway inboxes) and says the mailbox itself was not checked.'
-        : state === 'ok' ? `Working. This month: ${v.month.verify} mailbox check${v.month.verify === 1 ? '' : 's'}${v.finds ? ` and ${v.month.find} web search${v.month.find === 1 ? '' : 'es'}` : ''} across every workspace.`
-          : state === 'error' ? `${name} refused it the last time it was used — see the reason below. Customers fall back to the free checks meanwhile.`
+        : state === 'ok' ? `Working${v.connected.length > 1 ? ` (${v.connected.length} connected, tried in turn)` : ''}. This month: ${v.month.verify} mailbox check${v.month.verify === 1 ? '' : 's'}${v.finds ? ` and ${v.month.find} web search${v.month.find === 1 ? '' : 'es'}` : ''} across every workspace.`
+          : bad ? `${bad.name} was refused or out of credit the last time — see the reason below. The others, and the free checks, still run.`
             : 'Saved, not yet proved. Press "Test connection" below.',
-      checkedAt: v.set && v.status !== 'unknown' ? v.updatedAt : null,
-      lastError: v.lastError,
+      checkedAt: v.set && state !== 'unchecked' ? newest : null,
+      lastError: bad?.lastError ?? '',
       where: { label: 'Below, on this tab' },
       optional: true,
     });

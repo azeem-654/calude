@@ -209,14 +209,32 @@ const base = (env: Env, p: VerifierProvider) => ((env.EMAIL_VERIFIER_BASE ?? '')
 
 export interface VerifierKey { provider: VerifierProvider; key: string; status: string; lastError: string; updatedAt: string }
 
+/** One row per provider, kind `email_verifier:<provider>`; the old single `email_verifier` row is still read until it is re-saved. */
+const kindOf = (p: VerifierProvider) => `${KIND}:${p}`;
+/** The order a batch tries them: most free allowance first, the finder (Hunter) last. */
+const ORDER: VerifierProvider[] = ['millionverifier', 'zerobounce', 'hunter'];
+
+/** Every verifier the owner has connected, best-to-try first. Several may be on at once, and a batch falls from one to the next. */
+export async function installVerifiers(env: Env): Promise<VerifierKey[]> {
+  const rows = await env.DB.prepare('SELECT kind, provider, credentials, status, last_error AS lastError, updated_at AS updatedAt FROM crm_install_providers WHERE kind = ? OR kind LIKE ?')
+    .bind(KIND, `${KIND}:%`).all<{ kind: string; provider: string; credentials: string; status: string; lastError: string; updatedAt: string }>().catch(() => ({ results: [] as { kind: string; provider: string; credentials: string; status: string; lastError: string; updatedAt: string }[] }));
+  const all = rows.results ?? [], secret = await installSecret(env.DB, SECRET_KEY);
+  const byProvider = new Map<VerifierProvider, VerifierKey>();
+  /* A per-provider row wins over the legacy single row for the same provider. */
+  for (const row of [...all.filter(r => r.kind !== KIND), ...all.filter(r => r.kind === KIND)]) {
+    if (!isProvider(row.provider) || !row.credentials || byProvider.has(row.provider)) continue;
+    try {
+      const c = JSON.parse(await decryptSecret(secret, row.credentials)) as { apiKey?: string };
+      if (c.apiKey) byProvider.set(row.provider, { provider: row.provider, key: c.apiKey, status: row.status, lastError: row.lastError, updatedAt: row.updatedAt });
+    } catch { /* a row that will not decrypt is skipped, not fatal for the rest */ }
+  }
+  return ORDER.filter(p => byProvider.has(p)).map(p => byProvider.get(p)!);
+}
+
+/** The primary one, for the screens and for the web-address search (which only Hunter does): a finder if connected, else whichever is. */
 export async function installVerifier(env: Env): Promise<VerifierKey | null> {
-  const row = await env.DB.prepare('SELECT provider, credentials, status, last_error AS lastError, updated_at AS updatedAt FROM crm_install_providers WHERE kind = ?')
-    .bind(KIND).first<{ provider: string; credentials: string; status: string; lastError: string; updatedAt: string }>().catch(() => null);
-  if (!row?.credentials || !isProvider(row.provider)) return null;
-  try {
-    const c = JSON.parse(await decryptSecret(await installSecret(env.DB, SECRET_KEY), row.credentials)) as { apiKey?: string };
-    return c.apiKey ? { provider: row.provider, key: c.apiKey, status: row.status, lastError: row.lastError, updatedAt: row.updatedAt } : null;
-  } catch { return null; }
+  const vs = await installVerifiers(env);
+  return vs.find(v => PROVIDERS[v.provider].finds) ?? vs[0] ?? null;
 }
 
 /** A new key starts unproved — a tick carried across an edit vouches for a key nobody tried. */
@@ -226,16 +244,18 @@ export async function saveVerifier(env: Env, provider: VerifierProvider, apiKey:
     `INSERT INTO crm_install_providers (kind, provider, credentials, status, last_error, updated_at)
      VALUES (?, ?, ?, 'unknown', '', ?)
      ON CONFLICT(kind) DO UPDATE SET provider = excluded.provider, credentials = excluded.credentials, status = 'unknown', last_error = '', updated_at = excluded.updated_at`,
-  ).bind(KIND, provider, blob, nowIso()).run();
+  ).bind(kindOf(provider), provider, blob, nowIso()).run();
+  /* Fold the legacy single row into the per-provider one, so it is never counted twice. */
+  await env.DB.prepare('DELETE FROM crm_install_providers WHERE kind = ? AND provider = ?').bind(KIND, provider).run().catch(() => undefined);
 }
 
-export async function markVerifier(env: Env, ok: boolean, error = ''): Promise<void> {
-  await env.DB.prepare('UPDATE crm_install_providers SET status = ?, last_error = ?, updated_at = ? WHERE kind = ?')
-    .bind(ok ? 'ok' : 'error', error.slice(0, 300), nowIso(), KIND).run().catch(() => undefined);
+export async function markVerifier(env: Env, provider: VerifierProvider, ok: boolean, error = ''): Promise<void> {
+  await env.DB.prepare('UPDATE crm_install_providers SET status = ?, last_error = ?, updated_at = ? WHERE kind = ? OR (kind = ? AND provider = ?)')
+    .bind(ok ? 'ok' : 'error', error.slice(0, 300), nowIso(), kindOf(provider), KIND, provider).run().catch(() => undefined);
 }
 
-export async function removeVerifier(env: Env): Promise<void> {
-  await env.DB.prepare('DELETE FROM crm_install_providers WHERE kind = ?').bind(KIND).run();
+export async function removeVerifier(env: Env, provider: VerifierProvider): Promise<void> {
+  await env.DB.prepare('DELETE FROM crm_install_providers WHERE kind = ? OR (kind = ? AND provider = ?)').bind(kindOf(provider), KIND, provider).run();
 }
 
 async function getJson(url: string): Promise<{ status: number; body: Record<string, unknown> | null }> {
@@ -286,19 +306,20 @@ export async function testVerifier(env: Env, provider: VerifierProvider, key: st
 /* ── Asking the verifier about one address ────────────────────────────── */
 
 /** `null` means the provider did not answer — the key's fault or theirs, never the address's. */
-export interface ProviderAnswer { status: CheckStatus; reason: string; catchAll: boolean; keyFault: boolean; error: string }
+export interface ProviderAnswer { status: CheckStatus; reason: string; catchAll: boolean; /** The key is wrong or refused. */ keyFault: boolean; /** The key is fine but its credits are spent — try the next verifier. */ noCredit: boolean; error: string }
 
 /**
  * Map each provider's words to ours. Pure; the shapes are the providers'
  * documented responses, and the tests feed them in directly.
  */
 export function mapProvider(provider: VerifierProvider, httpStatus: number, b: Record<string, unknown> | null): ProviderAnswer {
-  const fault = (error: string): ProviderAnswer => ({ status: 'unknown', reason: 'verifier_failed', catchAll: false, keyFault: true, error });
-  const said = (status: CheckStatus, reason: string, catchAll = false): ProviderAnswer => ({ status, reason, catchAll, keyFault: false, error: '' });
+  const fault = (error: string): ProviderAnswer => ({ status: 'unknown', reason: 'verifier_failed', catchAll: false, keyFault: true, noCredit: false, error });
+  const empty = (error: string): ProviderAnswer => ({ status: 'unknown', reason: 'no_credit', catchAll: false, keyFault: false, noCredit: true, error });
+  const said = (status: CheckStatus, reason: string, catchAll = false): ProviderAnswer => ({ status, reason, catchAll, keyFault: false, noCredit: false, error: '' });
 
   if (provider === 'hunter') {
     if (httpStatus === 401 || httpStatus === 403) return fault(`Hunter refused the key (${httpStatus})${hunterError(b) ? `: ${hunterError(b)}` : ''}.`);
-    if (httpStatus === 429) return fault('Hunter says this key has used its verifications for now.');
+    if (httpStatus === 429) return empty('Hunter has used its verifications for now.');
     /* 202: still verifying; 222: the mail server would not say. Both are "could not check". */
     if (httpStatus === 202 || httpStatus === 222) return said('unknown', 'server_did_not_answer');
     if (httpStatus !== 200 || !b?.data) return fault(`Hunter answered ${httpStatus || 'nothing'}.`);
@@ -313,7 +334,7 @@ export function mapProvider(provider: VerifierProvider, httpStatus: number, b: R
 
   if (provider === 'zerobounce') {
     if (httpStatus !== 200 || !b) return fault(`ZeroBounce answered ${httpStatus || 'nothing'}.`);
-    if (b.error) return fault(`ZeroBounce: ${String(b.error)}`);
+    if (b.error) { const m = String(b.error); return /credit/i.test(m) ? empty(`ZeroBounce: ${m}`) : fault(`ZeroBounce: ${m}`); }
     const s = String(b.status ?? '').toLowerCase();
     const sub = String(b.sub_status ?? '').toLowerCase();
     if (s === 'valid') return said('valid', 'mailbox_exists');
@@ -327,7 +348,7 @@ export function mapProvider(provider: VerifierProvider, httpStatus: number, b: R
 
   /* MillionVerifier */
   if (httpStatus !== 200 || !b) return fault(`MillionVerifier answered ${httpStatus || 'nothing'}.`);
-  if (b.error) return fault(`MillionVerifier: ${String(b.error)}`);
+  if (b.error) { const m = String(b.error); return /credit|insufficient/i.test(m) ? empty(`MillionVerifier: ${m}`) : fault(`MillionVerifier: ${m}`); }
   const res = String(b.result ?? '').toLowerCase();
   if (res === 'ok') return said('valid', 'mailbox_exists');
   if (res === 'catch_all') return said('risky', 'catch_all', true);
@@ -343,7 +364,7 @@ export async function askProvider(env: Env, v: VerifierKey, email: string): Prom
     : v.provider === 'zerobounce' ? `${base(env, 'zerobounce')}/v2/validate?api_key=${k}&email=${e}&ip_address=`
       : `${base(env, 'millionverifier')}/api/v3/?api=${k}&email=${e}&timeout=10`;
   const r = await getJson(url);
-  if (r.status === 0) return { status: 'unknown', reason: 'verifier_failed', catchAll: false, keyFault: false, error: `${PROVIDERS[v.provider].name} could not be reached.` };
+  if (r.status === 0) return { status: 'unknown', reason: 'verifier_failed', catchAll: false, keyFault: false, noCredit: false, error: `${PROVIDERS[v.provider].name} could not be reached.` };
   return mapProvider(v.provider, r.status, r.body);
 }
 
@@ -406,6 +427,20 @@ export async function verifierFor(env: Env, accountId: string): Promise<Verifier
     return { ok: false, code: 'trial_ended', error: VERIFY_TRIAL_ENDED };
   }
   return { ok: true, v };
+}
+
+export type VerifiersAccess =
+  | { ok: true; vs: VerifierKey[] }
+  | { ok: false; code: 'no_verifier' | 'trial_ended'; error: string };
+
+/** Every connected verifier, for a batch that falls from one to the next. The trial gate is the same as for a single one. */
+export async function verifiersFor(env: Env, accountId: string): Promise<VerifiersAccess> {
+  const vs = await installVerifiers(env);
+  if (!vs.length) return { ok: false, code: 'no_verifier', error: NO_VERIFIER };
+  if ((await trialForWorkspace(env, accountId).catch(() => null))?.kind === 'ended') {
+    return { ok: false, code: 'trial_ended', error: VERIFY_TRIAL_ENDED };
+  }
+  return { ok: true, vs };
 }
 
 /* ── Checking a batch ─────────────────────────────────────────────────── */
@@ -489,31 +524,37 @@ export async function checkEmails(env: Env, accountId: string, raw: unknown[], d
   });
   if (!open.length) return out;
 
-  const access = await verifierFor(env, accountId);
+  const access = await verifiersFor(env, accountId);
   if (!access.ok) { out.deep = { ...out.deep, code: access.code, error: access.error, skipped: open.length }; return out; }
-  out.deep.provider = access.v.provider;
+  /* The verifiers still worth trying this batch: one is dropped once its key is refused or its credits run out. */
+  const live = access.vs.slice();
+  out.deep.provider = live[0].provider;
   const may = await allowance(env, accountId, 'verify', open.length);
   if (may < open.length) {
     out.deep.skipped = open.length - may;
     out.deep.code = 'verify_budget';
-    out.deep.error = `This workspace has used its mailbox checks on the included verifier for now (${BUDGET.verify.day} a day, ${BUDGET.verify.month} a month). The rest kept their free check.`;
+    out.deep.error = `This workspace has used its mailbox checks for now (${BUDGET.verify.day} a day, ${BUDGET.verify.month} a month). The rest kept their free check.`;
   }
   let spent = 0;
   for (const e of open.slice(0, may)) {
-    const a = await askProvider(env, access.v, e);
-    if (a.keyFault) {
-      await markVerifier(env, false, a.error);
-      out.deep.code = 'verifier_failed';
-      out.deep.error = `${a.error} The owner has been told on their Platform services screen; these kept their free check.`;
-      out.deep.skipped += open.length - spent;
-      break;
+    if (!live.length) { out.deep.code = 'verifier_failed'; out.deep.skipped += 1; continue; }
+    /* Try each connected verifier in turn. A bad key or a spent one is set aside for the rest of
+       the batch; a provider that just could not be reached is skipped for this address only. */
+    let answer: ProviderAnswer | null = null, by: VerifierKey | null = null;
+    for (let i = 0; i < live.length;) {
+      const v = live[i];
+      const a = await askProvider(env, v, e);
+      if (a.keyFault || a.noCredit) { await markVerifier(env, v.provider, false, a.error); live.splice(i, 1); out.deep.error ||= a.error; continue; }
+      if (a.status === 'unknown' && a.reason === 'verifier_failed') { out.deep.error ||= a.error; i++; continue; }
+      if (v.status !== 'ok') await markVerifier(env, v.provider, true);
+      answer = a; by = v; break;
     }
+    if (!answer || !by) continue;
     spent++;
-    if (access.v.status !== 'ok' && spent === 1) await markVerifier(env, true);
-    if (a.status === 'unknown' && a.reason === 'verifier_failed') { out.deep.error ||= a.error; continue; }
+    out.deep.provider = by.provider;
     const prev = out.verdicts[e];
-    const v: Verdict = { ...prev, status: a.status, reason: a.reason, level: 'mailbox', provider: access.v.provider, checkedAt: nowIso(),
-      disposable: prev.disposable || a.reason === 'disposable' };
+    const v: Verdict = { ...prev, status: answer.status, reason: answer.reason, level: 'mailbox', provider: by.provider, checkedAt: nowIso(),
+      disposable: prev.disposable || answer.reason === 'disposable' };
     out.verdicts[e] = v;
     await remember(env, v);
   }
@@ -610,7 +651,7 @@ export async function findPeople(env: Env, accountId: string, websites: unknown[
     const r = await getJson(`${base(env, 'hunter')}/v2/domain-search?domain=${encodeURIComponent(t.domain)}&limit=10&api_key=${encodeURIComponent(access.v.key)}`);
     if (r.status === 401 || r.status === 403 || r.status === 429 || r.status === 0) {
       const why = r.status === 0 ? 'Hunter could not be reached.' : r.status === 429 ? 'Hunter says this key has used its searches for now.' : `Hunter refused the key (${r.status})${hunterError(r.body) ? `: ${hunterError(r.body)}` : ''}.`;
-      if (r.status !== 0) await markVerifier(env, false, why);
+      if (r.status !== 0) await markVerifier(env, access.v.provider, false, why);
       out.code = 'verifier_failed';
       out.error = why;
       out.skipped += todo.length - out.searched;

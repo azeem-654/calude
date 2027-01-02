@@ -12,7 +12,7 @@
 import { body, fail, json } from '../lib/http';
 import { userFromToken, type Env, type SessionUser } from '../lib/db';
 import {
-  BUDGET, PROVIDERS, installVerifier, isProvider, markVerifier, monthTotals, removeVerifier, saveVerifier, testVerifier,
+  BUDGET, PROVIDERS, installVerifiers, isProvider, markVerifier, monthTotals, removeVerifier, saveVerifier, testVerifier,
 } from '../lib/emailVerify';
 
 interface Req { token?: string; action?: string; provider?: string; apiKey?: string }
@@ -20,14 +20,12 @@ interface Req { token?: string; action?: string; provider?: string; apiKey?: str
 const isOwner = (u: SessionUser) => u.role === 'agency' && !u.accountId;
 
 export async function verifierState(env: Env) {
-  const v = await installVerifier(env);
+  const vs = await installVerifiers(env);
+  const connected = vs.map(v => ({ provider: v.provider, name: PROVIDERS[v.provider].name, finds: PROVIDERS[v.provider].finds, status: v.status, lastError: v.lastError, updatedAt: v.updatedAt }));
   return {
-    set: !!v,
-    provider: v?.provider ?? '',
-    finds: v ? PROVIDERS[v.provider].finds : false,
-    status: v?.status ?? 'none',
-    lastError: v?.lastError ?? '',
-    updatedAt: v?.updatedAt ?? null,
+    set: connected.length > 0,
+    finds: connected.some(v => v.finds),
+    connected,
     month: await monthTotals(env),
     budget: BUDGET,
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, name: p.name, finds: p.finds, where: p.where })),
@@ -55,20 +53,24 @@ export async function handleEmailVerifier(req: Request, env: Env): Promise<Respo
     /* Proved at once, on the provider's free "credits left" call — the screen
        says "working" or why not, and nothing is spent finding out. */
     const t = await testVerifier(env, provider, apiKey);
-    await markVerifier(env, t.ok, t.error);
-    return json({ success: true, tested: t, ...(await verifierState(env)) });
+    await markVerifier(env, provider, t.ok, t.error);
+    return json({ success: true, tested: t, provider, ...(await verifierState(env)) });
   }
 
   if (act === 'test') {
-    const v = await installVerifier(env);
-    if (!v) return fail('No email verifier is connected yet.', 200, { field: 'verifier.key' });
-    const t = await testVerifier(env, v.provider, v.key);
-    await markVerifier(env, t.ok, t.error);
-    return json({ success: true, tested: t, ...(await verifierState(env)) });
+    const provider = String(d.provider ?? '');
+    if (!isProvider(provider)) return fail('Which verifier should be tested?', 200, { field: 'verifier.provider' });
+    const v = (await installVerifiers(env)).find(x => x.provider === provider);
+    if (!v) return fail(`${PROVIDERS[provider].name} is not connected.`, 200, { field: 'verifier.key' });
+    const t = await testVerifier(env, provider, v.key);
+    await markVerifier(env, provider, t.ok, t.error);
+    return json({ success: true, tested: t, provider, ...(await verifierState(env)) });
   }
 
   if (act === 'remove') {
-    await removeVerifier(env);
+    const provider = String(d.provider ?? '');
+    if (!isProvider(provider)) return fail('Which verifier should be disconnected?', 200, { field: 'verifier.provider' });
+    await removeVerifier(env, provider);
     return json({ success: true, ...(await verifierState(env)) });
   }
 
