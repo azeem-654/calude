@@ -112,12 +112,15 @@ const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu
 
 /* Said by almost every trade and by almost every category, so they decide nothing. */
 const FILLER = new Set(['company', 'business', 'firm', 'service', 'provider', 'professional', 'specialist', 'local', 'small', 'independent', 'the', 'a', 'of', 'and', 'or', 'for', 'all', 'any', 'office', 'store', 'shop', 'or', 'b2b', 'contractor', 'owner', 'industry', 'sector', 'dealer', 'near', 'me']);
+/* What a business works on, not what it is. Left alone once the filler is gone, "commercial contractors" became every printer and refrigeration firm. */
+const VAGUE = new Set(['commercial', 'industrial', 'residential', 'general', 'licensed', 'large', 'big', 'regional', 'national', 'private', 'public', 'mobile', 'custom']);
 
 /*
  * What people call a trade, where that is not what the category is called.
  * Every code is a real one in the release this was written against
  * (`placesIndex.test.mts` checks them against the committed list), and a code
- * brings everything beneath it: `restaurant` is every kind of restaurant.
+ * brings everything beneath it: `restaurant` is every kind of restaurant. With
+ * a `$` it is that category alone: a food factory is never filed under textiles.
  */
 export const SAID: [RegExp, string][] = [
   [/\bcommercial (real estate|propert|estate)/, 'commercial_real_estate'],
@@ -148,7 +151,7 @@ export const SAID: [RegExp, string][] = [
   [/\b(plumb)/, 'plumbing'],
   [/\b(hvac|heating|air ?con|boiler|furnace)/, 'hvac_service'],
   [/\b(electrician|electrical contract)/, 'electrician'],
-  [/\b(general contract|builder|building compan|construction)/, 'building_contractor,builder,building_or_construction_service,contractor'],
+  [/\b(general contract|(commercial|industrial|residential|civil|main|prime|licensed) contractor|builder|building compan|construction)/, 'building_contractor,builder,building_or_construction_service,contractor'],
   [/\b(remodel|renovat|home improvement)/, 'altering_and_remodeling_contractor,kitchen_remodeling,bathroom_remodeling'],
   [/\b(landscap|gardener|lawn care)/, 'landscaping'],
   [/\b(painter|decorator|painting contract)/, 'painting'],
@@ -218,6 +221,7 @@ export const SAID: [RegExp, string][] = [
   [/\b(vape|smoke shop)/, 'smoke_and_vape_store'],
   [/\b(printer|printing)/, 'printing_service'],
   [/\b(sign (maker|compan|shop)|signage)/, 'sign_making'],
+  [/\b(food|drink|beverage)s?\b.{0,20}\b(manufactur|process|produc|factor|plant|maker)/, 'b2b_food_products,flour_mill,manufacturer$'],
   [/\b(manufactur|factor(y|ies))/, 'manufacturer'],
   [/\b(wholesal)/, 'wholesaler'],
   [/\b(distributor|supplier)/, 'supplier_or_distributor'],
@@ -237,7 +241,8 @@ export const SAID: [RegExp, string][] = [
  * are only partly there matches nothing: "halal butchers" must not quietly
  * become every halal restaurant.
  */
-export function matchTrade(trade: string, cats: [string, number][]): string[] {
+export function matchTrade(typed: string, cats: [string, number][]): string[] {
+  const trade = typed.replace(/\bfood\s*(?:and|&)\s*(?:drink|beverage)s?\b/gi, 'food');
   const leaf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
   /* Codes that have places beneath them but none of their own are still
      nodes somebody can mean, so ancestors are added. */
@@ -262,9 +267,9 @@ export function matchTrade(trade: string, cats: [string, number][]): string[] {
       const least = Math.min(...held.map(extra));
       const near = held.filter(p => extra(p) === least);
       if (near.length && least === 0 && !(said && key.length === 1)) return near;
-      if (!said && near.length && near.length <= 12 && least <= 2) return near;
+      if (!said && near.length && near.length <= 12 && least <= 2 && key.some(w => !VAGUE.has(w))) return near;
     }
-    return said ? said[1].split(',').flatMap(c => byLeaf.get(c) ?? []) : [];
+    return said ? said[1].split(',').flatMap(c => c.endsWith('$') ? (byLeaf.get(c.slice(0, -1)) ?? []).map(p => `${p}$`) : byLeaf.get(c) ?? []) : [];
   };
 
   let found = one(trade);
@@ -278,8 +283,11 @@ export function matchTrade(trade: string, cats: [string, number][]): string[] {
   }
   const uniq = [...new Set(found)];
   /* A node already covers what is under it. */
-  return uniq.filter(p => !uniq.some(q => q !== p && p.startsWith(`${q}/`)));
+  return uniq.filter(p => !uniq.some(q => q !== p && (p === `${q}$` || p.startsWith(`${q}/`))));
 }
+
+/** Is this category one of those `matchTrade` named? */
+const isOf = (path: string, nodes: string[]) => nodes.some(n => n.endsWith('$') ? path === n.slice(0, -1) : path === n || path.startsWith(`${n}/`));
 
 /* ── The place ── */
 
@@ -532,7 +540,7 @@ async function run(b: PlacesBucket, trade: string, place: string, pageToken: str
 
   const man = await remembered(`${at}${where.cc}`, 3_600_000, () => whole<{ g: Group[] }>(b, `${at}${where.cc}.json`));
   const groups = (man?.g ?? [])
-    .filter(g => !(sureOnly && g[1] === UNSURE) && nodes.some(n => g[0] === n || g[0].startsWith(`${n}/`)));
+    .filter(g => !(sureOnly && g[1] === UNSURE) && isOf(g[0], nodes));
   const asOf = cur.release.slice(0, 10);
   const none: PlacesSearch = { ok: true, prospects: [], next: '', code: '', asOf, cc: where.cc, where: inFull(where) };
   if (!groups.length) return none;
@@ -616,7 +624,7 @@ export async function countPlaces(env: Env, trades: string[], places: string[]):
     for (const cc of new Set(found.map(p => p.cc))) {
       const here = found.filter(p => p.cc === cc);
       const man = await remembered(`${at}${cc}`, 3_600_000, () => whole<{ g: Group[] }>(b, `${at}${cc}.json`));
-      const groups = (man?.g ?? []).filter(g => g[1] < 2 && nodes.some(n => g[0] === n || g[0].startsWith(`${n}/`)));
+      const groups = (man?.g ?? []).filter(g => g[1] < 2 && isOf(g[0], nodes));
       const add = (tier: number, n: number) => { if (tier === 0) out.emails += n; else out.websites += n; };
       if (here.some(p => !p.box)) { for (const g of groups) add(g[1], g[4]); continue; }
       if (groups.reduce((n, g) => n + g[3], 0) > MAX_RECORDS) { out.more = true; continue; }

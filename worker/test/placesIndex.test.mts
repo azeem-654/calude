@@ -64,7 +64,7 @@ ok('a place nobody has heard of is not guessed at', (await at('Zzyzxville')) ===
 /* ── Trades, against the real categories ── */
 const real = readFileSync(`${here}categories.txt`, 'utf8').trim().split(/\r?\n/).map(p => [p, 1] as [string, number]);
 const nodes = new Set(real.flatMap(([p]) => p.split('/')));
-const lost = [...new Set(SAID.flatMap(([, c]) => c.split(',')))].filter(c => !nodes.has(c));
+const lost = [...new Set(SAID.flatMap(([, c]) => c.split(',')))].filter(c => !nodes.has(c.replace('$', '')));
 ok('every synonym points at a category that exists', !lost.length, lost);
 const cat = (t: string) => matchTrade(t, real).map(p => p.split('/').pop()).sort().join(',');
 for (const [t, want] of [
@@ -72,6 +72,8 @@ for (const [t, want] of [
   ['real estate agents', 'real_estate_agent'], ['estate agents', 'real_estate_agent'], ['italian restaurants', 'italian_restaurant'], ['restaurants', 'restaurant'],
   ['law firms', 'attorney_or_law_firm'], ['cafés', 'cafe'], ['car dealers', 'auto_dealer'], ['hair salons', 'hair_salon'], ['florists', 'florist'],
   ['plumbers and electricians', 'electrician,plumbing'], ['HVAC contractors', 'hvac_service'], ['vets', 'veterinary_care'], ['gyms', 'gym'],
+  ['commercial contractors', 'builder,building_or_construction_service,contractor'], ['industrial contractors', 'builder,building_or_construction_service,contractor'], ['commercial services', ''], ['flooring contractors', 'flooring_contractor'],
+  ['food manufacturers', 'b2b_food_products,flour_mill,manufacturer$'], ['food processing companies', 'b2b_food_products,flour_mill,manufacturer$'], ['food and beverage manufacturers', 'b2b_food_products,flour_mill,manufacturer$'], ['manufacturers', 'manufacturer'], ['commercial printers', 'commercial_printer'],
   ['astronauts', ''], ['florists and astronauts', ''], ['companies', ''],
 ] as const) ok(`"${t}" searches ${want || 'nothing'}`, cat(t) === want, cat(t));
 
