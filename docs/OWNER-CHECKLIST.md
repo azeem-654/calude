@@ -1300,7 +1300,9 @@ $1 a month.
       and their mailboxes. The first emails can go two weeks after that. Known and not yet
       fixed: the first page after signing in takes about 7 seconds. Your account menu has
       **Open the old layout** for everything that is hidden.
-- [ ] **People finder** (added 2027-01-02): campaigns now look for the person who decides at
+- [ ] **People finder** (added 2027-01-02; the key is saved on testing, from a free account
+      with 50 credits. Left: a paid plan when those run out, and the key saved on live
+      too once this goes live): campaigns now look for the person who decides at
       each company. Without a key they find only people a company names on its own website.
       To reach the others: make an account at https://app.icypeas.com (read 2027-01-02: $19 a
       month for 1,000 credits, $89 for 10,000; one credit is one address found), copy the API key,

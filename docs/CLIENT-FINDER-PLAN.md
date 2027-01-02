@@ -574,7 +574,13 @@ moves only on the owner's word.
    - Limits for each customer account: 200 addresses a day and 1,000 a month
      (`BUDGET.people`), and an ended trial stops it. Price: $19 for 1,000 or $89 for 10,000
      credits a month (read 2 January 2027); one credit is one address found.
-   - **Not tried with a real key.** Nothing was bought. The website reader was run on
+   - **Tried with a real key on testing, 2 January 2027** (a free account's 50 credits do come
+     with a key). Two searches for Al-Azeem, food factories in Leeds and general contractors in
+     Dallas: of the 9 companies kept, 7 have a named person with a fitting job and 6 of those
+     their own work address. Nothing was sent, so whether the addresses deliver is not known.
+     Small sample. The same run showed the directory bringing printers for "commercial
+     contractors"; corrected in `matchTrade`.
+   - Before that, without a key: the website reader was run on
      34 real company sites from our own test data (mostly US estate agents, and Pakistani
      industry): 18 opened, 5 of those name somebody with their job, and 1 prints such a person's
      own address. So websites alone are not enough: **reaching people at most companies
